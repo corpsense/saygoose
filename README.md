@@ -1,117 +1,130 @@
 <p align="center">
+  <a href="README.ru.md" title="Читать на русском"><img src="docs/images/language-en.svg" width="216" alt="English · Читать на русском"></a>
+</p>
+
+<p align="center">
   <img src="docs/images/flow.svg" width="100%" alt="Flow">
 </p>
 
-<h3 align="center">Голосовой ввод для Windows</h3>
+<h3 align="center">Free, open-source voice typing for Windows</h3>
 
 <p align="center">
-  Начните говорить, переключитесь в нужное окно и отпустите клавиши.<br>
-  Flow распознает речь на компьютере и вставит текст туда, где стоит курсор.
+  Start speaking, switch windows, and release your shortcut.<br>Flow transcribes speech on your PC and pastes the text where your cursor is.
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe"><img width="292" src="docs/images/download.svg" alt="Скачать Flow для Windows x64"></a>
+  <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe"><img width="292" src="docs/images/download-en.svg" alt="Download Flow for Windows x64"></a>
 </p>
 
 <p align="center">
-  <b>v2.0.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 МБ<br>
-  <sub>Интернет нужен для установки. Локальная диктовка работает офлайн, без аккаунта и API-ключа.</sub>
+  <b>v2.0.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
 </p>
 
 <p align="center">
-  <a href="#start">Установка</a> &nbsp; · &nbsp;
-  <a href="#keys">Горячие клавиши</a> &nbsp; · &nbsp;
-  <a href="#models">Модели</a> &nbsp; · &nbsp;
-  <a href="#privacy">Приватность</a> &nbsp; · &nbsp;
-  <a href="docs/BUILD.md">Сборка</a>
+  <a href="#start">Get started</a> &nbsp; · &nbsp;
+  <a href="#keys">Shortcuts</a> &nbsp; · &nbsp;
+  <a href="#models">Models</a> &nbsp; · &nbsp;
+  <a href="#privacy">Privacy</a> &nbsp; · &nbsp;
+  <a href="docs/BUILD.md">Build from source</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark.png">
-  <img src="docs/images/home.png" alt="Главное окно Flow с локальной моделью GigaAM v4 на процессоре" width="100%">
-</picture>
+<p align="center">
+  <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4"><img src="docs/media/Flow-Preview.gif" width="100%" alt="Flow in action. A voice waveform turns into a sentence, followed by the dictionary and snippets."></a>
+  <br>
+  <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4"><b>Full video with sound</b></a> &nbsp; · &nbsp; 30 seconds &nbsp; · &nbsp; 1080p60 &nbsp; · &nbsp; MP4 · 12 MB
+</p>
 
 <a id="start"></a>
-## Первая диктовка
 
-1. [Скачайте установщик](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe), откройте его и нажмите **Установить**. Базовая установка скачает ещё около 450 МБ с Python.org, PyPI и Hugging Face. Для русского языка достаточно процессора.
-2. Запустите **Flow** из меню «Пуск». Нажмите **Пробная диктовка**, чтобы проверить микрофон и увидеть результат внутри приложения.
-3. Откройте Блокнот. Удерживайте <kbd>Ctrl</kbd> + <kbd>Win</kbd>, произнесите фразу и отпустите клавиши. Проверьте текст перед отправкой. Flow сам не нажимает Enter.
+## Your first dictation
+
+1. [Download FlowSetup.exe](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe), open it and choose **Установить** (Install). Setup downloads about 450 MB from Python.org, PyPI and Hugging Face, including GigaAM v4 for Russian. You can leave CUDA unchecked for CPU use.
+2. Open **Flow** from the Windows Start menu. To switch the interface to English, go to **Настройки → Основные → Язык интерфейса**, choose **English** and click **Сохранить** (Save).
+3. **For English dictation**, open **Settings → Transcription**. Choose a [Whisper model](#models), click **Download**, set **Language** to **English** or **Auto**, and save. This is a separate download. Once the model is on your PC, you can disconnect.
+4. Click **Try dictating** to test your microphone. Then open Notepad, hold <kbd>Ctrl</kbd> + <kbd>Win</kbd>, say a sentence and release the keys. Flow pastes the text and leaves it for you to review before sending.
 
 <details>
-<summary>Проверить установщик по SHA-256</summary>
+<summary>Verify the installer with SHA-256</summary>
 
-Установщик без цифровой подписи издателя. Из папки с загруженным файлом выполните в PowerShell
+The installer is unsigned. Open PowerShell in your download folder and run
 
 ```powershell
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-Контрольная сумма версии 2.0.1
+The expected SHA-256 digest for version 2.0.1 is
 
 ```text
 B49530C23C4B8FD30643B34957EDD0C72A71FA4C24CA3A03E940046EB2545ED7
 ```
 
-Если сумма отличается, не запускайте файл. Скачайте его заново из этого репозитория.
+If the digest differs, do not run the file. Download a fresh copy from this repository.
 
 </details>
 
-<a id="keys"></a>
-## Одна комбинация для коротких фраз и длинных заметок
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark-en.png">
+  <img src="docs/images/light-en.png" alt="Flow home screen with Whisper Turbo running on the CPU" width="100%">
+</picture>
 
-| Действие | Клавиши по умолчанию |
+<a id="keys"></a>
+
+## Shortcuts for quick replies and longer notes
+
+| Action | Default shortcut |
 | :--- | :--- |
-| Продиктовать короткую фразу | Удерживайте <kbd>Ctrl</kbd> + <kbd>Win</kbd> и отпустите в конце |
-| Говорить без удержания | Быстро нажмите <kbd>Ctrl</kbd> + <kbd>Win</kbd> дважды. Для завершения нажмите ещё раз |
-| Включить или остановить запись одной клавишей | <kbd>F9</kbd> |
-| Отменить запись | <kbd>Esc</kbd> |
-| Вставить последний текст ещё раз | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F8</kbd> |
+| Dictate a short phrase | Hold <kbd>Ctrl</kbd> + <kbd>Win</kbd> and release when done |
+| Dictate hands-free | Tap <kbd>Ctrl</kbd> + <kbd>Win</kbd> twice quickly, then once more to finish |
+| Start or stop recording with one key | <kbd>F9</kbd> |
+| Cancel recording | <kbd>Esc</kbd> |
+| Paste the last result again | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F8</kbd> |
 
 <p align="center">
-  <img src="docs/images/hands-free.png" width="264" alt="Индикатор записи без удержания с таймером и подсказкой Ctrl + Win">
+  <img src="docs/images/hands-free.png" width="264" alt="Hands-free recording indicator with timer and shortcut hint">
 </p>
 
-**Поле можно выбрать в конце.** Например, начните диктовать ответ, пока читаете письмо. Переключитесь в чат, щёлкните по строке сообщения и остановите запись. Если при остановке подходящего поля нет, Flow пропустит вставку. При включённой истории текст останется в разделе «История».
+**Choose the field when you finish.** Start dictating while reading an email, switch to a chat, click the message field and stop recording. If Flow can't find an editable field, it skips the paste. With history enabled, you can still find the text in **History**.
 
-## Настройте Flow под себя
+## Make Flow your own
 
-| [Основные настройки](docs/images/settings0.png) | [Назначение клавиш](docs/images/settings4.png) |
+| [General settings](docs/images/general-en.png) | [Keyboard shortcuts](docs/images/keys-en.png) |
 | :---: | :---: |
-| <img src="docs/images/settings0.png" alt="Автозапуск, трей, язык и тема"> | <img src="docs/images/settings4.png" alt="Настройка сочетаний клавиш"> |
+| <img src="docs/images/general-en.png" alt="Start at sign-in, tray behavior, language and theme"> | <img src="docs/images/keys-en.png" alt="Custom shortcut controls"> |
 
-- **Клавиши.** Щёлкните по назначению, нажмите желаемое сочетание и отпустите. Сохраните изменения.
-- **Звук.** Во время записи Flow по умолчанию снижает громкость фоновых звуков на 50% и восстанавливает её после остановки.
-- **Словарь и заготовки.** Добавьте имена и термины, которые часто диктуете. Назначьте короткую фразу для вставки готового ответа.
-- **Фоновая работа.** Включите запуск при входе в Windows и оставьте приложение в трее. Для снижения нагрузки в простое выберите экономичный режим.
-- **Оформление.** Выберите [светлую](docs/images/home.png), [тёмную](docs/images/dark.png) или системную тему.
+- **Shortcuts.** Click a shortcut field, press the keys you want, release them and save.
+- **Audio.** By default, Flow lowers background audio by 50% while recording and restores the volume when you stop.
+- **Dictionary and snippets.** Add names and terms you use often. Assign a short spoken phrase to a longer reply.
+- **Background operation.** Start Flow at sign-in and keep it in the tray. Choose the energy-saving mode to reduce idle resource use.
+- **Appearance.** Choose [light](docs/images/light-en.png), [dark](docs/images/dark-en.png) or the system theme.
 
 <a id="models"></a>
-## Какую модель выбрать
 
-| Модель | Для каких задач | Установка |
+## Choose a model
+
+| Model | Best for | Availability |
 | :--- | :--- | :--- |
-| **GigaAM v4** | Русская речь на CPU | Загружается при установке Flow |
-| **Whisper Tiny / Small** | Диктовка на разных языках при ограниченных ресурсах | По желанию |
-| **Whisper Turbo / Large v3** | Многоязычные записи на более мощном компьютере | По желанию |
+| **GigaAM v4** | Russian dictation on CPU | Downloaded during setup |
+| **Whisper Tiny / Small** | English and other languages on modest hardware | Optional download |
+| **Whisper Turbo / Large v3** | Multilingual dictation on more powerful hardware | Optional download |
 
-Для Whisper откройте **Настройки → Распознавание**, выберите локальную модель и нажмите **Загрузить**. После загрузки она доступна без сети. Для ускорения Whisper на совместимой видеокарте NVIDIA отметьте CUDA при установке. Этот пункт увеличит объём загрузки примерно на 1,5 ГБ.
+Go to **Settings → Transcription**, choose a local model and click **Download**. Each model works offline once downloaded. To accelerate Whisper on a compatible NVIDIA GPU, select CUDA during setup. This adds about 1.5 GB to the download.
 
 <a id="privacy"></a>
-## Что остаётся на компьютере
 
-По умолчанию включена **только локальная обработка**. История текста хранится 30 дней, сохранение аудио выключено. Эти параметры можно изменить в разделе **Настройки → Приватность**. Данные и модели находятся в `%LOCALAPPDATA%\FlowVoice`.
+## Privacy and local storage
 
-Для облачного распознавания или редактирования через OpenAI нужно разрешить облачную обработку и добавить свой ключ. Соответствующее аудио или текст тогда передаются в OpenAI. Ключ хранится в диспетчере учётных данных Windows.
+**Local only** is on by default. Flow keeps text history for 30 days and leaves audio storage off. You can change both in **Settings → Privacy**. Models and user data live in `%LOCALAPPDATA%\FlowVoice`.
+
+Cloud transcription and editing are optional. If you enable cloud processing and supply your own OpenAI API key, Flow sends the relevant audio or text to OpenAI. Windows Credential Manager stores your key.
 
 <details>
-<summary>Если текст не появился в поле</summary>
+<summary>What if my text doesn't appear?</summary>
 
-Проверьте «Историю». Убедитесь, что выбранное поле доступно для редактирования. Вставка в пароли и неподдерживаемые поля ограничена. Если фокус ушёл в другое окно во время распознавания, снова выберите поле и нажмите <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F8</kbd>.
+Check **History** and make sure the selected field is editable. Flow restricts pasting into password fields and unsupported controls. If focus moved to another window during transcription, select the intended field again and press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F8</kbd>.
 
 </details>
 
 ---
 
-[Скачать для Windows](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) · [Собрать из исходников](docs/BUILD.md) · [Сторонние компоненты](docs/COMPONENTS.md) · [Сообщить об ошибке](https://github.com/corpsense/whisper_local/issues)
-
+[Download for Windows](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) · [Build from source](docs/BUILD.md) · [Third-party components](docs/COMPONENTS.md) · [Report an issue](https://github.com/corpsense/whisper_local/issues) · [Русский](README.ru.md)

@@ -1,28 +1,30 @@
-# Компоненты Flow
+**English** · [Русский](COMPONENTS.ru.md)
 
-## В репозитории
+# Third-party components
 
-Шрифт [Inter](https://github.com/rsms/inter) распространяется по [SIL Open Font License 1.1](../app/Inter-OFL.txt). Копия лицензии устанавливается вместе со шрифтом.
+## Included in the repository
 
-## Загрузка при установке
+[Inter](https://github.com/rsms/inter) is distributed under the [SIL Open Font License 1.1](../app/Inter-OFL.txt). Setup installs the license alongside the font.
 
-| Компонент | Назначение |
+## Downloaded during installation
+
+| Component | Purpose |
 | --- | --- |
-| [CPython 3.12.10](https://www.python.org/downloads/release/python-31210/) | Встроенная среда выполнения для Windows x64 |
-| [PySide6 Essentials](https://pypi.org/project/PySide6-Essentials/) и [Shiboken6](https://pypi.org/project/shiboken6/) | Интерфейс на Qt |
-| [GigaAM v4 ONNX](https://huggingface.co/istupakov/gigaam-v4-onnx/tree/fd46e027c4be9f94f56d2aa53443aacf7dad340d) | Русская модель CTC, INT8. Файл LICENSE.txt загружается вместе с весами |
-| [ONNX Runtime](https://github.com/microsoft/onnxruntime) и [onnx-asr](https://github.com/istupakov/onnx-asr) | Выполнение GigaAM |
-| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) и [CTranslate2](https://github.com/OpenNMT/CTranslate2) | Распознавание Whisper |
+| [CPython 3.12.10](https://www.python.org/downloads/release/python-31210/) | Embedded runtime for Windows x64 |
+| [PySide6 Essentials](https://pypi.org/project/PySide6-Essentials/) and [Shiboken6](https://pypi.org/project/shiboken6/) | Qt user interface |
+| [GigaAM v4 ONNX](https://huggingface.co/istupakov/gigaam-v4-onnx/tree/fd46e027c4be9f94f56d2aa53443aacf7dad340d) | INT8 CTC model for Russian. Setup downloads LICENSE.txt with the model weights. |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) and [onnx-asr](https://github.com/istupakov/onnx-asr) | GigaAM inference |
+| [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [CTranslate2](https://github.com/OpenNMT/CTranslate2) | Whisper inference |
 
-Точные имена файлов, источники и контрольные суммы библиотек приведены в [wheels.json](../installer/wheels.json). Пакеты NVIDIA для CUDA загружаются при выборе соответствующего пункта. Условия использования сторонних компонентов приведены в их дистрибутивах.
+See [wheels.json](../installer/wheels.json) for exact filenames, sources and checksums. Setup downloads NVIDIA packages only when you select CUDA. Refer to each distribution for its license terms.
 
-## Дополнительные модели
+## Optional models
 
-Загрузки из раздела «Распознавание» используют конвертированные модели [Whisper](https://github.com/openai/whisper) на Hugging Face.
+The **Transcription** settings page downloads converted [Whisper](https://github.com/openai/whisper) models from Hugging Face.
 
 - [Tiny](https://huggingface.co/Systran/faster-whisper-tiny)
 - [Small](https://huggingface.co/Systran/faster-whisper-small)
 - [Turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo)
 - [Large v3](https://huggingface.co/Systran/faster-whisper-large-v3)
 
-[Вернуться к описанию](../README.md)
+[Back to Flow](../README.md)

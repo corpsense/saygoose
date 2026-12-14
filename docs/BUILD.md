@@ -1,36 +1,38 @@
-# Сборка Flow для Windows x64
+**English** · [Русский](BUILD.ru.md)
 
-Для сборки нужны Python 3.12 x64 и компилятор C# из .NET Framework 4.x по пути `%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`. Команды выполняются в PowerShell из корня репозитория.
+# Build Flow for Windows x64
+
+Use 64-bit Python 3.12 and the C# compiler from .NET Framework 4.x at `%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`. Run the following in PowerShell from the repository root.
 
 ```powershell
 py -3.12 installer\build.py
 Get-FileHash download\FlowSetup.exe -Algorithm SHA256
 ```
 
-Сборка перезаписывает `download\FlowSetup.exe`. При публикации новой версии обновите SHA-256 в README. Повторные сборки могут отличаться метками времени.
+The build overwrites `download\FlowSetup.exe`. Update the SHA-256 digest in both README.md and README.ru.md when publishing a new version. Timestamps can differ across builds.
 
-## Что входит в пакет
+## How setup works
 
-- [build.py](../installer/build.py) компилирует [загрузчик приложения](../installer/Launcher.cs), берёт файлы из явного списка в `app/` и встраивает архив в [установщик](../installer/Setup.cs).
-- Установщик проверяет SHA-256 встраиваемого Python. [bootstrap.py](../installer/bootstrap.py) получает готовые пакеты из [wheels.json](../installer/wheels.json), сверяет их SHA-256 и запускает локальную установку через pip без обращения к индексу.
-- Для GigaAM используются фиксированная ревизия модели и контрольные суммы. При обычной установке приложение размещается в `%LOCALAPPDATA%\Programs\FlowVoice`, а настройки и модели остаются в отдельной папке `%LOCALAPPDATA%\FlowVoice`. Перед переустановкой выйдите из приложения через трей. Старая папка программы при обновлении сохраняется рядом с новой с суффиксом `-previous`.
+- [build.py](../installer/build.py) compiles the [launcher](../installer/Launcher.cs), collects the files listed explicitly under `app/` and embeds the archive in the [installer](../installer/Setup.cs).
+- The installer verifies the SHA-256 digest of embedded Python. [bootstrap.py](../installer/bootstrap.py) downloads the packages listed in [wheels.json](../installer/wheels.json), verifies their SHA-256 digests and installs them locally with pip without querying a package index.
+- Flow uses a pinned GigaAM revision and checksums. Setup installs Flow in `%LOCALAPPDATA%\Programs\FlowVoice` and stores settings and models separately in `%LOCALAPPDATA%\FlowVoice`. Quit Flow from the tray before reinstalling. The previous application directory stays alongside the new one with a `-previous` suffix.
 
-## Проверка
+## Verification
 
-Для проверки базового пакета с загрузкой компонентов и модели используйте временную установку. Она не добавляет ярлык и не меняет автозапуск. Успешный код выхода равен нулю.
+Run the base installer in a temporary directory to test component downloads and model loading. Verification leaves shortcuts and startup settings unchanged. Exit code zero indicates success.
 
 ```powershell
 $check = Start-Process -FilePath .\download\FlowSetup.exe -ArgumentList '--verify' -WindowStyle Hidden -Wait -PassThru
 $check.ExitCode
 ```
 
-Для запуска тестов исходников после установки Flow используйте его локальный интерпретатор с готовыми библиотеками.
+After installing Flow, use its bundled interpreter and dependencies to test the source code.
 
 ```powershell
 $python = "$env:LOCALAPPDATA\Programs\FlowVoice\.tools\py\python.exe"
 & $python -B -c "import sys,unittest; sys.path[:0]=['app','tests']; import test_flow; unittest.main(test_flow)"
 ```
 
-Для ручной проверки откройте «Пробную диктовку», затем проверьте удержание, двойное нажатие, отмену и вставку в Блокнот. С отключённой сетью повторите проверку, выбрав уже загруженную локальную модель.
+For a manual check, open **Try dictating**. Test hold-to-talk, double-tap, cancellation and pasting into Notepad. Disconnect from the network and repeat with a downloaded local model.
 
-[Вернуться к описанию](../README.md)
+[Back to Flow](../README.md)
