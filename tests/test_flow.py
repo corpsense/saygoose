@@ -84,6 +84,143 @@ class FieldSelection(unittest.TestCase):
         self.assertFalse(native.editable(element))
 
 
+class ConsoleInput(unittest.TestCase):
+    def terminal(
+        self, host, field, kind, runtime, *, password=False, enabled=True, active=True
+    ):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        element = SimpleNamespace(
+            CurrentControlType=kind,
+            CurrentClassName=field,
+            CurrentIsPassword=password,
+            CurrentIsEnabled=enabled,
+            CurrentHasKeyboardFocus=active,
+            CurrentProcessId=91,
+            GetRuntimeId=lambda: runtime,
+        )
+        automation = Mock()
+        automation.GetFocusedElement.return_value = element
+        classic = host == "ConsoleWindowClass"
+        ids = (101, 101 if classic else 102, 90 if classic else 91)
+        with (
+            patch.object(native, "focus", return_value=ids),
+            patch.object(native, "automation", automation),
+            patch.object(
+                native.win32gui,
+                "GetClassName",
+                side_effect=lambda h: (
+                    host if h == 101 else "Windows.UI.Input.InputSite.WindowClass"
+                ),
+            ),
+        ):
+            return native.target()
+
+    def test_terminal_surface_and_pane_identity(self):
+        def pane(index, **kwargs):
+            return self.terminal(
+                "CASCADIA_HOSTING_WINDOW_CLASS",
+                "TermControl",
+                native.uia.UIA_TextControlTypeId,
+                (42, 102, 4, index),
+                **kwargs,
+            )
+
+        first = pane(7)
+        self.assertIsNotNone(first)
+        self.assertNotEqual(first, pane(8))
+        self.assertFalse(first.app)
+        self.assertIsNone(pane(7, password=True))
+        self.assertIsNone(pane(7, enabled=False))
+        self.assertIsNone(pane(7, active=False))
+
+    def test_terminal_host_rejects_other_text(self):
+        for host, field, handle in [
+            ("Chrome_WidgetWin_1", "TermControl", 102),
+            ("CASCADIA_HOSTING_WINDOW_CLASS", "TextBlock", 102),
+            ("CASCADIA_HOSTING_WINDOW_CLASS", "TermControl", 103),
+        ]:
+            self.assertIsNone(
+                self.terminal(
+                    host, field, native.uia.UIA_TextControlTypeId, (42, handle, 4, 8)
+                )
+            )
+
+    def test_classic_console_focus_without_child_handle(self):
+        with (
+            patch.object(native.win32gui, "GetForegroundWindow", return_value=101),
+            patch.object(
+                native.win32process, "GetWindowThreadProcessId", return_value=(90, 91)
+            ),
+            patch.object(native.u, "GetGUIThreadInfo", return_value=1),
+            patch.object(
+                native.win32gui, "GetClassName", return_value="ConsoleWindowClass"
+            ),
+        ):
+            self.assertEqual(native.focus(), (101, 101, 91))
+
+    def test_tab_switch_disarms_pending_delivery(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from main import Flow
+
+        ids = (101, 102, 91)
+        first = native.Target(ids, (42, 102, 4, 6), "", True)
+        second = native.Target(ids, (42, 102, 4, 7), "", True)
+        pending = SimpleNamespace(target=first, focus_lost=False)
+        window = SimpleNamespace(active=pending, focus_guard=Mock())
+        with (
+            patch.object(native, "focus", return_value=ids),
+            patch.object(native, "target", return_value=second) as selected,
+        ):
+            Flow.check_window(window)
+            selected.return_value = first
+            self.assertTrue(pending.focus_lost)
+
+    def test_classic_console_requires_its_focused_document(self):
+        def console(hwnd, **flags):
+            return self.terminal(
+                "ConsoleWindowClass",
+                "",
+                native.uia.UIA_DocumentControlTypeId,
+                (42, hwnd, 4, -1),
+                **flags,
+            )
+
+        self.assertTrue(console(101).console)
+        self.assertIsNone(console(102))
+        self.assertIsNone(console(101, password=True))
+        self.assertIsNone(console(101, active=False))
+
+    def test_multiline_terminal_input_stays_on_one_line(self):
+        from unittest.mock import Mock
+
+        expected = self.terminal(
+            "CASCADIA_HOSTING_WINDOW_CLASS",
+            "TermControl",
+            native.uia.UIA_TextControlTypeId,
+            (42, 102, 4, 7),
+        )
+        self.assertIsNotNone(expected)
+        with (
+            patch.object(native, "target", return_value=expected) as selected,
+            patch.object(native, "focus", return_value=expected.identity),
+            patch.object(native, "modifiers", return_value=False),
+            patch.object(native, "unicode_input") as direct,
+        ):
+            self.assertTrue(
+                native.Paste.insert(
+                    Mock(), expected, "Привет\r\nFlow\tEnglish\x1b\x03test\u2028OK"
+                )
+            )
+            direct.assert_called_once_with("Привет Flow English test OK")
+            selected.return_value = None
+            self.assertFalse(native.Paste.insert(Mock(), expected, "Lost focus"))
+            self.assertEqual(direct.call_count, 1)
+
+
 class LocalRepairs(unittest.TestCase):
     def test_explicit_correction(self):
         for phrase, result in [

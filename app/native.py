@@ -2,6 +2,7 @@
 
 import ctypes as ct
 import os
+import re
 import sys
 import winreg
 from ctypes import wintypes as w
@@ -42,8 +43,14 @@ def focus():
     tid, pid = win32process.GetWindowThreadProcessId(hwnd)
     info = ThreadInfo()
     info.size = ct.sizeof(info)
-    if not u.GetGUIThreadInfo(tid, ct.byref(info)) or not info.focus:
+    if not u.GetGUIThreadInfo(tid, ct.byref(info)) or info.menu or info.move:
         return None
+    if not info.focus:
+        # Conhost may expose only the top-level window. The UIA document
+        # and its runtime ID still have to match this window in target().
+        if win32gui.GetClassName(hwnd) != "ConsoleWindowClass":
+            return None
+        return hwnd, hwnd, pid
     return hwnd, info.focus, pid
 
 
@@ -52,6 +59,7 @@ class Target:
     identity: tuple
     runtime: tuple
     app: str
+    console: bool = False
 
 
 def editable(element):
@@ -84,6 +92,38 @@ def editable(element):
     return kind == uia.UIA_EditControlTypeId
 
 
+def console_surface(element, ids: tuple, runtime: tuple) -> bool:
+    """Bind the focused terminal surface to its host, not to arbitrary UIA text."""
+    hwnd, field, pid = ids
+    host = win32gui.GetClassName(hwnd)
+    if host not in ("CASCADIA_HOSTING_WINDOW_CLASS", "ConsoleWindowClass"):
+        return False
+    if (
+        not element.CurrentHasKeyboardFocus
+        or not element.CurrentIsEnabled
+        or element.CurrentIsPassword
+    ):
+        return False
+    # Both providers prefix their UIA runtime IDs with (42, HWND).
+    if len(runtime) < 3 or runtime[0] != 42:
+        return False
+    owner = runtime[1] & 0xFFFFFFFF
+    if host == "ConsoleWindowClass":
+        # The provider belongs to conhost, while the HWND can report its client PID.
+        return (
+            owner == hwnd
+            and field == hwnd
+            and element.CurrentControlType == uia.UIA_DocumentControlTypeId
+            and runtime[2:] == (4, -1)
+        )
+    return (
+        owner in (hwnd, field)
+        and element.CurrentProcessId == pid
+        and element.CurrentClassName == "TermControl"
+        and element.CurrentControlType == uia.UIA_TextControlTypeId
+    )
+
+
 def target(context=False):
     global automation
     ids = focus()
@@ -97,17 +137,20 @@ def target(context=False):
     if automation is None:
         automation = CreateObject(uia.CUIAutomation, interface=uia.IUIAutomation)
     element = automation.GetFocusedElement()
-    if not editable(element):
-        return None
-    kind = element.CurrentControlType
-    if element.CurrentProcessId != ids[2] and kind not in (
-        uia.UIA_EditControlTypeId,
-        uia.UIA_DocumentControlTypeId,
-    ):
+    if not element:
         return None
     runtime = tuple(element.GetRuntimeId() or ())
     if not runtime:
         return None
+    console = console_surface(element, ids, runtime)
+    if not console:
+        if win32gui.GetClassName(ids[0]) == "ConsoleWindowClass" or not editable(element):
+            return None
+        if element.CurrentProcessId != ids[2] and element.CurrentControlType not in (
+            uia.UIA_EditControlTypeId,
+            uia.UIA_DocumentControlTypeId,
+        ):
+            return None
     app = ""
     if context:
         handle = win32api.OpenProcess(0x1000, False, ids[2])
@@ -141,7 +184,7 @@ def target(context=False):
                 break
     if ids != focus():
         return None
-    return Target(ids, runtime, app)
+    return Target(ids, runtime, app, console)
 
 
 def still_safe(expected):
@@ -205,6 +248,14 @@ class Paste:
         if not text or not still_safe(expected) or modifiers():
             return False
         self.restore()
+        if expected.console:
+            # Line breaks can execute a command. Tabs and escape/control
+            # characters can also trigger actions in interactive shells.
+            line = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", text).strip()
+            if not line or modifiers() or not still_safe(expected):
+                return False
+            unicode_input(line)
+            return True
         if len(text) < 512 and all(ord(c) >= 32 for c in text):
             if focus() != expected.identity:
                 return False

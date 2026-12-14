@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>v2.0.2</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.0.3</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
 </p>
 
@@ -53,10 +53,10 @@ The installer is unsigned. Open PowerShell in your download folder and run
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 2.0.2 is
+The expected SHA-256 digest for version 2.0.3 is
 
 ```text
-39982A913F33782650AD794917C46464B968C664AC0B8DC39AF6EFB6030F5EF6
+3B270EC2D17DFAF94AB88BD0D03ACD2F07DE0EED2E06B82FD6C61F18F542207A
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -86,6 +86,12 @@ If the digest differs, do not run the file. Download a fresh copy from this repo
 
 **Choose the field when you finish.** Start dictating while reading an email, switch to a chat, click the message field and stop recording. If Flow can't find an editable field, it skips the paste. With history enabled, you can still find the text in **History**.
 
+## Dictate into a terminal
+
+In **Windows Terminal** or the **classic Windows console**, focus the input pane before you stop recording. Flow types a single line without pressing Enter or changing the clipboard. Review the text before running a command.
+
+Line breaks, tabs and control characters become spaces in the terminal. History keeps the original formatting. Avoid dictating secrets. Terminal password prompts can look like normal input to Windows.
+
 ## Make Flow your own
 
 | [General settings](docs/images/general-en.png) | [Keyboard shortcuts](docs/images/keys-en.png) |
@@ -104,7 +110,7 @@ If the digest differs, do not run the file. Download a fresh copy from this repo
 
 Whisper keeps each phrase in the language you speak. In **Settings → Transcription**, select **Auto · no translation** and leave **Detect language again after pauses** on. When switching languages in a single recording, pause for just over a second between phrases. A switch in the middle of a sentence can be harder to detect.
 
-Upgrading to 2.0.2 changes the old Russian speech setting to Auto once. If you prefer to lock the language, choose English or Russian again and save.
+Upgrading from 2.0.1 or earlier changes the old Russian speech setting to Auto once. If you prefer to lock the language, choose English or Russian again and save.
 
 <details>
 <summary>Show Whisper settings</summary>
