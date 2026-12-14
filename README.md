@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>v2.0.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.0.2</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
 </p>
 
@@ -41,7 +41,7 @@
 
 1. [Download FlowSetup.exe](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe), open it and choose **Установить** (Install). Setup downloads about 450 MB from Python.org, PyPI and Hugging Face, including GigaAM v4 for Russian. You can leave CUDA unchecked for CPU use.
 2. Open **Flow** from the Windows Start menu. To switch the interface to English, go to **Настройки → Основные → Язык интерфейса**, choose **English** and click **Сохранить** (Save).
-3. **For English dictation**, open **Settings → Transcription**. Choose a [Whisper model](#models), click **Download**, set **Language** to **English** or **Auto**, and save. This is a separate download. Once the model is on your PC, you can disconnect.
+3. **For English dictation**, open **Settings → Transcription**. Choose a [Whisper model](#models), click **Download**, leave **Spoken language** on **Auto · no translation**, and save. This is a separate download. Once the model is on your PC, you can disconnect.
 4. Click **Try dictating** to test your microphone. Then open Notepad, hold <kbd>Ctrl</kbd> + <kbd>Win</kbd>, say a sentence and release the keys. Flow pastes the text and leaves it for you to review before sending.
 
 <details>
@@ -53,10 +53,10 @@ The installer is unsigned. Open PowerShell in your download folder and run
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 2.0.1 is
+The expected SHA-256 digest for version 2.0.2 is
 
 ```text
-B49530C23C4B8FD30643B34957EDD0C72A71FA4C24CA3A03E940046EB2545ED7
+39982A913F33782650AD794917C46464B968C664AC0B8DC39AF6EFB6030F5EF6
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -99,6 +99,19 @@ If the digest differs, do not run the file. Download a fresh copy from this repo
 - **Appearance.** Choose [light](docs/images/light-en.png), [dark](docs/images/dark-en.png) or the system theme.
 
 <a id="models"></a>
+
+## Dictate in English and Russian
+
+Whisper keeps each phrase in the language you speak. In **Settings → Transcription**, select **Auto · no translation** and leave **Detect language again after pauses** on. When switching languages in a single recording, pause for just over a second between phrases. A switch in the middle of a sentence can be harder to detect.
+
+Upgrading to 2.0.2 changes the old Russian speech setting to Auto once. If you prefer to lock the language, choose English or Russian again and save.
+
+<details>
+<summary>Show Whisper settings</summary>
+
+![Whisper automatic language detection](docs/images/transcription-en.png)
+
+</details>
 
 ## Choose a model
 

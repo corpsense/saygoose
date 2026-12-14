@@ -23,7 +23,7 @@ DEFAULTS = dict(
     noise=True,
     gain=100,
     vad=40,
-    language="ru",
+    language="auto",
     mixed=True,
     review=False,
     device="auto",
@@ -72,8 +72,16 @@ class Store:
         CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, at REAL, raw TEXT,
         text TEXT, duration REAL, words INTEGER, engine TEXT, elapsed REAL, audio BLOB);
         CREATE INDEX IF NOT EXISTS recent ON history(at DESC);
-        PRAGMA user_version=1;
         """)
+        if self.db.execute("PRAGMA user_version").fetchone()[0] < 2:
+            # 2.0.1 saved the Russian default even when the user never chose a language.
+            # Only migrate once so a later manual selection remains authoritative.
+            with self.db:
+                self.db.execute(
+                    "UPDATE prefs SET value=? WHERE key='language' AND value=?",
+                    (json.dumps("auto"), json.dumps("ru")),
+                )
+                self.db.execute("PRAGMA user_version=2")
         self.cfg = {
             **DEFAULTS,
             **{k: json.loads(v) for k, v in self.db.execute("SELECT * FROM prefs")},

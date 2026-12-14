@@ -3,6 +3,7 @@ import re
 import sys
 import threading
 from difflib import SequenceMatcher
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -153,8 +154,8 @@ class Speech:
             model="turbo",
             engine="local",
             local=True,
-            language="ru",
-            mixed=False,
+            language="auto",
+            mixed=cfg["mixed"],
             profile="balanced",
             review=False,
             device="auto",
@@ -178,16 +179,20 @@ class Speech:
             )
             if not spans and not partial:
                 return ""
-            if spans:
-                x = x[spans[0]["start"] : spans[-1]["end"]]
+            auto = cfg["language"] == "auto" or (cfg["engine"] == "local" and cfg["model"] == GIGA)
+            split = auto and cfg["mixed"] and not partial and cfg["engine"] == "local"
+            parts = phrase_ranges(spans, len(x), split)
             if cfg["engine"] == "openai":
                 if partial:
                     return ""
                 import cloud
 
-                return cloud.recognize(cfg, wav(x))
+                start, end = parts[0]
+                return cloud.recognize(cfg, wav(x[start:end]))
             if cfg["model"] == GIGA:
-                first = self.model.recognize(x, sample_rate=RATE).strip()
+                first = " ".join(
+                    self.model.recognize(x[a:b], sample_rate=RATE).strip() for a, b in parts
+                ).strip()
                 if not partial and self.review and HYBRID_WORD.search(first):
                     self.reviews += 1
                     try:
@@ -200,18 +205,36 @@ class Speech:
                 return first
             beam = 1 if partial else {"fast": 1, "balanced": 3, "accuracy": 5}[cfg["profile"]]
             decoder = self.draft if partial and self.draft is not None else self.model
-            segments, _ = decoder.transcribe(
-                x,
-                language=None if cfg["language"] == "auto" else cfg["language"],
-                beam_size=beam,
-                temperature=0,
-                condition_on_previous_text=False,
-                hotwords=hints[:260] or None,
-                multilingual=cfg["mixed"] and cfg["language"] == "auto",
-                without_timestamps=True,
-                max_new_tokens=80 if partial else None,
-            )
-            return " ".join(s.text.strip() for s in segments).strip()
+            output = []
+            for start, end in parts:
+                segments, _ = decoder.transcribe(
+                    x[start:end],
+                    task="transcribe",
+                    language=None if auto else cfg["language"],
+                    beam_size=beam,
+                    temperature=0,
+                    condition_on_previous_text=False,
+                    hotwords=hints[:260] or None,
+                    without_timestamps=True,
+                    max_new_tokens=80 if partial else None,
+                )
+                output.extend(s.text.strip() for s in segments if s.text.strip())
+            return " ".join(output)
+
+
+def phrase_ranges(spans: list[dict], size: int, split: bool) -> list[tuple[int, int]]:
+    """Preserve short pauses within phrases. VAD already pads both edges by 260 ms."""
+    if not spans:
+        return [(0, size)]
+    start, end = spans[0]["start"], spans[-1]["end"]
+    ranges = []
+    if split:
+        for previous, current in pairwise(spans):
+            stop, resume = previous["end"], current["start"]
+            if resume - stop >= int(0.6 * RATE) and min(stop - start, end - resume) >= RATE:
+                ranges.append((start, stop))
+                start = resume
+    return ranges + [(start, end)]
 
 
 def split_at_pause(x):

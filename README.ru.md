@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>v2.0.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 МБ &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.0.2</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 МБ &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Интернет нужен для установки и загрузки моделей. Локальная диктовка работает офлайн, без аккаунта и API-ключа.</sub>
 </p>
 
@@ -54,10 +54,10 @@
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-Контрольная сумма версии 2.0.1
+Контрольная сумма версии 2.0.2
 
 ```text
-B49530C23C4B8FD30643B34957EDD0C72A71FA4C24CA3A03E940046EB2545ED7
+39982A913F33782650AD794917C46464B968C664AC0B8DC39AF6EFB6030F5EF6
 ```
 
 Если сумма отличается, не запускайте файл. Скачайте его заново из этого репозитория.
@@ -100,6 +100,21 @@ B49530C23C4B8FD30643B34957EDD0C72A71FA4C24CA3A03E940046EB2545ED7
 - **Оформление.** Выберите [светлую](docs/images/home.png), [тёмную](docs/images/dark.png) или системную тему.
 
 <a id="models"></a>
+
+## Диктовка без перевода
+
+**Скажите «Please send me the file tomorrow»**, и английская фраза останется на английском. Продолжайте по-русски — Flow запишет следующую фразу по-русски.
+
+Для Whisper выберите **Настройки → Распознавание → Язык речи → Авто · без перевода**. В версии 2.0.2 этот режим включён по умолчанию. При обновлении прежняя настройка «Русский» один раз переключится на «Авто». Если вам нужен один фиксированный язык, его можно выбрать вручную.
+
+При смене языка в одной записи оставьте включённым **«Определять язык заново после паузы»** и сделайте паузу чуть дольше секунды между фразами. При смене языка без паузы модель может ошибиться.
+
+<details>
+<summary>Настройки языка для Whisper</summary>
+
+![Распознавание на языке оригинала](docs/images/language.png)
+
+</details>
 
 ## Какую модель выбрать
 

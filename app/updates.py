@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 
 from storage import ROOT
 
-VERSION = "2.0.1"
+VERSION = "2.0.2"
 PUBLIC = Path(__file__).with_name("release.pub")
 INSTALLED = (
     Path(__file__).resolve().parent

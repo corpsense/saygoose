@@ -347,6 +347,7 @@ class Settings(QDialog):
         self.controls["model"].currentIndexChanged.connect(self.update_model)
         self.controls["power"].currentIndexChanged.connect(self.update_model)
         self.controls["engine"].currentIndexChanged.connect(self.update_model)
+        self.controls["language"].currentIndexChanged.connect(self.update_model)
         self.controls["local"].toggled.connect(self.limit_network)
         self.limit_network(self.cfg["local"])
         self.update_model()
@@ -579,8 +580,8 @@ class Settings(QDialog):
         self.removebtn = button(self.t("Удалить", "Remove"), self.remove)
         self.box.addLayout(row(self.info, None, self.loadbtn, self.removebtn))
         self.note(
-            "Загрузка с Hugging Face требует интернета. Turbo поддерживает CUDA. GigaAM v4 работает на CPU в режиме русской речи с английскими словами.",
-            "Downloads require internet access. Turbo supports CUDA. GigaAM v4 runs on CPU for Russian with English words.",
+            "Для русского и английского выберите Whisper и «Авто». GigaAM работает на CPU без ручного выбора языка. Загрузка моделей требует интернета.",
+            "Choose Whisper and Auto for English and Russian. GigaAM runs on CPU without manual language selection. Downloads require internet access.",
         )
         self.field(
             "review",
@@ -610,9 +611,18 @@ class Settings(QDialog):
                 accuracy=self.t("Точность", "Accuracy"),
             ),
         )
-        self.field("language", "Язык", "Language", dict(ru="Русский", en="English", auto="Auto"))
         self.field(
-            "mixed", "Определять язык по фрагментам в Auto", "Detect language per segment in Auto"
+            "language",
+            "Язык речи",
+            "Spoken language",
+            {
+                "auto": self.t("Авто · без перевода", "Auto · no translation"),
+                "ru": "Русский",
+                "en": "English",
+            },
+        )
+        self.field(
+            "mixed", "Определять язык заново после паузы", "Detect language again after pauses"
         )
         self.field(
             "cloud_model",
@@ -674,9 +684,13 @@ class Settings(QDialog):
         if not models.ready("turbo"):
             second.setChecked(False)
         self.controls["cloud_model"].setEnabled(not local)
-        for k in ("device", "profile", "mixed"):
+        for k in ("device", "profile"):
             self.controls[k].setEnabled(local and name != models.GIGA and not eco)
-        self.controls["language"].setEnabled(not eco and (not local or name != models.GIGA))
+        fixed_model = local and (eco or name == models.GIGA)
+        self.controls["language"].setEnabled(not fixed_model)
+        self.rows["language"].setVisible(not fixed_model)
+        auto = self.controls["language"].currentData() == "auto"
+        self.controls["mixed"].setEnabled(local and (fixed_model or auto))
         self.info.setText(
             self.t("Установлена", "Installed") if installed else self.t("Не загружена", "Missing")
         )

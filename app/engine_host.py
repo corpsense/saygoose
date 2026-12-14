@@ -14,7 +14,7 @@ import numpy as np
 
 def effective(cfg):
     if cfg["engine"] == "local" and cfg["power"] == "eco":
-        return dict(cfg, model="gigaam-v4", device="cpu", review=False, language="ru")
+        return dict(cfg, model="gigaam-v4", device="cpu", review=False)
     return cfg.copy()
 
 

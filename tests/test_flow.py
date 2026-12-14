@@ -217,6 +217,30 @@ class LocalData(unittest.TestCase):
             self.db.put("dict", [dict(phrase="про", value="Pro"), dict(phrase="", value="")])
         self.assertFalse(self.db.terms("dict"))
 
+    def test_auto_for_new_profiles(self):
+        self.assertEqual(self.db.cfg["language"], "auto")
+        self.assertTrue(self.db.cfg["mixed"])
+
+    def test_legacy_language_migrates_once(self):
+        self.db.save({"language": "ru", "model": "turbo", "ui": "ru", "hold": "F12"})
+        self.db.db.execute("PRAGMA user_version=1")
+        self.db.db.close()
+        self.db = Store(Path(self.temp.name))
+        self.assertEqual(self.db.cfg["language"], "auto")
+        self.assertEqual(self.db.cfg["ui"], "ru")
+        self.assertEqual(self.db.cfg["hold"], "F12")
+        self.db.save({"language": "ru"})
+        self.db.db.close()
+        self.db = Store(Path(self.temp.name))
+        self.assertEqual(self.db.cfg["language"], "ru")
+
+    def test_legacy_english_preference_survives(self):
+        self.db.save({"language": "en"})
+        self.db.db.execute("PRAGMA user_version=1")
+        self.db.db.close()
+        self.db = Store(Path(self.temp.name))
+        self.assertEqual(self.db.cfg["language"], "en")
+
     def test_preferences(self):
         self.db.save(dict(hold="Ctrl+F10", startup=False))
         self.db.db.close()
@@ -423,6 +447,60 @@ class TextTest(unittest.TestCase):
                 editing.process("вопрос", dict(DEFAULTS, edit="openai", local=False), "", [], []),
                 ("вопрос", True),
             )
+
+
+class LanguageTest(unittest.TestCase):
+    def decode(self, language, mixed=True):
+        from types import SimpleNamespace
+
+        from speech import Speech
+
+        requests = []
+
+        def transcribe(samples, **options):
+            requests.append((len(samples), options))
+            word = "Hello" if samples[0] > 0 else "Привет"
+            return [SimpleNamespace(text=word)], None
+
+        recognizer = Speech()
+        cfg = dict(DEFAULTS, language=language, mixed=mixed)
+        recognizer.model = SimpleNamespace(transcribe=transcribe)
+        recognizer.loaded = (cfg["model"], cfg["device"], False)
+        data = np.r_[np.ones(32000), np.zeros(16000), -np.ones(32000)].astype("f")
+        spans = [{"start": 0, "end": 32000}, {"start": 48000, "end": 80000}]
+        with patch("faster_whisper.vad.get_speech_timestamps", return_value=spans):
+            result = recognizer.recognize(data, cfg)
+        return result, requests
+
+    def test_original_languages_across_pause(self):
+        text, calls = self.decode("auto")
+        self.assertEqual(text, "Hello Привет")
+        self.assertEqual([length for length, _ in calls], [32000, 32000])
+        for _, options in calls:
+            self.assertIsNone(options["language"])
+            self.assertEqual(options["task"], "transcribe")
+
+    def test_manual_language_or_single_detection_keeps_one_pass(self):
+        for language, mixed in [("ru", True), ("en", True), ("auto", False)]:
+            _, calls = self.decode(language, mixed)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][1]["language"], None if language == "auto" else language)
+
+    def test_eco_does_not_force_russian(self):
+        from engine_host import effective
+
+        self.assertEqual(effective(dict(DEFAULTS, power="eco"))["language"], "auto")
+
+    def test_natural_pauses_do_not_fragment_a_sentence(self):
+        from speech import phrase_ranges
+
+        spans = [{"start": 0, "end": 32000}, {"start": 38000, "end": 64000}]
+        self.assertEqual(phrase_ranges(spans, 64000, True), [(0, 64000)])
+
+    def test_cloud_editor_rejects_translated_text(self):
+        cfg = dict(DEFAULTS, edit="openai", local=False)
+        with patch("cloud.edit", return_value="Как у тебя дела?"):
+            self.assertEqual(editing.process("How are you?", cfg, "", [], []), ("How are you?", True))
 
 
 class SoundTest(unittest.TestCase):
