@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="200" viewBox="0 0 1200 200" role="img" aria-label="Flow">
+  <rect width="1200" height="200" rx="26" fill="#141414"/>
+  <g id="wave" stroke="#595959" stroke-width="4" stroke-linecap="round">
+    <path d="M2 79.4V120.6"/>
+    <path d="M12 55.6V144.4"/>
+    <path d="M22 36.8V163.2"/>
+    <path d="M32 42.4V157.6"/>
+    <path d="M42 66.1V133.9"/>
+    <path d="M52 83.7V116.3"/>
+    <path d="M62 86.3V113.7"/>
+    <path d="M72 85.7V114.3"/>
+    <path d="M82 89.8V110.2"/>
+    <path d="M92 94.5V105.5"/>
+    <path d="M102 96V104"/>
+    <path d="M112 95.8V104.2"/>
+    <path d="M122 95.6V104.4"/>
+    <path d="M132 94.8V105.2"/>
+    <path d="M142 90.4V109.6"/>
+    <path d="M152 79V121"/>
+    <path d="M162 65.5V134.5"/>
+    <path d="M172 62.3V137.7"/>
+    <path d="M182 73.2V126.8"/>
+    <path d="M192 85.8V114.2"/>
+    <path d="M202 89.5V110.5"/>
+    <path d="M212 88.3V111.7"/>
+    <path d="M222 90V110"/>
+    <path d="M232 93.9V106.1"/>
+    <path d="M242 95.9V104.1"/>
+    <path d="M252 95.9V104.1"/>
+    <path d="M262 95.8V104.2"/>
+    <path d="M272 95.6V104.4"/>
+    <path d="M282 94.6V105.4"/>
+    <path d="M292 91.3V108.7"/>
+    <path d="M302 86V114"/>
+    <path d="M312 82.8V117.2"/>
+    <path d="M322 85.4V114.6"/>
+    <path d="M332 90.7V109.3"/>
+    <path d="M342 93.3V106.7"/>
+    <path d="M352 92.9V107.1"/>
+    <path d="M362 93.1V106.9"/>
+    <path d="M372 94.7V105.3"/>
+    <path d="M382 95.8V104.2"/>
+    <path d="M392 96V104"/>
+    <path d="M402 95.9V104.1"/>
+    <path d="M412 95.9V104.1"/>
+  </g>
+  <use href="#wave" transform="translate(1200 0) scale(-1 1)"/>
+  <g transform="translate(461 58) scale(.66)">
+    <rect x="1" y="1" width="126" height="126" rx="34" fill="white"/>
+    <path d="M28 52v28m18-47v60m18-34v20m18-38v48m18-61v40" fill="none" stroke="#141414" stroke-width="9" stroke-linecap="round"/>
+  </g>
+  <g fill="#fff" transform="translate(568 67)">
+    <path d="M0 0h46v12H14v16h28v12H14v25H0zM53 0h13v65H53z"/>
+    <path fill-rule="evenodd" d="M98 15a25 25.5 0 1 1 0 51 25 25.5 0 1 1 0-51M98 26a12 14.5 0 1 0 0 29 12 14.5 0 1 0 0-29"/>
+    <path d="M124 16h14l8 32 9-32h11l9 32 8-32h14l-15 49h-13l-9-31-8 31h-13z"/>
+  </g>
+</svg>

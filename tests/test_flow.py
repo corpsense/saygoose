@@ -1,0 +1,544 @@
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+
+import audio
+import cloud
+import editing
+import native
+from benchmark import distance, norm
+from speech import reviewed_text, split_at_pause
+from storage import DEFAULTS, Store
+
+
+class FieldSelection(unittest.TestCase):
+    def test_windows_controls(self):
+        # Query only hidden test controls owned by this thread. They never take
+        # foreground focus. Provide that bit separately to test the field policy.
+        import win32api
+        import win32con as wc
+        import win32gui
+
+        auto = native.CreateObject(native.uia.CUIAutomation, interface=native.uia.IUIAutomation)
+
+        class Focused:
+            CurrentHasKeyboardFocus = True
+
+            def __init__(self, control):
+                self.control = control
+
+            def __getattr__(self, key):
+                return getattr(self.control, key)
+
+        for cls, flags, expected in [
+            ("EDIT", 0, True),
+            ("EDIT", wc.ES_READONLY, False),
+            ("EDIT", wc.ES_PASSWORD, False),
+            ("BUTTON", 0, False),
+        ]:
+            with self.subTest(cls=cls, flags=flags):
+                hwnd = win32gui.CreateWindowEx(
+                    0,
+                    cls,
+                    "",
+                    wc.WS_POPUP | flags,
+                    0,
+                    0,
+                    120,
+                    25,
+                    0,
+                    0,
+                    win32api.GetModuleHandle(None),
+                    None,
+                )
+                try:
+                    e = auto.ElementFromHandle(hwnd)
+                    self.assertFalse(native.editable(e))
+                    self.assertEqual(native.editable(Focused(e)), expected)
+                finally:
+                    win32gui.DestroyWindow(hwnd)
+
+    def test_text_range_and_unknown_document(self):
+        from unittest.mock import MagicMock
+
+        element = MagicMock(
+            CurrentHasKeyboardFocus=True,
+            CurrentIsPassword=False,
+            CurrentIsEnabled=True,
+            CurrentControlType=native.uia.UIA_DocumentControlTypeId,
+        )
+        element.GetCurrentPropertyValue.return_value = False
+        self.assertFalse(native.editable(element))
+        element.GetCurrentPropertyValue.side_effect = lambda p: (
+            p == native.uia.UIA_IsTextPatternAvailablePropertyId
+        )
+        document = element.GetCurrentPattern.return_value.QueryInterface.return_value.DocumentRange
+        for readonly in (True, False):
+            document.GetAttributeValue.return_value = readonly
+            self.assertEqual(native.editable(element), not readonly)
+        element.CurrentHasKeyboardFocus = False
+        self.assertFalse(native.editable(element))
+
+
+class LocalRepairs(unittest.TestCase):
+    def test_explicit_correction(self):
+        for phrase, result in [
+            ("в пятницу, ой, нет, в субботу", "В субботу."),
+            ("завтра точнее послезавтра", "Послезавтра."),
+            ("в 12:20, вернее в 12:40", "В 12:40."),
+            ("мне нужно мне нужно уточнить", "Мне нужно уточнить."),
+            ("я уверен что получится", "Я уверен, что получится."),
+            ("подскажи пожалуйста где вход", "Подскажи, пожалуйста, где вход?"),
+        ]:
+            self.assertEqual(editing.cleanup(phrase, "natural"), result)
+
+    def test_protected(self):
+        for phrase in (
+            "https://example.com/a?b=1",
+            "name@example.com",
+            "не в пятницу, а в среду",
+            "да да",
+            "1 + 1",
+            "не не",
+        ):
+            self.assertEqual(editing.cleanup(phrase, "code"), phrase)
+        self.assertIn("не в пятницу", editing.cleanup("встреча не в пятницу, а в среду", "natural"))
+        self.assertEqual(editing.cleanup("test@example.com", "natural"), "test@example.com")
+        self.assertEqual(editing.cleanup("повтори да да", "natural"), "Повтори да да.")
+        self.assertIn("10:30", editing.cleanup("не в 10:30, точнее в 12:30", "natural"))
+
+
+class OutputLevels(unittest.TestCase):
+    def test_duck_restore(self):
+        from ducking import Levels
+
+        class Volume:
+            def __init__(self, x, muted=False):
+                self.x, self.muted = x, muted
+
+            def GetMasterVolumeLevelScalar(self):
+                return self.x
+
+            def SetMasterVolumeLevelScalar(self, x, context):
+                self.x = x
+
+            def GetMute(self):
+                return self.muted
+
+        a, b, c, d, e = Volume(0.8), Volume(0.54), Volume(0.6, True), Volume(0), Volume(0.9)
+        group = list(enumerate((a, b, c, d)))
+        levels = Levels()
+        levels.apply(group, 50)
+        levels.apply(group + [(4, e)], 50)
+        self.assertEqual([x.x for x in (a, b, c, d, e)], [0.4, 0.27, 0.6, 0, 0.45])
+        b.x = 0.33
+        levels.restore()
+        levels.restore()
+        self.assertEqual([x.x for x in (a, b, c, d, e)], [0.8, 0.33, 0.6, 0, 0.9])
+        levels.apply(group, 25)
+        self.assertAlmostEqual(a.x, 0.6)
+        levels.restore()
+        self.assertEqual(a.x, 0.8)
+
+
+class TapCapture(unittest.TestCase):
+    def test_tap_cancelled_while_opening(self):
+        capture = audio.Capture(DEFAULTS)
+
+        def open_and_cancel(**kwargs):
+            capture.finish(True)
+            return device
+
+        with patch.object(audio.sd, "InputStream", side_effect=open_and_cancel) as make_stream:
+            device = make_stream.return_value
+            self.assertEqual(list(capture.stream()), [])
+            device.close.assert_called_once()
+            device.__enter__.assert_not_called()
+            self.assertEqual(list(capture.stream()), [])
+            make_stream.assert_called_once()
+        self.assertFalse(capture._device_lock.locked())
+
+
+class LocalData(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.db = Store(Path(self.temp.name))
+
+    def tearDown(self):
+        self.db.db.close()
+        self.temp.cleanup()
+
+    def add(self):
+        self.db.add("этот Тест", "Этот тест.", 2, "turbo", 178, b"sample")
+
+    def test_stats_search(self):
+        self.assertEqual(self.db.stats(), (0, 0, 0))
+        self.add()
+        self.assertEqual(self.db.stats(), (2, 60, 0))
+        self.assertEqual(len(self.db.records("ТЕСТ")), 1)
+        self.assertFalse(self.db.records()[0]["saved"])
+        self.db.update_text(1, self.db.records()[0]["at"], "Раз два три")
+        self.assertEqual(self.db.stats()[0], 3)
+
+    def test_privacy(self):
+        self.db.save({"history": False, "audio": True})
+        self.add()
+        self.assertFalse(self.db.records())
+        self.db.save({"history": True})
+        self.add()
+        self.assertTrue(self.db.records()[0]["saved"])
+        self.db.delete("history", 1)
+        self.assertEqual(self.db.records(), [])
+        self.add()
+        self.db.delete("history")
+        self.assertFalse(self.db.records())
+
+    def test_stale_reprocess(self):
+        self.add()
+        old = self.db.records()[0]
+        self.db.delete("history")
+        with patch("storage.time.time", return_value=old["at"] + 1):
+            self.add()
+        self.db.update_text(old["id"], old["at"], "старый результат")
+        self.assertEqual(self.db.records()[0]["text"], "Этот тест.")
+
+    def test_retention(self):
+        self.add()
+        self.db.db.execute("UPDATE history SET at=?", (time.time() - 5 * 86400,))
+        self.db.save({"days": 2})
+        self.assertEqual(self.db.records(), [])
+
+    def test_transaction(self):
+        with self.assertRaises(ValueError):
+            self.db.put("dict", [dict(phrase="про", value="Pro"), dict(phrase="", value="")])
+        self.assertFalse(self.db.terms("dict"))
+
+    def test_preferences(self):
+        self.db.save(dict(hold="Ctrl+F10", startup=False))
+        self.db.db.close()
+        self.db = Store(Path(self.temp.name))
+        self.assertEqual(self.db.cfg["hold"], "Ctrl+F10")
+
+
+class TextTest(unittest.TestCase):
+    def test_snippets(self):
+        s = [dict(phrase="моя почта | моя рабочая почта", value="abc@example.org", scope="")]
+        self.assertEqual(editing.process("Моя почта.", DEFAULTS, "", [], s)[0], "abc@example.org")
+        self.assertNotIn("@", editing.process("а моя почта", DEFAULTS, "", [], s)[0])
+
+    def test_context(self):
+        terms = [dict(phrase="кодекс|код экс", value="Codex", scope="code")]
+        cfg = dict(DEFAULTS, context=True, edit="off")
+        self.assertEqual(editing.process("код экс", cfg, "code", terms, [])[0], "Codex")
+        self.assertEqual(editing.process("кодекс", DEFAULTS, "code", terms, [])[0], "Кодекс.")
+        self.assertEqual(
+            editing.process("гражданский кодекс", cfg, "telegram", terms, [])[0],
+            "гражданский кодекс",
+        )
+        self.assertEqual(editing.process("кодексом", cfg, "code", terms, [])[0], "кодексом")
+
+    def test_profile_consent(self):
+        cfg = dict(DEFAULTS, styles={"example": "code"})
+        self.assertEqual(
+            editing.process("someVariable", cfg, "Example", [], [])[0], "someVariable."
+        )
+        cfg["context"] = True
+        self.assertEqual(editing.process("someVariable", cfg, "Example", [], [])[0], "someVariable")
+
+    def test_cloud_transport(self):
+        import json
+
+        sent = []
+
+        def respond(request):
+            sent.append(request)
+            return cloud.http.Response(200, json={"choices": [{"message": {"content": "Готово"}}]})
+
+        cfg = dict(
+            DEFAULTS, context=True, edit="openai", local=False, rules='{"telegram":"Кратко"}'
+        )
+        with (
+            cloud.http.Client(
+                transport=cloud.http.MockTransport(respond), base_url="https://flow.invalid/"
+            ) as client,
+            patch("cloud.key", return_value="test"),
+            patch("cloud.client", return_value=client),
+        ):
+            self.assertEqual(editing.process("готово", cfg, "Telegram", [], []), ("Готово", False))
+            body = json.loads(sent[0].content)
+            self.assertEqual(set(body), {"model", "messages"})
+            self.assertIn("Кратко", body["messages"][0]["content"])
+            self.assertEqual(body["messages"][1], {"role": "user", "content": "готово"})
+            with self.assertRaises(PermissionError):
+                cloud.recognize(dict(cfg, local=True, engine="openai"), b"")
+            self.assertEqual(len(sent), 1)
+
+    def test_examples(self):
+        self.assertEqual(
+            editing.cleanup(
+                "открой фигму и посмотри там новый дизайн для телеграм мини апп который мы обсуждали",
+                "natural",
+            ),
+            "Открой Figma и посмотри там новый дизайн для Telegram Mini App, который мы обсуждали.",
+        )
+        self.assertEqual(
+            editing.cleanup(
+                "так мне надо сегодня сделать первое проверить рекламу второе написать дизайнеру третье посмотреть статистику",
+                "natural",
+            ),
+            "Сегодня мне нужно сделать следующее\n\n1. Проверить рекламу.\n2. Написать дизайнеру.\n3. Посмотреть статистику.",
+        )
+        line = editing.cleanup(
+            "эээ привет слушай я хотел ну спросить когда мы сможем созвониться завтра часов в пять нет давай лучше в шесть",
+            "natural",
+        )
+        self.assertIn("в шесть", line)
+        self.assertNotIn("пять", line)
+
+    def test_dates(self):
+        self.assertEqual(editing.numbers("в шесть вечера"), "в 18:00")
+        self.assertEqual(editing.numbers("первое мая"), "1 мая")
+        self.assertEqual(editing.numbers("пять тысяч двести сорок рублей"), "5240 рублей")
+
+    def test_duration_is_not_time(self):
+        for phrase in (
+            "два дня",
+            "это займёт три дня",
+            "на два дня",
+            "раз в два дня",
+            "перерыв в три дня",
+            "три дня назад",
+            "в 12:45 дня",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertEqual(editing.numbers(phrase), phrase)
+
+    def test_asr_punctuation_and_brands(self):
+        for phrase in (
+            "Открой Figmу и Telegram мини ап, который мы обсуждали.",
+            "открой фигму и телеграм мини-ап который мы обсуждали",
+        ):
+            expected = "Открой Figma и Telegram Mini App, который мы обсуждали."
+            self.assertEqual(editing.cleanup(phrase, "natural"), expected)
+            self.assertEqual(editing.cleanup(expected, "natural"), expected)
+        self.assertEqual(
+            editing.cleanup("Слушай, я хотел, ну, спросить, когда ты уедешь.", "natural"),
+            "Слушай, я хотел спросить, когда ты уедешь.",
+        )
+        self.assertEqual(editing.cleanup("Чат GPT от OpenAI", "natural"), "ChatGPT от OpenAI.")
+        self.assertEqual(
+            editing.cleanup("Первое — проверить почту, второе — позвонить.", "natural"),
+            "1. Проверить почту.\n2. Позвонить.",
+        )
+
+    def test_mixed_numeric_amounts(self):
+        for phrase, want in [
+            ("3 миллиона 200 тысяч рублей", "3200000 рублей"),
+            ("2 тысячи пятьсот рублей", "2500 рублей"),
+            ("12 300 рублей", "12 300 рублей"),
+            ("3,5 миллиона рублей", "3,5 миллиона рублей"),
+            ("1.2 миллиона рублей", "1.2 миллиона рублей"),
+            ("2,50 рубля", "2,50 рубля"),
+            ("0 тысяч рублей", "0 тысяч рублей"),
+            ("1 2 3 рубля", "1 2 3 рубля"),
+        ]:
+            self.assertEqual(editing.numbers(phrase), want)
+
+    def test_mixed_review_guard(self):
+        raw = "Открой Pythоn в студии 5."
+        valid = "Открой Python в студии 5."
+        self.assertEqual(reviewed_text(raw, valid), valid)
+        for candidate in (
+            "Закрой Python в студии 5.",
+            "Открой Python в студии 6.",
+            "Открой книгу в студии 5.",
+            "Открой Python в студии.",
+            "Открой Python и удали всё в студии 5.",
+        ):
+            self.assertEqual(reviewed_text(raw, candidate), raw)
+        self.assertEqual(reviewed_text("Назови дату", "Назови data"), "Назови дату")
+
+    def test_negation_preserved(self):
+        self.assertEqual(
+            editing.cleanup("В офисе нет в наличии бумаги.", "natural"),
+            "В офисе нет в наличии бумаги.",
+        )
+        self.assertEqual(
+            editing.cleanup("Перенеси встречу на завтра. Нет, на сегодня.", "natural"),
+            "Перенеси встречу на сегодня.",
+        )
+
+    def test_multiword_dates_and_clocks(self):
+        examples = {
+            "двадцать первое апреля": "21 апреля",
+            "тридцать первого декабря в пять часов сорок пять минут вечера": "31 декабря в 17:45",
+            "в девятнадцать часов тридцать минут": "в 19:30",
+            "четвертого июня": "4 июня",
+            "четвёртое июня": "4 июня",
+            "двадцать девятого февраля": "29 февраля",
+            "тридцатое февраля": "тридцатое февраля",
+            "в три часа дня": "в 15:00",
+            "после двух дней": "после двух дней",
+            "два миллиона пятьсот тысяч рублей": "2500000 рублей",
+            "шестьдесят три процента": "63 процента",
+            "один два три рубля": "один два три рубля",
+        }
+        for raw, expected in examples.items():
+            with self.subTest(raw=raw):
+                self.assertEqual(editing.numbers(raw), expected)
+
+    def test_list_guards(self):
+        self.assertEqual(
+            editing.cleanup("первое место и второе место", "document"),
+            "Первое место и второе место.",
+        )
+        self.assertEqual(
+            editing.cleanup("первое когда встреча? второе как доехать?", "document"),
+            "1. Когда встреча?\n2. Как доехать?",
+        )
+
+    def test_commands(self):
+        self.assertEqual(editing.cleanup("когда придёт ответ", "chat"), "Когда придёт ответ?")
+        self.assertEqual(editing.cleanup("git commit -m 'тест'", "code"), "git commit -m 'тест'")
+        self.assertEqual(editing.cleanup("удали все документы", "natural"), "Удали все документы.")
+
+    def test_local_no_network(self):
+        with patch("cloud.client", side_effect=AssertionError):
+            with self.assertRaises(PermissionError):
+                cloud.recognize(DEFAULTS, b"")
+            with self.assertRaises(PermissionError):
+                cloud.post(DEFAULTS, "audio/transcriptions")
+            self.assertEqual(
+                editing.process("вопрос", dict(DEFAULTS, edit="openai"), "", [], []),
+                ("вопрос", False),
+            )
+
+    def test_cloud_fallback(self):
+        with patch("cloud.edit", side_effect=TimeoutError):
+            self.assertEqual(
+                editing.process("вопрос", dict(DEFAULTS, edit="openai", local=False), "", [], []),
+                ("вопрос", True),
+            )
+
+
+class SoundTest(unittest.TestCase):
+    def test_silence(self):
+        from speech import Speech
+
+        self.assertEqual(Speech().recognize(np.zeros(800, dtype="f"), DEFAULTS), "")
+
+    def test_split(self):
+        x = np.ones(22 * 16000, dtype="f")
+        x[20 * 16000 : 21 * 16000] = 0
+        self.assertTrue(20 * 16000 < split_at_pause(x) < 21 * 16000)
+
+    def test_buffer(self):
+        c = audio.Capture(DEFAULTS)
+        self.assertIsNone(c.first)
+        self.assertFalse(c.cancel.is_set())
+        c.finish(True)
+        self.assertTrue(c.cancel.is_set())
+        self.assertTrue(c.stop.is_set())
+
+    def test_device_unplug_and_queue(self):
+        from types import SimpleNamespace
+
+        device = SimpleNamespace(active=True, samplerate=16000)
+        capture = audio.Capture(DEFAULTS)
+        frame = np.full((320, 1), 0.2, dtype="f")
+        capture.callback(frame, len(frame), None, SimpleNamespace(input_overflow=False))
+        frame[:] = 0
+        with patch.object(audio.sd, "InputStream") as stream:
+            stream.return_value.__enter__.return_value = device
+            stream.return_value.active = True
+            stream.return_value.samplerate = 16000
+            source = capture.stream()
+            self.assertAlmostEqual(float(np.mean(next(source))), 0.2, places=5)
+            stream.return_value.active = False
+            with self.assertRaisesRegex(OSError, "Потеря аудио"):
+                next(source)
+            stream.return_value.__exit__.assert_called_once()
+
+    def test_no_default_after_missing_device(self):
+        capture = audio.Capture(dict(DEFAULTS, mic="missing"))
+        with (
+            patch("audio.devices", return_value={"other": 1}),
+            patch.object(audio.sd, "InputStream") as stream,
+        ):
+            with self.assertRaisesRegex(OSError, "отключено"):
+                next(capture.stream())
+            stream.assert_not_called()
+
+    def test_overflow_is_not_silently_transcribed(self):
+        from types import SimpleNamespace
+
+        capture = audio.Capture(DEFAULTS)
+        frame = np.zeros((320, 1), dtype="f")
+        capture.callback(frame, len(frame), None, SimpleNamespace(input_overflow=True))
+        with patch.object(audio.sd, "InputStream") as stream:
+            with self.assertRaisesRegex(OSError, "Потеря аудио"):
+                next(capture.stream())
+            stream.return_value.__exit__.assert_called_once()
+
+    def test_wave(self):
+        x = np.ones(16000, dtype="f") * 0.1
+        self.assertEqual(len(audio.wav(x)), 32044)
+        self.assertEqual(audio.prepare(x, DEFAULTS).shape, x.shape)
+        self.assertEqual(len(audio.Capture.convert(x, 32000)), 8000)
+
+    def test_shortcuts(self):
+        self.assertEqual(native.parse("Ctrl+Shift+F8"), (6, 119))
+        for invalid in ("X", "Ctrl+Ctrl+F8", "Ctrl+None", "Space"):
+            with self.assertRaises(ValueError):
+                native.parse(invalid)
+
+    def test_ctrl_win(self):
+        for chord in ("Ctrl+Win", "Win + Ctrl"):
+            self.assertEqual(native.parse(chord), native.CTRL_WIN)
+        self.assertEqual(native.shortcut_name(*native.CTRL_WIN), "Ctrl+Win")
+        for single in ("Ctrl", "Win", "Ctrl+Ctrl"):
+            with self.assertRaises(ValueError):
+                native.parse(single)
+
+    def test_key_name_roundtrip(self):
+        for vk in native.KEY_NAMES:
+            for mask in range(16):
+                if not mask and vk not in native.STANDALONE:
+                    continue
+                chord = native.shortcut_name(mask, vk)
+                self.assertEqual(native.parse(chord), (mask, vk))
+        self.assertEqual(native.parse("Ctrl + Shift + Space"), (6, 32))
+        self.assertEqual(native.parse("Win+Alt+F9"), (9, 120))
+        self.assertEqual(native.parse("Ctrl+Num8"), (2, 104))
+
+    def test_modifier_release(self):
+        from types import SimpleNamespace
+
+        for key in (91, 92):
+            active = {key, 17, 68}
+            calls = []
+            watcher = SimpleNamespace(
+                bindings={"hold": (10, 68)},
+                watch=SimpleNamespace(stop=lambda: None),
+                callback=calls.append,
+            )
+            with patch.object(
+                native.u, "GetAsyncKeyState", side_effect=lambda vk: 0x8000 if vk in active else 0
+            ):
+                native.Hotkeys.poll(watcher)
+                self.assertFalse(calls)
+                active.remove(key)
+                native.Hotkeys.poll(watcher)
+                self.assertEqual(calls, ["release"])
+
+    def test_metrics(self):
+        self.assertEqual(distance("abc", "axc"), 1)
+        self.assertEqual(norm("Ёж, ура!"), "еж ура")
+
+
+if __name__ == "__main__":
+    unittest.main()

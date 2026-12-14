@@ -1,0 +1,481 @@
+"""Windows adapters. No global keyboard hook and no reading the target's text."""
+
+import ctypes as ct
+import os
+import sys
+import winreg
+from ctypes import wintypes as w
+from dataclasses import dataclass
+from pathlib import Path
+
+import win32api
+import win32clipboard
+import win32gui
+import win32process
+from comtypes.client import CreateObject, GetModule
+from PySide6.QtCore import QAbstractNativeEventFilter, QMimeData, Qt, QTimer
+from PySide6.QtGui import QClipboard, QGuiApplication
+
+u = ct.WinDLL("user32", use_last_error=True)
+uia = GetModule("UIAutomationCore.dll")
+automation = None
+
+
+class ThreadInfo(ct.Structure):
+    _fields_ = [
+        ("size", w.DWORD),
+        ("flags", w.DWORD),
+        ("active", w.HWND),
+        ("focus", w.HWND),
+        ("capture", w.HWND),
+        ("menu", w.HWND),
+        ("move", w.HWND),
+        ("caret", w.HWND),
+        ("rect", w.RECT),
+    ]
+
+
+def focus():
+    hwnd = win32gui.GetForegroundWindow()
+    if not hwnd:
+        return None
+    tid, pid = win32process.GetWindowThreadProcessId(hwnd)
+    info = ThreadInfo()
+    info.size = ct.sizeof(info)
+    if not u.GetGUIThreadInfo(tid, ct.byref(info)) or not info.focus:
+        return None
+    return hwnd, info.focus, pid
+
+
+@dataclass(frozen=True)
+class Target:
+    identity: tuple
+    runtime: tuple
+    app: str
+
+
+def editable(element):
+    """Require evidence of a writable text field without fetching its contents."""
+    if not element or element.CurrentIsPassword or not element.CurrentIsEnabled:
+        return False
+    if not element.CurrentHasKeyboardFocus:
+        return False
+    kind = element.CurrentControlType
+    if kind not in (
+        uia.UIA_EditControlTypeId,
+        uia.UIA_DocumentControlTypeId,
+        uia.UIA_CustomControlTypeId,
+        uia.UIA_ComboBoxControlTypeId,
+    ):
+        return False
+    prop = element.GetCurrentPropertyValue
+    if prop(uia.UIA_IsValuePatternAvailablePropertyId):
+        return not bool(prop(uia.UIA_ValueIsReadOnlyPropertyId))
+    if prop(uia.UIA_IsTextEditPatternAvailablePropertyId):
+        return True
+    if prop(uia.UIA_IsTextPatternAvailablePropertyId):
+        obj = element.GetCurrentPattern(uia.UIA_TextPatternId)
+        if obj:
+            text = obj.QueryInterface(uia.IUIAutomationTextPattern)
+            readonly = text.DocumentRange.GetAttributeValue(uia.UIA_IsReadOnlyAttributeId)
+            if isinstance(readonly, (bool, int)):
+                return not bool(readonly)
+    # Plain Edit controls sometimes expose neither Value nor Text.
+    return kind == uia.UIA_EditControlTypeId
+
+
+def target(context=False):
+    global automation
+    ids = focus()
+    if not ids or ids[2] == os.getpid():
+        return None
+    field = ids[1]
+    if "edit" in win32gui.GetClassName(field).casefold() and win32gui.GetWindowLong(field, -16) & (
+        0x20 | 0x800
+    ):
+        return None
+    if automation is None:
+        automation = CreateObject(uia.CUIAutomation, interface=uia.IUIAutomation)
+    element = automation.GetFocusedElement()
+    if not editable(element):
+        return None
+    kind = element.CurrentControlType
+    if element.CurrentProcessId != ids[2] and kind not in (
+        uia.UIA_EditControlTypeId,
+        uia.UIA_DocumentControlTypeId,
+    ):
+        return None
+    runtime = tuple(element.GetRuntimeId() or ())
+    if not runtime:
+        return None
+    app = ""
+    if context:
+        handle = win32api.OpenProcess(0x1000, False, ids[2])
+        try:
+            buf = ct.create_unicode_buffer(32768)
+            size = w.DWORD(len(buf))
+            if ct.windll.kernel32.QueryFullProcessImageNameW(
+                w.HANDLE(int(handle)), 0, buf, ct.byref(size)
+            ):
+                app = Path(buf.value).stem.casefold()
+        finally:
+            handle.Close()
+    if context and app in {"chrome", "firefox", "msedge", "brave", "opera"}:
+        # Keep the window title local. Only a predefined app name may leave this adapter.
+        title = win32gui.GetWindowText(ids[0]).casefold()
+        for marker, alias in (
+            ("google docs", "docs"),
+            ("google документы", "docs"),
+            ("google docs –", "docs"),
+            ("gmail", "gmail"),
+            ("outlook", "outlook"),
+            ("notion", "notion"),
+            ("telegram", "telegram"),
+            ("discord", "discord"),
+            ("whatsapp", "whatsapp"),
+            ("chatgpt", "chatgpt"),
+            ("claude", "claude"),
+        ):
+            if marker in title:
+                app = alias
+                break
+    if ids != focus():
+        return None
+    return Target(ids, runtime, app)
+
+
+def still_safe(expected):
+    return expected is not None and target(bool(expected.app)) == expected
+
+
+class Input(ct.Structure):
+    # INPUT with KEYBDINPUT union (64-bit Windows).
+    _fields_ = [
+        ("kind", w.DWORD),
+        ("padding", w.DWORD),
+        ("vk", w.WORD),
+        ("scan", w.WORD),
+        ("flags", w.DWORD),
+        ("time", w.DWORD),
+        ("extra", ct.c_size_t),
+        ("tail", ct.c_uint64),
+    ]
+
+
+def send(events):
+    buf = (Input * len(events))(*events)
+    if u.SendInput(len(events), buf, ct.sizeof(Input)) != len(events):
+        raise OSError("Windows отклонила ввод")
+
+
+def shortcut():
+    send([Input(kind=1, vk=v, flags=f) for v, f in ((17, 0), (86, 0), (86, 2), (17, 2))])
+
+
+def unicode_input(text):
+    if any(ord(c) < 32 for c in text):
+        raise ValueError("Нужна вставка через буфер")
+    units = memoryview(text.encode("utf-16-le")).cast("H")
+    send([Input(kind=1, scan=c, flags=f) for c in units for f in (4, 6)])
+
+
+def modifiers():
+    return any(u.GetAsyncKeyState(v) & 0x8000 for v in (16, 17, 18, 91, 92))
+
+
+class Paste:
+    def __init__(self):
+        self.pending = None
+        self.timer = QTimer()
+        self.timer.setSingleShot(True)
+        self.timer.timeout.connect(self.restore)
+
+    def restore(self):
+        if self.pending:
+            seq, old = self.pending
+            self.pending = None
+            if seq == win32clipboard.GetClipboardSequenceNumber():
+                clip = QGuiApplication.clipboard()
+                if old.formats():
+                    clip.setMimeData(old)
+                else:
+                    clip.clear()
+
+    def insert(self, expected, text):
+        if not text or not still_safe(expected) or modifiers():
+            return False
+        self.restore()
+        if len(text) < 512 and all(ord(c) >= 32 for c in text):
+            if focus() != expected.identity:
+                return False
+            unicode_input(text)
+            return True
+        clip = QGuiApplication.clipboard()
+        seq = win32clipboard.GetClipboardSequenceNumber()
+        data = clip.mimeData(QClipboard.Mode.Clipboard)
+        old = QMimeData()
+        unsupported = False
+        if data:
+            for fmt in data.formats():
+                if (
+                    fmt.startswith("application/x-qt-windows-mime")
+                    and "HTML Format" not in fmt
+                    or data.hasImage()
+                    or data.hasUrls()
+                ):
+                    unsupported = True
+                    break
+                old.setData(fmt, data.data(fmt))
+        if unsupported or seq != win32clipboard.GetClipboardSequenceNumber():
+            if not still_safe(expected) or modifiers():
+                return False
+            unicode_input(text)
+            return True
+        if focus() != expected.identity or seq != win32clipboard.GetClipboardSequenceNumber():
+            return False
+        clip.setText(text)
+        if not clip.ownsClipboard():
+            return False
+        self.pending = (win32clipboard.GetClipboardSequenceNumber(), old)
+        try:
+            if (
+                not still_safe(expected)
+                or modifiers()
+                or self.pending[0] != win32clipboard.GetClipboardSequenceNumber()
+            ):
+                self.restore()
+                return False
+            shortcut()
+            self.timer.start(420)
+            return True
+        except Exception:
+            self.restore()
+            raise
+
+
+KEY_NAMES = {
+    8: "Backspace",
+    9: "Tab",
+    13: "Enter",
+    19: "Pause",
+    27: "Esc",
+    32: "Space",
+    33: "PageUp",
+    34: "PageDown",
+    35: "End",
+    36: "Home",
+    37: "Left",
+    38: "Up",
+    39: "Right",
+    40: "Down",
+    45: "Insert",
+    46: "Delete",
+    **{111 + i: f"F{i}" for i in range(1, 25)},
+    **{i: chr(i) for i in (*range(65, 91), *range(48, 58))},
+    **{96 + i: f"Num{i}" for i in range(10)},
+    106: "NumMultiply",
+    107: "NumAdd",
+    109: "NumSubtract",
+    110: "NumDecimal",
+    111: "NumDivide",
+    186: "Semicolon",
+    187: "Equal",
+    188: "Comma",
+    189: "Minus",
+    190: "Period",
+    191: "Slash",
+    192: "Backtick",
+    219: "BracketLeft",
+    220: "Backslash",
+    221: "BracketRight",
+    222: "Quote",
+}
+KEYS = {name.lower(): vk for vk, name in KEY_NAMES.items()}
+KEYS["escape"] = 27
+MOD = {"ctrl": 2, "alt": 1, "shift": 4, "win": 8}
+CTRL_WIN = (10, 0)
+STANDALONE = {19, 27, 35, 36, 45, *range(112, 136)}
+
+
+def shortcut_name(mask: int, vk: int = 0) -> str:
+    parts = [name.title() for name, bit in MOD.items() if mask & bit]
+    if vk:
+        parts.append(KEY_NAMES[vk])
+    return "+".join(parts)
+
+
+def parse(value):
+    keys = value.lower().replace(" ", "").split("+")
+    if keys in (["ctrl", "win"], ["win", "ctrl"]):
+        return CTRL_WIN
+    if len(set(keys)) != len(keys):
+        raise ValueError(value)
+    try:
+        mask = sum(MOD[k] for k in keys[:-1])
+        code = KEYS[keys[-1]]
+    except KeyError:
+        raise ValueError(value)
+    if not mask and code not in STANDALONE:
+        raise ValueError(value)
+    return mask, code
+
+
+class Hotkeys(QAbstractNativeEventFilter):
+    names = ["hold", "toggle", "repeat", "cancel"]
+
+    def __init__(self, callback):
+        super().__init__()
+        self.callback = callback
+        self.registered = {}
+        self.pair_timer = QTimer()
+        self.pair_timer.setTimerType(Qt.PreciseTimer)
+        self.pair_timer.setInterval(10)
+        self.pair_timer.timeout.connect(self.poll_pair)
+        self.pair_down = False
+        self.pair_blocked = False
+        self.watch = QTimer()
+        self.watch.setInterval(10)
+        self.watch.timeout.connect(self.poll)
+        self.escape = QTimer()
+        self.escape.setInterval(15)
+        self.escape.timeout.connect(self.escape_poll)
+        QGuiApplication.instance().installNativeEventFilter(self)
+
+    def bind(self, cfg, *, check_cancel=False):
+        bindings = {k: parse(cfg[k]) for k in self.names}
+        if any(bindings[k] == CTRL_WIN for k in ("toggle", "cancel", "repeat")):
+            raise ValueError("Ctrl + Win назначается в поле удержания")
+        if len(set(bindings.values())) != len(bindings):
+            raise ValueError("Комбинации совпадают")
+        if any(bindings[k] == (0, 27) for k in self.names[:3]):
+            raise ValueError("Esc зарезервирована для отмены")
+        self.clear()
+        self.bindings = bindings
+        try:
+            for k in self.names[:3]:
+                self.register(k)
+            if check_cancel:
+                self.register("cancel")
+                self.remove("cancel")
+        except Exception:
+            self.clear()
+            raise
+
+    def escape_poll(self):
+        if u.GetAsyncKeyState(27) & 0x8000:
+            self.callback("cancel")
+
+    def register(self, name):
+        if name in self.registered:
+            return
+        mask, vk = self.bindings[name]
+        num = 3000 + self.names.index(name)
+        if not u.RegisterHotKey(None, num, mask | 0x4000, vk):
+            raise ValueError(
+                "Сочетание занято или зарезервировано Windows · " + shortcut_name(mask, vk)
+            )
+        self.registered[name] = num
+        if name == "hold" and (mask, vk) == CTRL_WIN:
+            # Ignore a chord still held when the settings dialog restores bindings.
+            self.pair_down = False
+            self.pair_blocked = self.pair_pressed()
+            self.pair_timer.start()
+        if name == "cancel" and (vk != 27 or mask):
+            self.escape.start()
+
+    @staticmethod
+    def pair_pressed():
+        return bool(
+            u.GetAsyncKeyState(17) & 0x8000
+            and (u.GetAsyncKeyState(91) | u.GetAsyncKeyState(92)) & 0x8000
+        )
+
+    def poll_pair(self):
+        # VK=0 reserves the chord. Only physical edges drive the gesture, not
+        # WM_HOTKEY repeat or the order in which the modifiers are released.
+        if not self.pair_pressed():
+            self.pair_blocked = False
+            if self.pair_down:
+                self.pair_down = False
+                self.callback("pair_up")
+            return
+        if self.pair_blocked:
+            return
+        # Do not treat system desktop shortcuts or other configured Ctrl+Win
+        # combinations as dictation. No keyboard hook or text history.
+        extra = (16, 18, 37, 39, 68, 115, 13, 32)
+        if any(u.GetAsyncKeyState(k) & 0x8000 for k in extra) or any(
+            mask == 10 and vk and u.GetAsyncKeyState(vk) & 0x8000
+            for mask, vk in self.bindings.values()
+        ):
+            if self.pair_down and self.callback("pair_interrupt"):
+                return  # A sustained hold can outlive workspace or tab navigation.
+            self.pair_blocked = True
+            self.pair_down = False
+            return
+        if not self.pair_down:
+            self.pair_down = True
+            self.callback("pair_down")
+
+    def remove(self, name):
+        if name == "hold":
+            self.pair_timer.stop()
+            self.pair_down = False
+        if name == "cancel":
+            self.escape.stop()
+        if name in self.registered:
+            u.UnregisterHotKey(None, self.registered.pop(name))
+
+    def clear(self):
+        self.watch.stop()
+        for name in list(self.registered):
+            self.remove(name)
+
+    def poll(self):
+        mask, vk = self.bindings["hold"]
+        win_released = mask & 8 and not any(u.GetAsyncKeyState(k) & 0x8000 for k in (91, 92))
+        if (
+            win_released
+            or not u.GetAsyncKeyState(vk) & 0x8000
+            or any(
+                mask & flag and not u.GetAsyncKeyState(key) & 0x8000
+                for flag, key in [(1, 18), (2, 17), (4, 16)]
+            )
+        ):
+            self.watch.stop()
+            self.callback("release")
+
+    def nativeEventFilter(self, event, message):
+        msg = w.MSG.from_address(int(message))
+        if msg.message == 0x312 and msg.wParam in self.registered.values():
+            name = self.names[msg.wParam - 3000]
+            # Discard stale messages posted before a settings change.
+            mask, vk = self.bindings[name]
+            if ((msg.lParam >> 16) & 65535) != vk or (msg.lParam & 15) != mask:
+                return False, 0
+            if name == "hold" and (mask, vk) == CTRL_WIN:
+                return True, 0
+            if name == "hold":
+                self.watch.start()
+            self.callback(name)
+            return True, 0
+        return False, 0
+
+
+def autostart(enabled):
+    path = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, path) as reg:
+        if enabled:
+            exe = Path(sys.executable).with_name("pythonw.exe")
+            winreg.SetValueEx(
+                reg,
+                "FlowVoice",
+                0,
+                winreg.REG_SZ,
+                f'"{exe}" "{Path(__file__).with_name("main.py")}" --tray',
+            )
+        else:
+            try:
+                winreg.DeleteValue(reg, "FlowVoice")
+            except FileNotFoundError:
+                pass

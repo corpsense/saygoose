@@ -1,0 +1,176 @@
+"""Local data only. Call Store methods on its owner thread."""
+
+import json
+import os
+import sqlite3
+import time
+from pathlib import Path
+
+ROOT = Path(os.environ.get("FLOW_HOME", Path(os.environ["LOCALAPPDATA"]) / "FlowVoice"))
+MODELS = ROOT / "models"
+DEFAULTS = dict(
+    theme="system",
+    ui="ru",
+    background=True,
+    startup=False,
+    power="balanced",
+    duck=True,
+    reduction=50,
+    updates=False,
+    auto_apply=False,
+    update_source="",
+    mic="",
+    noise=True,
+    gain=100,
+    vad=40,
+    language="ru",
+    mixed=True,
+    review=False,
+    device="auto",
+    model="turbo",
+    profile="balanced",
+    local=True,
+    engine="local",
+    cloud_model="gpt-4o-transcribe",
+    edit="rules",
+    style="natural",
+    prompt="",
+    chat_model="gpt-4.1-mini",
+    context=False,
+    rules="{}",
+    styles={},
+    history=True,
+    audio=False,
+    days=30,
+    hold="Ctrl+Win",
+    toggle="F9",
+    cancel="Esc",
+    repeat="Ctrl+Shift+F8",
+    position="bottom",
+    size=100,
+    motion=True,
+    sounds=False,
+    baseline=40,
+)
+
+
+def word_count(text):
+    return sum(any(c.isalnum() for c in token) for token in text.split())
+
+
+class Store:
+    def __init__(self, path=ROOT):
+        self.root = path
+        path.mkdir(parents=True, exist_ok=True)
+        self.db = sqlite3.connect(path / "flow.sqlite")
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript("""
+        PRAGMA secure_delete=ON;
+        CREATE TABLE IF NOT EXISTS prefs(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS terms(id INTEGER PRIMARY KEY, kind TEXT, phrase TEXT,
+        value TEXT, scope TEXT, UNIQUE(kind,phrase,scope));
+        CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, at REAL, raw TEXT,
+        text TEXT, duration REAL, words INTEGER, engine TEXT, elapsed REAL, audio BLOB);
+        CREATE INDEX IF NOT EXISTS recent ON history(at DESC);
+        PRAGMA user_version=1;
+        """)
+        self.cfg = {
+            **DEFAULTS,
+            **{k: json.loads(v) for k, v in self.db.execute("SELECT * FROM prefs")},
+        }
+        self.prune()
+
+    def save(self, data):
+        with self.db:
+            self.db.executemany(
+                "INSERT OR REPLACE INTO prefs VALUES(?,?)",
+                [(k, json.dumps(v)) for k, v in data.items() if k in DEFAULTS],
+            )
+        self.cfg.update({k: v for k, v in data.items() if k in DEFAULTS})
+        self.prune()
+
+    def prune(self):
+        if self.cfg["days"]:
+            with self.db:
+                self.db.execute(
+                    "DELETE FROM history WHERE at < ?", (time.time() - 86400 * self.cfg["days"],)
+                )
+
+    def add(self, raw, text, duration, engine, elapsed, audio=None):
+        if self.cfg["history"]:
+            with self.db:
+                self.db.execute(
+                    "INSERT INTO history VALUES(NULL,?,?,?,?,?,?,?,?)",
+                    (
+                        time.time(),
+                        raw,
+                        text,
+                        duration,
+                        word_count(text),
+                        engine,
+                        elapsed,
+                        audio if self.cfg["audio"] else None,
+                    ),
+                )
+
+    def records(self, query="", limit=100, offset=0):
+        rows = self.db.execute(
+            "SELECT id,at,raw,text,duration,words,engine,elapsed,audio IS NOT NULL saved FROM history ORDER BY at DESC"
+        )
+        needle = query.casefold()
+        from itertools import islice
+
+        return list(
+            islice(
+                (
+                    dict(r)
+                    for r in rows
+                    if not needle or needle in r["text"].casefold() or needle in r["raw"].casefold()
+                ),
+                offset,
+                offset + limit,
+            )
+        )
+
+    def stats(self):
+        words, seconds = self.db.execute(
+            "SELECT coalesce(sum(words),0),coalesce(sum(duration),0) FROM history"
+        ).fetchone()
+        return (
+            words,
+            round(60 * words / seconds) if seconds else 0,
+            max(0, round(words / self.cfg["baseline"] - seconds / 60)),
+        )
+
+    def terms(self, kind):
+        return [
+            dict(r)
+            for r in self.db.execute("SELECT * FROM terms WHERE kind=? ORDER BY id DESC", (kind,))
+        ]
+
+    def put(self, kind, entries):
+        with self.db:
+            for e in entries:
+                a, b, s = (e.get(k, "").strip() for k in ("phrase", "value", "scope"))
+                if not a or not b or not all(p.strip() for p in a.split("|")):
+                    raise ValueError("Проверьте произношение и результат")
+                self.db.execute(
+                    "INSERT OR REPLACE INTO terms VALUES(?,?,?,?,?)",
+                    (e.get("id"), kind, a, b, s.casefold()),
+                )
+
+    def delete(self, table, key=None):
+        if table not in ("history", "terms"):
+            raise ValueError(table)
+        with self.db:
+            if key is None:
+                self.db.execute("DELETE FROM " + table)
+            else:
+                self.db.execute("DELETE FROM " + table + " WHERE id=?", (key,))
+
+    def update_text(self, key, at, text):
+        with self.db:
+            self.db.execute(
+                "UPDATE history SET text=?,words=? WHERE id=? AND at=?",
+                (text, word_count(text), key, at),
+            )

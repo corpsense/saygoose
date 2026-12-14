@@ -1,0 +1,150 @@
+"""Download immutable files with bounded retries and LFS checksum validation."""
+
+import hashlib
+import json
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+import httpx2 as http
+
+from storage import MODELS
+
+GIGA = "gigaam-v4"
+GIGA_WEIGHTS = "v4_ctc.int8.onnx"
+GIGA_FILES = {GIGA_WEIGHTS, "LICENSE.txt", "v4_ctc_e2e_vocab.txt", "config.json"}
+REPOS = {
+    GIGA: "istupakov/gigaam-v4-onnx",
+    "tiny": "Systran/faster-whisper-tiny",
+    "small": "Systran/faster-whisper-small",
+    "turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+    "large-v3": "Systran/faster-whisper-large-v3",
+}
+FILES = {
+    "model.bin",
+    "config.json",
+    "preprocessor_config.json",
+    "tokenizer.json",
+    "vocabulary.txt",
+    "vocabulary.json",
+}
+
+
+def label(name):
+    return "GigaAM v4 · CTC" if name == GIGA else "Whisper " + name
+
+
+def ready(name):
+    folder = MODELS / name
+    if name == GIGA:
+        return (
+            all((folder / f).is_file() for f in GIGA_FILES)
+            and (folder / GIGA_WEIGHTS).stat().st_size == 247197219
+        )
+    return all((folder / f).is_file() for f in ("config.json", "model.bin", "tokenizer.json"))
+
+
+def fetch(client, url, headers=None, cancelled=None):
+    cancelled = cancelled or threading.Event()
+    for attempt in range(12):
+        if cancelled.is_set():
+            raise InterruptedError("Загрузка отменена")
+        try:
+            with client.stream("GET", url, headers=headers or {}) as response:
+                response.raise_for_status()
+                if headers:
+                    expected = "bytes " + headers["Range"].split("=")[1] + "/"
+                    if response.status_code != 206 or not response.headers.get(
+                        "content-range", ""
+                    ).startswith(expected):
+                        raise ValueError("Range unavailable")
+                return response.read()
+        except http.HTTPStatusError as e:
+            if e.response.status_code < 500 or attempt == 11:
+                raise
+        except http.HTTPError:
+            if attempt == 11:
+                raise
+        cancelled.wait(min(3, 0.5 + attempt * 0.25))
+
+
+def download(name, progress, cancelled):
+    with http.Client(
+        follow_redirects=True,
+        timeout=22,
+        limits=http.Limits(max_keepalive_connections=10, keepalive_expiry=40),
+    ) as client:
+        _download(client, name, progress, cancelled)
+
+
+def _download(client, name, progress, cancelled):
+    repo = REPOS[name]
+    revision = "/revision/fd46e027c4be9f94f56d2aa53443aacf7dad340d" if name == GIGA else ""
+    meta = json.loads(
+        fetch(
+            client,
+            "https://huggingface.co/api/models/" + repo + revision + "?blobs=true",
+            cancelled=cancelled,
+        )
+    )
+    files = GIGA_FILES if name == GIGA else FILES
+    weights = GIGA_WEIGHTS if name == GIGA else "model.bin"
+    dest = MODELS / name
+    dest.mkdir(exist_ok=True, parents=True)
+    for entry in sorted(meta["siblings"], key=lambda e: e["rfilename"] == weights):
+        file = entry["rfilename"]
+        if file not in files:
+            continue
+        if cancelled.is_set():
+            return
+        size = entry["size"]
+        url = f"https://huggingface.co/{repo}/resolve/{meta['sha']}/{file}"
+        tmp = dest / (file + ".tmp")
+        if file != weights:
+            tmp.write_bytes(fetch(client, url, cancelled=cancelled))
+        else:
+            chunk = 4 * 1024**2
+
+            def part(start):
+                if cancelled.is_set():
+                    return
+                stop = min(start + chunk, size)
+                target = dest / f"{meta['sha']}-{start}.chunk"
+                if target.is_file() and target.stat().st_size == stop - start:
+                    return
+                data = fetch(client, url, {"Range": f"bytes={start}-{stop - 1}"}, cancelled)
+                if len(data) != stop - start:
+                    raise IOError("Неполный ответ")
+                target.write_bytes(data)
+
+            offsets = range(0, size, chunk)
+            with ThreadPoolExecutor(5) as pool:
+                tasks = [pool.submit(part, start) for start in offsets]
+                for i, task in enumerate(as_completed(tasks)):
+                    task.result()
+                    if cancelled.is_set():
+                        return
+                    progress(round(100 * (i + 1) / len(offsets)))
+            with tmp.open("wb") as out:
+                for i in offsets:
+                    out.write((dest / f"{meta['sha']}-{i}.chunk").read_bytes())
+            with tmp.open("rb") as src:
+                digest = hashlib.file_digest(src, "sha256").hexdigest()
+                ok = digest == entry["lfs"]["sha256"]
+                if name == GIGA:
+                    ok = (
+                        ok
+                        and digest
+                        == "0baf443323183ebd8570fdf22c2221820dd37a2d4f2e22cd44ba53c35ea7479a"
+                    )
+            for i in offsets:
+                (dest / f"{meta['sha']}-{i}.chunk").unlink()
+            if not ok:
+                tmp.unlink()
+                raise IOError("Контрольная сумма модели не совпала")
+        if tmp.stat().st_size != size:
+            raise IOError("Неполная загрузка")
+        if cancelled.is_set():
+            return
+        tmp.replace(dest / file)
+    if not ready(name):
+        raise IOError("Неполная модель")

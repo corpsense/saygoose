@@ -1,0 +1,852 @@
+import json
+import os
+import threading
+from datetime import date, datetime
+from pathlib import Path
+
+import psutil
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, QTimer, Signal
+from PySide6.QtWidgets import (
+    QApplication,
+    QDialog,
+    QFileDialog,
+    QGraphicsOpacityEffect,
+    QGridLayout,
+    QLineEdit,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QPlainTextEdit,
+    QSystemTrayIcon,
+    QWidget,
+)
+
+import audio
+import editing
+import models
+from engine_host import effective
+from settings import Settings
+from visual import Banner, button, glyph, label, layout, logo, panel, row, scroll, theme
+
+
+class Hub(QMainWindow):
+    processed = Signal(int, float, str, bool)
+
+    def __init__(self, store):
+        super().__init__()
+        self.store = store
+        self.setWindowTitle("Flow")
+        self.setWindowIcon(logo())
+        self.resize(1138, 750)
+        self.setMinimumSize(940, 600)
+        self.current = 0
+        self.practice = None
+        self.samples = []
+        self.status = "…"
+        self.tray = QSystemTrayIcon(self.windowIcon(), self)
+        self.tray.activated.connect(
+            lambda reason: (
+                self.open_window()
+                if reason in (QSystemTrayIcon.Trigger, QSystemTrayIcon.DoubleClick)
+                else None
+            )
+        )
+        self.tray.setToolTip("Flow")
+        self.processed.connect(self.after_process)
+        self.build()
+        self.meters = {}
+        self.monitor_timer = QTimer(self)
+        self.monitor_timer.timeout.connect(self.measure_load)
+        self.tray.show()
+        QApplication.styleHints().colorSchemeChanged.connect(self.system_theme)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if hasattr(self, "monitor_timer"):
+            self.measure_load()
+            self.monitor_timer.start(2000)
+
+    def hideEvent(self, event):
+        super().hideEvent(event)
+        if hasattr(self, "monitor_timer"):
+            self.monitor_timer.stop()
+
+    def measure_load(self):
+        if not hasattr(self, "pipe"):
+            return
+        child = self.pipe.speech.process
+        pids = [os.getpid()] + ([child.pid] if child else [])
+        helper = self.sound_guard.process
+        if helper:
+            pids.append(helper.pid)
+        cpu = ram = 0
+        self.meters = {k: v for k, v in self.meters.items() if k in pids}
+        for pid in pids:
+            try:
+                if pid not in self.meters:
+                    self.meters[pid] = psutil.Process(pid)
+                proc = self.meters[pid]
+                cpu += proc.cpu_percent() / max(1, os.cpu_count() or 1)
+                ram += proc.memory_info().rss
+            except psutil.Error:
+                pass
+        self.load_label.setText(f"CPU  {cpu:.1f}%   ·   {ram / 2**20:.0f} " + self.t("МиБ", "MiB"))
+
+    def modes(self):
+        return dict(
+            eco=self.t("Экономичный", "Economy"),
+            balanced=self.t("Баланс", "Balanced"),
+            ready=self.t("Всегда готов", "Always ready"),
+        )
+
+    def quick_set(self, key, val):
+        if self.active or QApplication.activeModalWidget():
+            self.notify(
+                self.t(
+                    "Сначала завершите запись или закройте диалог",
+                    "Finish recording or close the dialog first",
+                )
+            )
+            return
+        cfg = self.store.cfg
+        changes = {key: val}
+        if key == "model":
+            changes["engine"] = "local"
+            if cfg["power"] == "eco":
+                changes["power"] = "balanced"
+        self.store.save(changes)
+        self.samples.clear()
+        self.navigate(self.current)
+        self.warm()
+
+    def quick_menu(self):
+        cfg = self.store.cfg
+        try:
+            inputs = audio.devices()
+        except Exception:
+            inputs = {}
+        modes = self.modes()
+        if not models.ready(models.GIGA):
+            modes.pop("eco")
+        for menu, key, options in [
+            (self.mode_menu, "power", modes),
+            (
+                self.model_menu,
+                "model",
+                {k: models.label(k) for k in models.REPOS if models.ready(k)},
+            ),
+            (
+                self.mic_menu,
+                "mic",
+                {"": self.t("Системный", "System default"), **{d: d for d in inputs}},
+            ),
+        ]:
+            menu.clear()
+            menu.setEnabled(not self.active and (key != "power" or cfg["engine"] == "local"))
+            for val, title in options.items():
+                action = menu.addAction(title.replace("&", "&&"))
+                action.setCheckable(True)
+                action.setChecked(
+                    val == effective(cfg)[key] and (key != "model" or cfg["engine"] == "local")
+                )
+                action.triggered.connect(lambda checked=False, k=key, v=val: self.quick_set(k, v))
+
+    def t(self, ru, en):
+        return ru if self.store.cfg["ui"] == "ru" else en
+
+    def system_theme(self, *args):
+        if self.store.cfg["theme"] == "system":
+            self.build()
+
+    def build(self):
+        cfg = self.store.cfg
+        self.dark = cfg["theme"] == "dark" or (
+            cfg["theme"] == "system"
+            and QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
+        )
+        QApplication.instance().setStyleSheet(theme(self.dark))
+        outer = QWidget()
+        self.setCentralWidget(outer)
+        box = layout(outer, vertical=False, pad=8, gap=8)
+        aside = QWidget()
+        aside.setFixedWidth(198)
+        left = layout(aside, gap=4)
+        left.addSpacing(11)
+        mark = label("")
+        mark.setPixmap(self.windowIcon().pixmap(26, 26))
+        left.addLayout(row(label(" "), mark, label("Flow", "brand"), None))
+        left.addSpacing(21)
+        self.tabs = []
+        self.titles = [
+            self.t("Главная", "Home"),
+            self.t("История", "History"),
+            self.t("Словарь", "Dictionary"),
+            self.t("Заготовки", "Snippets"),
+            self.t("Настройки", "Settings"),
+        ]
+        for i, code in enumerate(["home", "history", "book", "snippets", "general"]):
+            if i == 4:
+                left.addStretch()
+            b = button("  " + self.titles[i], lambda i=i: self.navigate(i), "nav")
+            b.setIcon(glyph(code, self.dark))
+            b.setIconSize(QSize(20, 20))
+            b.setCheckable(i != 4)
+            self.tabs.append(b)
+            left.addWidget(b)
+        left.addSpacing(5)
+        self.load_label = label("", "metric")
+        self.load_label.setAlignment(Qt.AlignCenter)
+        left.addWidget(self.load_label)
+        box.addWidget(aside)
+        self.sheet = panel("sheet")
+        self.surface = layout(self.sheet, pad=8, gap=0)
+        box.addWidget(self.sheet, 1)
+        if hasattr(self, "menu"):
+            self.menu.deleteLater()
+        self.menu = QMenu(self)
+        self.menu.addAction(self.t("Открыть Flow", "Open Flow"), self.open_window)
+        self.mode_menu = self.menu.addMenu(self.t("Режим работы", "Performance"))
+        self.model_menu = self.menu.addMenu(self.t("Локальная модель", "Local model"))
+        self.mic_menu = self.menu.addMenu(self.t("Микрофон", "Microphone"))
+        self.menu.aboutToShow.connect(self.quick_menu)
+        self.menu.addAction(self.titles[4], lambda: self.navigate(4))
+        self.menu.addSeparator()
+        self.menu.addAction(self.t("Выйти", "Quit"), self.shutdown)
+        self.tray.setContextMenu(self.menu)
+        self.navigate(self.current)
+
+    def open_window(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def navigate(self, i):
+        if i == 4:
+            self.settings()
+            return
+        transition = self.current != i and self.store.cfg["motion"] and self.isVisible()
+        self.current = i
+        for j, b in enumerate(self.tabs):
+            b.setChecked(i == j)
+        if self.surface.count():
+            old = self.surface.takeAt(0).widget()
+            old.hide()
+            old.deleteLater()
+        area, self.body = scroll()
+        self.surface.addWidget(area)
+        self.body.setContentsMargins(30, 26, 30, 26)
+        self.body.setSpacing(18)
+        if i == 0:
+            self.home()
+        elif i == 1:
+            self.history()
+        else:
+            self.vocabulary("dict" if i == 2 else "snippet")
+        self.body.addStretch()
+        if transition:
+            effect = QGraphicsOpacityEffect(area)
+            area.setGraphicsEffect(effect)
+            anim = QPropertyAnimation(effect, b"opacity", area)
+            anim.setDuration(125)
+            anim.setEasingCurve(QEasingCurve.OutCubic)
+            anim.setStartValue(0.35)
+            anim.setEndValue(1.0)
+            anim.finished.connect(lambda: area.setGraphicsEffect(None))
+            anim.start()
+
+    def settings(self, section=0):
+        if self.active:
+            self.notify(self.t("Сначала завершите запись", "Finish dictation first"))
+            return
+        self.open_window()
+        dlg = Settings(self, section)
+        before = self.store.cfg.copy()
+        if dlg.exec():
+            if any(
+                self.store.cfg[k] != before[k]
+                for k in (
+                    "engine",
+                    "power",
+                    "model",
+                    "device",
+                    "review",
+                    "profile",
+                    "mic",
+                    "edit",
+                    "cloud_model",
+                    "chat_model",
+                    "language",
+                    "noise",
+                    "mixed",
+                    "vad",
+                )
+            ):
+                self.samples.clear()
+            self.build()
+            self.warm()
+        dlg.deleteLater()
+
+    def notify(self, msg):
+        if self.tray.isVisible():
+            self.tray.showMessage("Flow", msg, QSystemTrayIcon.Information, 3500)
+
+    def home(self):
+        cfg = self.store.cfg
+        self.body.addLayout(
+            row(
+                label(
+                    self.t("Диктовка", "Dictation")
+                    if self.store.stats()[0]
+                    else self.t("Добро пожаловать в Flow", "Welcome to Flow"),
+                    "title",
+                ),
+                None,
+                button(
+                    self.t("Пробная диктовка", "Try dictating"), self.practice_window, "primary"
+                ),
+            )
+        )
+        top = layout(vertical=False, gap=20)
+        col = layout(gap=16)
+        local = cfg["engine"] == "local"
+        missing = local and not models.ready(effective(cfg)["model"])
+        if missing:
+            banner = Banner(
+                self.t("Выберите модель", "Choose a model"),
+                self.t(
+                    "Для диктовки без интернета загрузите Whisper.",
+                    "Download Whisper to dictate offline.",
+                ),
+                self.t("Выбрать модель", "Choose model"),
+                lambda: self.settings(2),
+            )
+        else:
+            title = self.t(
+                f"Удерживайте {cfg['hold']} и говорите", f"Hold {cfg['hold']} to dictate"
+            )
+            desc = self.t(
+                "Выберите поле до конца диктовки и отпустите клавиши для вставки.",
+                "Choose a text field while dictating. Release to insert.",
+            )
+            if cfg["hold"] == "Ctrl+Win":
+                desc = self.t(
+                    "Выберите поле и отпустите для вставки. Для записи без удержания нажмите Ctrl + Win дважды, затем один раз для остановки.",
+                    "Choose a field and release to insert. Double-tap Ctrl + Win for hands-free. Press once more to finish.",
+                )
+            banner = Banner(
+                title, desc, self.t("Настроить клавиши", "Edit shortcuts"), lambda: self.settings(4)
+            )
+        col.addWidget(banner)
+        setup = panel()
+        lines = layout(setup, pad=15, gap=9)
+        try:
+            dev = audio.devices()
+            available = (cfg["mic"] in dev) if cfg["mic"] else audio.sd.default.device[0] >= 0
+        except Exception:
+            available = False
+        mic = (
+            (cfg["mic"].split(" · ")[0] or self.t("Системный микрофон", "Default microphone"))
+            if available
+            else self.t("Микрофон недоступен", "Microphone unavailable")
+        )
+        lines.addLayout(
+            row(
+                (label(mic, "", True), 1),
+                button(self.t("Проверить", "Test"), lambda: self.settings(1), "flat"),
+            )
+        )
+        lines.addWidget(panel("line"))
+        self.engine_label = label(self.status, "muted", True)
+        lines.addLayout(
+            row(
+                (self.engine_label, 1),
+                button(self.t("Модель", "Model"), lambda: self.settings(2), "flat"),
+            )
+        )
+        lines.addWidget(panel("line"))
+        lines.addLayout(
+            row(
+                label(self.t("Режим работы", "Performance"), "muted"),
+                None,
+                button(self.modes()[cfg["power"]], lambda: self.settings(2), "link"),
+            )
+        )
+        col.addWidget(setup)
+        top.addLayout(col, 7)
+        stats = panel("stats")
+        stats.setMinimumWidth(185)
+        right = layout(stats, pad=20, gap=6)
+        words, wpm, saved = self.store.stats()
+        for value, text in zip(
+            [words, wpm, saved],
+            [
+                self.t("слов продиктовано", "words dictated"),
+                self.t("слов в минуту", "words per minute"),
+                self.t("минут сэкономлено", "minutes saved"),
+            ],
+        ):
+            right.addWidget(label(f"{value:,}".replace(",", " "), "value"))
+            right.addWidget(label(text, "muted", True))
+            right.addStretch()
+        right.addWidget(panel("line"))
+        right.addWidget(
+            label(self.t("По сохранённой истории", "Based on saved history"), "muted", True)
+        )
+        top.addWidget(stats, 3)
+        self.body.addLayout(top)
+        self.body.addLayout(
+            row(
+                label(self.t("ПОСЛЕДНИЕ ДИКТОВКИ", "RECENT DICTATIONS"), "section"),
+                None,
+                button(self.t("Вся история", "All history"), lambda: self.navigate(1), "flat"),
+            )
+        )
+        self.cards(self.body, self.store.records(limit=5), True)
+
+    def practice_window(self):
+        if self.practice is not None:
+            self.practice.show()
+            self.practice.activateWindow()
+            return
+        d = QDialog(self)
+        self.practice = d
+        d.resize(620, 430)
+        d.setWindowTitle(self.t("Пробная диктовка", "Try dictating"))
+        box = layout(d, pad=24, gap=15)
+        cfg = self.store.cfg
+        box.addWidget(label(self.t("Попробуйте говорить", "Try speaking"), "title"))
+        box.addWidget(
+            label(
+                self.t(
+                    f"Удерживайте Ctrl + Win и отпустите для вставки. Для длинной записи быстро нажмите Ctrl + Win дважды, затем один раз для завершения. Также работает {cfg['toggle']}. Esc отменяет запись.",
+                    f"Hold Ctrl + Win and release to insert. Double-tap to record hands-free, then press once to finish. {cfg['toggle']} also works. Esc cancels.",
+                )
+                if cfg["hold"] == "Ctrl+Win"
+                else self.t(
+                    f"Удерживайте {cfg['hold']} или нажмите {cfg['toggle']} для начала и ещё раз для завершения. Esc отменяет запись.",
+                    f"Hold {cfg['hold']} or press {cfg['toggle']} to start and again to stop. Esc cancels.",
+                ),
+                "",
+                True,
+            )
+        )
+        self.practice_input = QPlainTextEdit()
+        self.practice_input.setPlaceholderText(
+            self.t("Результат появится здесь", "Your text will appear here")
+        )
+        box.addWidget(self.practice_input)
+        self.practice_metrics = label(
+            self.t(
+                "Проба не записывается в историю. Используется выбранный движок.",
+                "This test uses your selected engine and is excluded from history.",
+            ),
+            "muted",
+            True,
+        )
+        box.addWidget(self.practice_metrics)
+        box.addLayout(
+            row(
+                button(self.t("Очистить", "Clear"), self.practice_input.clear),
+                button(self.t("Задержки", "Latency"), self.latency_window, "flat"),
+                None,
+                button(self.t("Готово", "Done"), d.close, "primary"),
+            )
+        )
+        d.finished.connect(self.end_practice)
+        d.show()
+        self.practice_input.setFocus()
+
+    def latency_window(self):
+        import numpy as np
+
+        d = QDialog(self.practice or self)
+        d.setWindowTitle(self.t("Задержки", "Latency") + " · Flow")
+        d.resize(575, min(620, self.screen().availableGeometry().height() - 60))
+        box = layout(d, pad=24, gap=15)
+        box.addWidget(label(self.t("Скорость диктовки", "Dictation speed"), "title"))
+        box.addWidget(label(self.status, "muted", True))
+        viewport, tables = scroll()
+        tables.setContentsMargins(2, 0, 15, 4)
+        box.addWidget(viewport, 1)
+        metrics = [
+            ("paint", None, "Первый кадр виджета", "Widget paint"),
+            ("capture", None, "Первый блок звука", "First audio block"),
+            ("partial", None, "Первый черновик", "First draft"),
+            ("partial", "signal", "От сигнала до черновика", "Signal to draft"),
+            ("closed", "release", "Завершение записи", "Capture tail"),
+            ("recognized", "closed", "Финальное распознавание", "Final recognition"),
+            ("edited", "recognized", "Редактирование", "Editing"),
+            ("insert", "edited", "Передача текста", "Text delivery"),
+            ("insert", "release", "После отпускания", "After release"),
+        ]
+        for practice in (True, False):
+            rows = [s for s in self.samples if s["practice"] == practice]
+            if not rows:
+                continue
+            heading = (
+                self.t("Пробная диктовка", "Practice")
+                if practice
+                else self.t("Другие программы", "Other applications")
+            )
+            tables.addWidget(label(heading, "headline"))
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(18)
+            grid.setColumnStretch(0, 1)
+            for col, title in enumerate((self.t("Этап · мс", "Stage · ms"), "n", "p50", "p95")):
+                grid.addWidget(label(title, "muted"), 0, col)
+            for i, (end, begin, ru, en) in enumerate(metrics, 1):
+                times = [
+                    s[end] - s.get(begin, 0) for s in rows if end in s and (not begin or begin in s)
+                ]
+                pair = [f"{t:.0f}" for t in np.percentile(times, [50, 95])] if times else ["—", "—"]
+                for col, title in enumerate([self.t(ru, en), str(len(times)), *pair]):
+                    grid.addWidget(label(title), i, col)
+            tables.addLayout(grid)
+        if not self.samples:
+            tables.addWidget(
+                label(
+                    self.t(
+                        "После первой успешной диктовки здесь появятся замеры.",
+                        "Measurements appear after your first successful dictation.",
+                    ),
+                    "",
+                    True,
+                )
+            )
+        tables.addStretch()
+        box.addWidget(
+            label(
+                self.t(
+                    "До 200 успешных диктовок в памяти. Первый кадр измеряется в Qt. Внешний ввод измеряется до отправки текста системе. Появление в другом окне может занять больше времени.",
+                    "Up to 200 successful sessions in memory. The first frame is timed in Qt. Delivery measures dispatch to Windows. Other apps may take longer to display the text.",
+                ),
+                "muted",
+                True,
+            )
+        )
+
+        def clear():
+            self.samples.clear()
+            if self.practice:
+                self.practice_metrics.setText(self.t("Замеры сброшены", "Measurements cleared"))
+            d.accept()
+
+        reset = button(self.t("Сбросить замеры", "Reset measurements"), clear)
+        reset.setEnabled(bool(self.samples))
+        box.addLayout(row(reset, None, button(self.t("Готово", "Done"), d.accept, "primary")))
+        d.exec()
+        d.deleteLater()
+
+    def end_practice(self, *args):
+        if self.active and getattr(self.active, "practice", False):
+            self.abort()
+            self.overlay.hide()
+            self.overlay.clock.stop()
+        self.practice.deleteLater()
+        self.practice = None
+
+    def history(self):
+        self.body.addLayout(
+            row(
+                label(self.titles[1], "title"),
+                None,
+                button(self.t("Очистить", "Clear"), self.clear_history),
+            )
+        )
+        self.search = QLineEdit()
+        self.search.setClearButtonEnabled(True)
+        self.search.setPlaceholderText(self.t("Поиск по тексту диктовок", "Search dictations"))
+        self.body.addWidget(self.search)
+        self.results = layout(gap=14)
+        self.body.addLayout(self.results)
+        self.search.textChanged.connect(lambda _: self.render_records())
+        self.render_records()
+
+    def render_records(self, limit=40):
+        while self.results.count():
+            w = self.results.takeAt(0).widget()
+            w.hide()
+            w.deleteLater()
+        records = self.store.records(self.search.text(), limit + 1)
+        self.cards(self.results, records[:limit], False)
+        if len(records) > limit:
+            self.results.addWidget(
+                button(self.t("Показать ещё", "Show more"), lambda: self.render_records(limit + 40))
+            )
+
+    def cards(self, box, records, compact):
+        if not records:
+            msg = self.t("Диктовки появятся здесь", "Your dictations will appear here")
+            if not self.store.cfg["history"]:
+                msg = self.t("Сохранение истории выключено", "History is off")
+            elif not compact and self.search.text():
+                msg = self.t("Совпадений нет", "No matches")
+            w = panel()
+            layout(w, pad=24).addWidget(label(msg, "muted"), 0, Qt.AlignCenter)
+            box.addWidget(w)
+            return
+        last = None
+        for entry in records:
+            dt = datetime.fromtimestamp(entry["at"])
+            if dt.date() != last:
+                if not compact:
+                    days = (date.today() - dt.date()).days
+                    name = {0: self.t("Сегодня", "Today"), 1: self.t("Вчера", "Yesterday")}.get(
+                        days, dt.strftime("%d.%m.%Y")
+                    )
+                    box.addWidget(label(name, "group"))
+                frame = panel()
+                rows = layout(frame, pad=12, gap=7)
+                box.addWidget(frame)
+                last = dt.date()
+            else:
+                rows.addWidget(panel("line"))
+            stamp = label(
+                dt.strftime("%H:%M" if dt.date() == date.today() else "%d.%m · %H:%M"), "muted"
+            )
+            stamp.setFixedWidth(95)
+            text = entry["text"]
+            short = label(text[:270] + ("…" if len(text) > 270 else ""), "", True)
+            short.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            copy = button(
+                "",
+                lambda t=text: QApplication.clipboard().setText(t),
+                "flat",
+                self.t("Копировать", "Copy"),
+            )
+            copy.setIcon(glyph("copy", self.dark))
+            more = button(
+                "•••", lambda e=entry: self.details(e), "flat", self.t("Подробности", "Details")
+            )
+            rows.addLayout(row(stamp, (short, 1), copy, more))
+
+    def details(self, e):
+        dlg = QDialog(self)
+        dlg.setWindowTitle(datetime.fromtimestamp(e["at"]).strftime("%d.%m.%Y · %H:%M"))
+        dlg.resize(640, 490)
+        box = layout(dlg, pad=22)
+        box.addWidget(
+            label(
+                f"{e['engine']}    ·    {e['duration']:.1f} s    ·    {e['words']} "
+                + self.t("слов", "words")
+                + f"    ·    {e['elapsed']:.0f} ms",
+                "muted",
+            )
+        )
+        for k, title in [
+            ("raw", self.t("Распознано", "Transcript")),
+            ("text", self.t("Результат", "Result")),
+        ]:
+            box.addWidget(label(title, "headline"))
+            text = QPlainTextEdit(e[k])
+            text.setReadOnly(True)
+            box.addWidget(text)
+
+        def remove():
+            if self.confirm(self.t("Удалить диктовку?", "Delete dictation?")):
+                self.store.delete("history", e["id"])
+                if self.last == e["text"]:
+                    self.last = ""
+                dlg.accept()
+                self.navigate(self.current)
+
+        def retry():
+            args = (
+                e["raw"],
+                self.store.cfg.copy(),
+                "",
+                self.store.terms("dict"),
+                self.store.terms("snippet"),
+            )
+
+            def work():
+                result, failed = editing.process(*args)
+                self.processed.emit(e["id"], e["at"], result, failed)
+
+            threading.Thread(target=work, daemon=True).start()
+            dlg.accept()
+
+        box.addLayout(
+            row(
+                button(self.t("Удалить", "Delete"), remove),
+                None,
+                button(self.t("Обработать заново", "Reprocess"), retry),
+                button(
+                    self.t("Копировать", "Copy"),
+                    lambda: QApplication.clipboard().setText(e["text"]),
+                    "primary",
+                ),
+            )
+        )
+        dlg.exec()
+
+    def after_process(self, key, at, result, failed):
+        if failed:
+            self.notify(self.t("Редактор недоступен", "Editor unavailable"))
+        else:
+            self.store.update_text(key, at, result)
+        if self.current < 2:
+            self.navigate(self.current)
+
+    def confirm(self, text):
+        return (
+            QMessageBox.question(
+                self, "Flow", text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+            )
+            == QMessageBox.Yes
+        )
+
+    def clear_history(self):
+        if self.confirm(
+            self.t(
+                "Удалить все диктовки и сохранённое аудио без возможности восстановления?",
+                "Permanently delete all history and saved audio?",
+            )
+        ):
+            self.store.delete("history")
+            self.last = ""
+            if self.current < 2:
+                self.navigate(self.current)
+
+    def vocabulary(self, kind):
+        vocab = kind == "dict"
+        header = row(label(self.titles[self.current], "title"), None)
+        if vocab:
+            header.addWidget(button(self.t("Импорт", "Import"), lambda: self.exchange(True)))
+            header.addWidget(button(self.t("Экспорт", "Export"), lambda: self.exchange(False)))
+        header.addWidget(button(self.t("Добавить", "Add new"), lambda: self.entry(kind), "primary"))
+        self.body.addLayout(header)
+        entries = self.store.terms(kind)
+        if not entries:
+            title = (
+                self.t("Ваши слова и термины", "Words you use")
+                if vocab
+                else self.t("Одна фраза вместо абзаца", "Say less, write more")
+            )
+            body = (
+                self.t(
+                    "Укажите варианты произношения и нужное написание.",
+                    "Set pronunciations and preferred spelling.",
+                )
+                if vocab
+                else self.t(
+                    "Сохраните адрес, ссылку или подпись и задайте голосовое сокращение.",
+                    "Save an address, link or signature and choose a spoken shortcut.",
+                )
+            )
+            self.body.addWidget(
+                Banner(
+                    title, body, self.t("Создать запись", "Create entry"), lambda: self.entry(kind)
+                )
+            )
+            return
+        frame = panel()
+        box = layout(frame, pad=14)
+        for i, e in enumerate(entries):
+            if i:
+                box.addWidget(panel("line"))
+            desc = e["phrase"] + "  →  " + e["value"]
+            box.addLayout(
+                row(
+                    (label(desc[:230] + ("…" if len(desc) > 230 else ""), "", True), 1),
+                    label(e["scope"], "muted"),
+                    button(
+                        "•••", lambda e=e: self.entry(kind, e), "flat", self.t("Изменить", "Edit")
+                    ),
+                )
+            )
+        self.body.addWidget(frame)
+
+    def entry(self, kind, old=None):
+        d = QDialog(self)
+        d.setWindowTitle(self.titles[self.current])
+        d.resize(520, 370)
+        box = layout(d, pad=20)
+        fields = {}
+        for k, name in [
+            (
+                "phrase",
+                self.t(
+                    "Произношение · варианты через |", "Pronunciation · separate variants with |"
+                ),
+            ),
+            ("value", self.t("Текст для вставки", "Text to insert")),
+            (
+                "scope",
+                self.t(
+                    "Программы через запятую · пусто для всех",
+                    "Apps separated by commas · empty for all",
+                ),
+            ),
+        ]:
+            box.addWidget(label(name))
+            w = QPlainTextEdit() if k == "value" else QLineEdit()
+            if old:
+                if k == "value":
+                    w.setPlainText(old[k])
+                else:
+                    w.setText(old[k])
+            fields[k] = w
+            box.addWidget(w)
+        fields["scope"].setPlaceholderText("telegram, discord, code")
+
+        def save():
+            data = {k: (w.toPlainText() if k == "value" else w.text()) for k, w in fields.items()}
+            if old:
+                data["id"] = old["id"]
+            try:
+                self.store.put(kind, [data])
+            except ValueError as e:
+                QMessageBox.warning(d, "Flow", str(e))
+                return
+            d.accept()
+
+        def delete():
+            if self.confirm(self.t("Удалить запись?", "Delete entry?")):
+                self.store.delete("terms", old["id"])
+                d.accept()
+
+        box.addLayout(
+            row(
+                button(self.t("Удалить", "Delete"), delete) if old else None,
+                None,
+                button(self.t("Отмена", "Cancel"), d.reject),
+                button(self.t("Сохранить", "Save"), save, "primary"),
+            )
+        )
+        if d.exec():
+            self.navigate(self.current)
+
+    def exchange(self, load):
+        chooser = QFileDialog.getOpenFileName if load else QFileDialog.getSaveFileName
+        path, _ = chooser(self, "Flow", "dictionary.json", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            if load:
+                items = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+                if not isinstance(items, list):
+                    raise ValueError()
+                if not self.confirm(
+                    self.t(
+                        "Добавить слова и заменить совпадающие записи?",
+                        "Merge and replace matching entries?",
+                    )
+                ):
+                    return
+                self.store.put(
+                    "dict", [{k: e.get(k, "") for k in ("phrase", "value", "scope")} for e in items]
+                )
+                self.navigate(2)
+            else:
+                items = [
+                    {k: r[k] for k in ("phrase", "value", "scope")}
+                    for r in self.store.terms("dict")
+                ]
+                Path(path).write_text(
+                    json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8"
+                )
+        except Exception as e:
+            QMessageBox.warning(
+                self, "Flow", self.t("Ошибка файла · ", "File error · ") + type(e).__name__
+            )

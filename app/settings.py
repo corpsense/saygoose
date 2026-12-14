@@ -1,0 +1,1014 @@
+import json
+import threading
+
+import numpy as np
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPainter, QPalette, QPen
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QLineEdit,
+    QMessageBox,
+    QPlainTextEdit,
+    QProgressBar,
+    QPushButton,
+    QSpinBox,
+    QStackedWidget,
+    QWidget,
+)
+
+import audio
+import cloud
+import editing
+import models
+import native
+from storage import DEFAULTS, MODELS
+from visual import button, glyph, label, layout, panel, row, scroll
+
+
+class Switch(QCheckBox):
+    def __init__(self, title):
+        super().__init__()
+        self.setFixedSize(46, 28)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setAccessibleName(title)
+
+    def hitButton(self, pos):
+        return self.rect().contains(pos)
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        if not self.isEnabled():
+            p.setOpacity(0.4)
+        p.setPen(QPen(QColor("#868686"), 1.5) if self.hasFocus() else Qt.NoPen)
+        dark = self.palette().color(QPalette.WindowText).lightness() > 128
+        p.setBrush(
+            QColor(
+                ("#f3f3f3" if dark else "#191919")
+                if self.isChecked()
+                else ("#595959" if dark else "#bdbdbd")
+            )
+        )
+        p.drawRoundedRect(QRectF(2, 2, 42, 24), 12, 12)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#191919" if dark and self.isChecked() else "#ffffff"))
+        p.drawEllipse(QRectF(22 if self.isChecked() else 4, 4, 20, 20))
+        p.end()
+
+
+class Choice(QComboBox):
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(QPen(self.palette().color(QPalette.Text), 1.25))
+        x, y = self.width() - 14, self.height() // 2
+        p.drawLine(x - 4, y - 2, x, y + 2)
+        p.drawLine(x, y + 2, x + 4, y - 2)
+        p.end()
+
+
+class ShortcutField(QPushButton):
+    """Record a single Windows chord only while this control is armed."""
+
+    FLAGS = {Qt.ControlModifier: 2, Qt.AltModifier: 1, Qt.ShiftModifier: 4, Qt.MetaModifier: 8}
+    MODIFIERS = {
+        Qt.Key_Control: 2,
+        Qt.Key_Alt: 1,
+        Qt.Key_Shift: 4,
+        Qt.Key_Meta: 8,
+        Qt.Key_Super_L: 8,
+        Qt.Key_Super_R: 8,
+        Qt.Key_AltGr: 3,
+    }
+    SPECIAL = {
+        Qt.Key_Escape: 27,
+        Qt.Key_Space: 32,
+        Qt.Key_Return: 13,
+        Qt.Key_Enter: 13,
+        Qt.Key_Tab: 9,
+        Qt.Key_Backtab: 9,
+        Qt.Key_Backspace: 8,
+        Qt.Key_Pause: 19,
+        Qt.Key_Insert: 45,
+        Qt.Key_Delete: 46,
+        Qt.Key_Home: 36,
+        Qt.Key_End: 35,
+        Qt.Key_PageUp: 33,
+        Qt.Key_PageDown: 34,
+        Qt.Key_Left: 37,
+        Qt.Key_Right: 39,
+        Qt.Key_Up: 38,
+        Qt.Key_Down: 40,
+    }
+
+    def __init__(self, dialog, action: str, title: str):
+        super().__init__()
+        self.dialog = dialog
+        self.action = action
+        self.recording = False
+        self.pending = ""
+        self.setAutoDefault(False)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFixedSize(245, 40)
+        self.setAccessibleName(title)
+        self.setToolTip(dialog.t("Нажмите, чтобы изменить сочетание", "Click to record a shortcut"))
+        self.set_binding(dialog.cfg[action])
+        self.clicked.connect(self.begin)
+
+    def set_binding(self, value: str):
+        self.value = value
+        self.setText(value.replace("+", " + "))
+        self.setAccessibleDescription(self.text())
+
+    def begin(self):
+        if self.recording:
+            self.finish()
+            return
+        self.dialog.stop_recording()
+        self.setFocus(Qt.MouseFocusReason)
+        self.dialog.owner.keys.clear()
+        self.dialog.recorder = self
+        self.held_mask = 0
+        self.pair_candidate = False
+        self.recording = True
+        QApplication.instance().installEventFilter(self)
+        self.setObjectName("listening")
+        self.setStyleSheet("QPushButton#listening {border: 2px solid #777777;}")
+        self.dialog.key_hint.setText(
+            self.dialog.t(
+                "Отпустите клавиши, чтобы закончить. Щёлкните вне поля для отмены.",
+                "Release the keys to finish. Click outside to cancel.",
+            )
+        )
+        self.setText(self.dialog.t("Нажмите клавиши…", "Press keys…"))
+
+    def finish(self, commit=False):
+        if not self.recording:
+            return
+        self.recording = False
+        QApplication.instance().removeEventFilter(self)
+        self.dialog.recorder = None
+        self.set_binding(self.pending if commit and self.pending else self.value)
+        self.pending = ""
+        self.setObjectName("")
+        self.setStyleSheet("")
+        self.dialog.show_key_hint()
+        try:
+            self.dialog.owner.keys.bind(self.dialog.cfg)
+        except ValueError as exc:
+            self.dialog.key_hint.setText(str(exc))
+
+    def eventFilter(self, obj, event):
+        if self.recording and (
+            (event.type() == QEvent.MouseButtonPress and obj is not self)
+            or (event.type() == QEvent.WindowDeactivate and obj is self.dialog)
+        ):
+            self.finish()
+        return False
+
+    def focusOutEvent(self, event):
+        self.finish()
+        super().focusOutEvent(event)
+
+    @classmethod
+    def vk(cls, event) -> int:
+        # Windows VKeys stay the same when typing Russian instead of English.
+        key = event.key()
+        if event.nativeVirtualKey():
+            return event.nativeVirtualKey()
+        if Qt.Key_F1 <= key <= Qt.Key_F24:
+            return 112 + key - Qt.Key_F1
+        if Qt.Key_0 <= key <= Qt.Key_9 and event.modifiers() & Qt.KeypadModifier:
+            return 96 + key - Qt.Key_0
+        if Qt.Key_A <= key <= Qt.Key_Z or Qt.Key_0 <= key <= Qt.Key_9:
+            return key
+        return cls.SPECIAL.get(key, 0)
+
+    def event(self, event):
+        if getattr(self, "recording", False):
+            if event.type() == QEvent.ShortcutOverride:
+                event.accept()
+                return True
+            if event.type() in (QEvent.KeyPress, QEvent.KeyRelease):
+                event.accept()
+                if not event.isAutoRepeat():
+                    self.record(event)
+                return True
+        return super().event(event)
+
+    def record(self, event):
+        mask = sum(bit for flag, bit in self.FLAGS.items() if event.modifiers() & flag)
+        modifier = self.MODIFIERS.get(event.key(), 0)
+        if event.type() == QEvent.KeyRelease:
+            self.held_mask &= ~modifier
+            if self.pair_candidate and modifier in (2, 8):
+                self.pending = "Ctrl+Win"
+                self.finish(True)
+            elif self.pending and not modifier:
+                self.finish(True)
+            elif not self.pending and modifier:
+                self.preview(mask & ~modifier)
+                if not mask & ~modifier:
+                    self.setText(self.dialog.t("Добавьте основную клавишу", "Add a main key"))
+            return
+        if self.pending:
+            return
+        self.pair_candidate = False
+        if modifier:
+            self.held_mask |= modifier
+            mask |= self.held_mask
+            # Wait for a release so a third key can still complete a longer shortcut.
+            self.pair_candidate = self.action == "hold" and (mask, 0) == native.CTRL_WIN
+            if self.pair_candidate:
+                self.setText("Ctrl + Win")
+            else:
+                self.preview(mask)
+            return
+        vk = self.vk(event)
+        if vk == 27 and not mask and self.action != "cancel":
+            self.finish()
+            return
+        if vk not in native.KEY_NAMES:
+            self.setText(self.dialog.t("Другая клавиша…", "Try another key…"))
+            return
+        if not mask and vk not in native.STANDALONE:
+            self.setText(
+                self.dialog.t("Добавьте Ctrl, Alt, Shift или Win", "Add Ctrl, Alt, Shift or Win")
+            )
+            return
+        self.pending = native.shortcut_name(mask, vk)
+        self.setText(self.pending.replace("+", " + "))
+
+    def preview(self, mask):
+        self.setText(
+            native.shortcut_name(mask).replace("+", " + ") + " + …"
+            if mask
+            else self.dialog.t("Нажмите клавиши…", "Press keys…")
+        )
+
+
+class Settings(QDialog):
+    progress = Signal(int)
+    completed = Signal(str)
+    tested = Signal(str)
+
+    def __init__(self, parent, section=0):
+        super().__init__(parent)
+        self.owner = parent
+        self.cfg = parent.store.cfg.copy()
+        self.controls = {}
+        self.recorder = None
+        self.jobs = set()
+        self.stop = threading.Event()
+        self.check = None
+        self.setWindowTitle(self.t("Настройки", "Settings") + " · Flow")
+        self.resize(898, 680)
+        self.setMinimumSize(780, 520)
+        self.rows = {}
+        main = layout(self, gap=0)
+        body = layout(vertical=False, gap=0)
+        main.addLayout(body, 1)
+        rail = panel("rail")
+        rail.setFixedWidth(209)
+        side = layout(rail, pad=13, gap=4)
+        side.addSpacing(8)
+        side.addWidget(label("  Flow", "brand"))
+        side.addSpacing(15)
+        body.addWidget(rail)
+        self.pages = QStackedWidget()
+        body.addWidget(self.pages, 1)
+        self.tabs = []
+        for i, (ru, en) in enumerate(
+            [
+                ("Основные", "General"),
+                ("Звук", "Audio"),
+                ("Распознавание", "Transcription"),
+                ("Редактор", "AI processing"),
+                ("Клавиши", "Shortcuts"),
+                ("Внешний вид", "Appearance"),
+                ("Приватность", "Privacy"),
+                ("Обновления", "Updates"),
+            ]
+        ):
+            b = button("  " + self.t(ru, en), lambda i=i: self.select(i), "nav")
+            icon = ["general", "mic", "wave", "pen", "keys", "appearance", "privacy", "updates"][i]
+            b.setIcon(glyph(icon, getattr(parent, "dark", False)))
+            b.setIconSize(QSize(20, 20))
+            b.setCheckable(True)
+            b.setMinimumWidth(166)
+            side.addWidget(b)
+            self.tabs.append(b)
+            area, self.page = scroll()
+            self.page.setContentsMargins(25, 21, 25, 22)
+            self.page.setSpacing(9)
+            self.page.addWidget(label(self.t(ru, en), "title"))
+            self.page.addSpacing(4)
+            self.group(
+                *[
+                    ("Запуск", "Startup"),
+                    ("Микрофон", "Microphone"),
+                    ("Производительность", "Performance"),
+                    ("Обработка текста", "Text processing"),
+                    ("Назначения", "Bindings"),
+                    ("Виджет записи", "Recording widget"),
+                    ("Данные", "Data"),
+                    ("Версия приложения", "App version"),
+                ][i]
+            )
+            self.pages.addWidget(area)
+            [
+                self.general,
+                self.sound,
+                self.asr,
+                self.editor,
+                self.keys,
+                self.look,
+                self.privacy,
+                self.updates,
+            ][i]()
+            self.page.addStretch()
+        side.addStretch()
+        self.select(section)
+        self.savebtn = button(self.t("Сохранить", "Save"), self.save, "primary")
+        footer = panel("footer")
+        layout(footer, pad=14).addLayout(
+            row(None, button(self.t("Отмена", "Cancel"), self.reject), self.savebtn)
+        )
+        main.addWidget(footer)
+        self.progress.connect(lambda n: self.info.setText(f"{n}%"))
+        self.completed.connect(self.downloaded)
+        self.tested.connect(self.test_result)
+        self.meter = QTimer(self)
+        self.meter.timeout.connect(self.show_level)
+        self.controls["model"].currentIndexChanged.connect(self.update_model)
+        self.controls["power"].currentIndexChanged.connect(self.update_model)
+        self.controls["engine"].currentIndexChanged.connect(self.update_model)
+        self.controls["local"].toggled.connect(self.limit_network)
+        self.limit_network(self.cfg["local"])
+        self.update_model()
+
+    def t(self, ru, en):
+        return ru if self.cfg["ui"] == "ru" else en
+
+    def select(self, i):
+        self.stop_recording()
+        for j, b in enumerate(self.tabs):
+            b.setChecked(i == j)
+        self.pages.setCurrentIndex(i)
+
+    def group(self, ru, en):
+        self.page.addWidget(label(self.t(ru, en), "group"))
+        card = panel()
+        self.page.addWidget(card)
+        self.box = layout(card, pad=14, gap=9)
+
+    def form_row(self, k, title, w):
+        item = QWidget()
+        self.rows[k] = item
+        box = layout(item, vertical=False, gap=15)
+        caption = label(title, "", True)
+        caption.setBuddy(w)
+        caption.setMinimumHeight(33)
+        box.addWidget(caption, 1)
+        if isinstance(w, QSpinBox):
+            w.setButtonSymbols(QSpinBox.NoButtons)
+            w.setFixedWidth(76)
+            w.setAlignment(Qt.AlignCenter)
+            adjust = layout(vertical=False, gap=5)
+            for name, action in (("−", w.stepDown), ("+", w.stepUp)):
+                control = button(name, action, tip=title + " " + name)
+                control.setFixedSize(34, 34)
+                adjust.addWidget(control)
+            adjust.insertWidget(1, w)
+            box.addLayout(adjust)
+        else:
+            box.addWidget(w, 0, Qt.AlignRight | Qt.AlignVCenter)
+        self.box.addWidget(item)
+
+    def updates(self):
+        from updates import VERSION
+
+        self.box.addWidget(label("Flow  " + VERSION, "headline"))
+        self.field("updates", "Проверять при запуске", "Check at startup")
+        import updates
+
+        self.field("auto_apply", "Установить обновление при выходе", "Install updates on quit")
+        self.controls["auto_apply"].setEnabled(updates.INSTALLED and self.cfg["updates"])
+        self.controls["updates"].toggled.connect(
+            lambda on: self.controls["auto_apply"].setEnabled(on and updates.INSTALLED)
+        )
+        self.field("update_source", "Источник обновлений", "Update source")
+        self.controls["update_source"].setPlaceholderText(
+            self.t("Папка или HTTPS", "Folder or HTTPS")
+        )
+        self.note(
+            "Укажите папку с release.json или HTTPS-адрес каталога. Автоустановка при выходе доступна в установленном Flow. Размер загрузки около 3,4 ГБ.",
+            "Choose a release folder or HTTPS directory. Install on quit requires an installed copy. Download size is around 3.4 GB.",
+        )
+        self.check_update = button(
+            self.t("Проверить сейчас", "Check now"),
+            lambda: self.owner.check_release(self.controls["update_source"].text().strip(), self),
+        )
+        self.box.addWidget(self.check_update)
+        self.update_status = label("", "muted", True)
+        self.box.addWidget(self.update_status)
+
+    def note(self, ru, en):
+        self.box.addWidget(label(self.t(ru, en), "muted", True))
+
+    def field(self, k, ru, en, options=None):
+        value = self.cfg[k]
+        title = self.t(ru, en)
+        if isinstance(value, bool):
+            w = Switch(title)
+            w.setChecked(value)
+            self.form_row(k, title, w)
+        else:
+            if isinstance(options, dict):
+                w = Choice()
+                for key, name in options.items():
+                    w.addItem(name, key)
+                if w.findData(value) < 0:
+                    w.addItem(value, value)
+                w.setCurrentIndex(w.findData(value))
+                w.setFixedWidth(248)
+                w.setToolTip(w.currentText())
+                w.currentTextChanged.connect(w.setToolTip)
+            elif isinstance(value, int):
+                w = QSpinBox()
+                w.setRange(*options)
+                w.setValue(value)
+            elif options == "memo":
+                self.box.addWidget(label(title))
+                w = QPlainTextEdit(value)
+                w.setMinimumHeight(78)
+                self.box.addWidget(w)
+                self.controls[k] = w
+                return w
+            else:
+                w = QLineEdit(value)
+                w.setFixedWidth(248)
+            if isinstance(w, QSpinBox):
+                w.setFixedWidth(112)
+            w.setAccessibleName(title)
+            self.form_row(k, title, w)
+        self.controls[k] = w
+        return w
+
+    def general(self):
+        self.field("startup", "Запускать при входе в Windows", "Start at sign-in")
+        self.field("background", "При закрытии оставаться в трее", "Keep running in tray")
+        self.group("Интерфейс", "Interface")
+        self.field(
+            "ui", "Язык интерфейса", "Interface language", {"ru": "Русский", "en": "English"}
+        )
+        self.field(
+            "theme",
+            "Тема",
+            "Theme",
+            dict(
+                system=self.t("Системная", "System"),
+                light=self.t("Светлая", "Light"),
+                dark=self.t("Тёмная", "Dark"),
+            ),
+        )
+        self.field("baseline", "Скорость печати, слов/мин", "Typing speed, WPM", (1, 300))
+        self.note(
+            "Экономия времени считается относительно этой скорости.",
+            "Time saved is estimated against this typing speed.",
+        )
+
+    def sound(self):
+        try:
+            devices = audio.devices()
+        except Exception:
+            devices = {}
+        self.field(
+            "mic",
+            "Микрофон",
+            "Microphone",
+            {"": self.t("По умолчанию", "Default"), **{d: d for d in devices}},
+        )
+        self.field("gain", "Усиление, %", "Gain, %", (10, 300))
+        self.field("noise", "Подавление шума", "Noise suppression")
+        self.field("vad", "Порог речи VAD, %", "VAD threshold, %", (5, 95))
+        self.group("Звуки системы", "System audio")
+        self.field("duck", "Приглушать звук при диктовке", "Reduce volume while dictating")
+        self.field("reduction", "Снижение громкости, %", "Volume reduction, %", (10, 90))
+        self.controls["duck"].toggled.connect(self.rows["reduction"].setEnabled)
+        self.rows["reduction"].setEnabled(self.cfg["duck"])
+        self.group("Проверка сигнала", "Input test")
+        self.note(
+            "Чем ниже порог речи, тем выше чувствительность. Проба до 5 секунд не сохраняется.",
+            "Lower threshold increases sensitivity. The five-second test is discarded.",
+        )
+        self.level = QProgressBar()
+        self.level.setTextVisible(False)
+        self.box.addWidget(self.level)
+        self.test_button = button(self.t("Проверить микрофон", "Test microphone"), self.test)
+        self.box.addWidget(self.test_button)
+        self.test_label = label("", "muted", True)
+        self.box.addWidget(self.test_label)
+
+    def test(self):
+        if self.check:
+            self.check.finish(True)
+            return
+        c = self.check = audio.Capture(self.values())
+        self.test_button.setText(self.t("Стоп", "Stop"))
+        self.meter.start(40)
+        self.test_label.setText("")
+
+        def run():
+            peak = 0
+            try:
+                for i, x in enumerate(c.stream()):
+                    peak = max(peak, c.meter)
+                    if i >= 249:
+                        break
+                self.tested.emit(
+                    self.t("Есть сигнал", "Signal detected")
+                    if peak > 0.0001
+                    else self.t("Сигнала нет", "No signal")
+                )
+            except Exception:
+                self.tested.emit(self.t("Микрофон недоступен", "Microphone unavailable"))
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def show_level(self):
+        if self.check:
+            self.level.setValue(min(100, int(300 * np.sqrt(self.check.meter))))
+
+    def test_result(self, msg):
+        self.check = None
+        self.meter.stop()
+        self.level.setValue(0)
+        self.test_label.setText(msg)
+        self.test_button.setText(self.t("Проверить микрофон", "Test microphone"))
+
+    def asr(self):
+        self.field(
+            "power",
+            "Режим работы",
+            "Power mode",
+            dict(
+                eco=self.t("Экономичный", "Economy"),
+                balanced=self.t("Баланс", "Balanced"),
+                ready=self.t("Всегда готов", "Always ready"),
+            ),
+        )
+        self.power_note = label("", "muted", True)
+        self.box.addWidget(self.power_note)
+        self.group("Распознавание речи", "Speech recognition")
+        self.field(
+            "engine",
+            "Движок",
+            "Engine",
+            dict(local=self.t("На компьютере", "Local"), openai="OpenAI · Cloud"),
+        )
+        self.field(
+            "model", "Локальная модель", "Local model", {k: models.label(k) for k in models.REPOS}
+        )
+        self.info = label("", "muted", True)
+        self.loadbtn = button(self.t("Загрузить", "Download"), self.load)
+        self.removebtn = button(self.t("Удалить", "Remove"), self.remove)
+        self.box.addLayout(row(self.info, None, self.loadbtn, self.removebtn))
+        self.note(
+            "Загрузка с Hugging Face требует интернета. Turbo поддерживает CUDA. GigaAM v4 работает на CPU в режиме русской речи с английскими словами.",
+            "Downloads require internet access. Turbo supports CUDA. GigaAM v4 runs on CPU for Russian with English words.",
+        )
+        self.field(
+            "review",
+            "Перепроверять смешение алфавитов через Turbo",
+            "Check mixed alphabets with Turbo",
+        )
+        self.review_note = label(
+            self.t(
+                "При ошибках вроде «Figmу» Flow сверит фразу с Whisper. Понадобятся обе модели, больше памяти и времени.",
+                "A second local pass checks words with mixed alphabets. Requires both models, more memory and time.",
+            ),
+            "muted",
+            True,
+        )
+        self.box.addWidget(self.review_note)
+        self.group("Параметры модели", "Model preferences")
+        self.field(
+            "device", "Ускорение", "Hardware", dict(auto="Auto", cuda="NVIDIA CUDA", cpu="CPU")
+        )
+        self.field(
+            "profile",
+            "Режим",
+            "Profile",
+            dict(
+                fast=self.t("Скорость", "Fast"),
+                balanced=self.t("Баланс", "Balanced"),
+                accuracy=self.t("Точность", "Accuracy"),
+            ),
+        )
+        self.field("language", "Язык", "Language", dict(ru="Русский", en="English", auto="Auto"))
+        self.field(
+            "mixed", "Определять язык по фрагментам в Auto", "Detect language per segment in Auto"
+        )
+        self.field(
+            "cloud_model",
+            "Модель OpenAI",
+            "OpenAI model",
+            {k: k for k in ("gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1")},
+        )
+        self.note(
+            "Для облака снимите ограничение в разделе «Приватность». OpenAI получает аудио и взимает плату по тарифу API.",
+            "Allow cloud in Privacy. OpenAI receives audio and charges API fees.",
+        )
+
+    def limit_network(self, local):
+        for key in ("engine", "edit"):
+            box = self.controls[key]
+            index = box.findData("openai")
+            if local and box.currentIndex() == index:
+                box.setCurrentIndex(box.findData("local" if key == "engine" else "rules"))
+            box.model().item(index).setEnabled(not local)
+        self.controls["chat_model"].setEnabled(not local)
+        self.controls["prompt"].setEnabled(not local)
+        self.update_model()
+
+    def update_model(self):
+        name = self.controls["model"].currentData()
+        installed = models.ready(name)
+        local = self.controls["engine"].currentData() == "local"
+        second = self.controls["review"]
+        mode = self.controls["power"].currentData()
+        eco = mode == "eco" and local
+        self.power_note.setText(
+            dict(
+                eco=self.t(
+                    "GigaAM на CPU для русской речи. Модель выгружается через 30 секунд без диктовки.",
+                    "GigaAM on CPU for Russian. Sleeps after 30 seconds idle.",
+                ),
+                balanced=self.t(
+                    "Освобождает память через 5 минут без диктовки.",
+                    "Releases memory after five minutes idle.",
+                ),
+                ready=self.t(
+                    "Модель остаётся в памяти для быстрого старта.",
+                    "Keeps the model in memory for faster starts.",
+                ),
+            )[mode]
+            if local
+            else self.t("Используется облако.", "Using cloud recognition.")
+        )
+        self.controls["power"].setEnabled(local)
+        self.rows["model"].layout().itemAt(0).widget().setText(
+            self.t("Модель для других режимов", "Model for other modes")
+            if eco
+            else self.t("Локальная модель", "Local model")
+        )
+        self.rows["review"].setVisible(local and name == models.GIGA and not eco)
+        second.setVisible(local and name == models.GIGA and not eco)
+        self.review_note.setVisible(local and name == models.GIGA and not eco)
+        second.setEnabled(models.ready("turbo"))
+        if not models.ready("turbo"):
+            second.setChecked(False)
+        self.controls["cloud_model"].setEnabled(not local)
+        for k in ("device", "profile", "mixed"):
+            self.controls[k].setEnabled(local and name != models.GIGA and not eco)
+        self.controls["language"].setEnabled(not eco and (not local or name != models.GIGA))
+        self.info.setText(
+            self.t("Установлена", "Installed") if installed else self.t("Не загружена", "Missing")
+        )
+        self.loadbtn.setEnabled(not installed and not self.jobs)
+        required = name == "turbo" and self.cfg["model"] == models.GIGA and self.cfg["review"]
+        required = required or (name == models.GIGA and (eco or self.cfg["power"] == "eco"))
+        self.removebtn.setEnabled(installed and name != self.cfg["model"] and not required)
+
+    def load(self):
+        name = self.controls["model"].currentData()
+        self.jobs.add(name)
+        self.controls["model"].setEnabled(False)
+        self.loadbtn.setEnabled(False)
+        self.savebtn.setEnabled(False)
+        self.info.setText("0%")
+
+        def run():
+            try:
+                models.download(name, self.progress.emit, self.stop)
+                self.completed.emit("")
+            except Exception as e:
+                self.completed.emit(type(e).__name__)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def downloaded(self, error):
+        self.jobs.clear()
+        self.controls["model"].setEnabled(True)
+        self.savebtn.setEnabled(True)
+        self.update_model()
+        if error:
+            self.info.setText(self.t("Ошибка · ", "Error · ") + error)
+
+    def remove(self):
+        name = self.controls["model"].currentData()
+        if (
+            name != self.cfg["model"]
+            and name in models.REPOS
+            and QMessageBox.question(
+                self, "Flow", self.t("Удалить модель ", "Remove model ") + name + "?"
+            )
+            == QMessageBox.Yes
+        ):
+            for f in models.GIGA_FILES if name == models.GIGA else models.FILES:
+                (MODELS / name / f).unlink(missing_ok=True)
+            self.update_model()
+
+    def editor(self):
+        self.field(
+            "edit",
+            "Обработка",
+            "Processing",
+            dict(
+                off=self.t("Выкл.", "Off"),
+                rules=self.t("Локальные правила", "Local rules"),
+                openai="OpenAI",
+            ),
+        )
+        self.field(
+            "style",
+            "Стиль",
+            "Style",
+            dict(
+                natural=self.t("По контексту", "Automatic"),
+                chat=self.t("Переписка", "Chat"),
+                mail=self.t("Письмо", "Email"),
+                code=self.t("Код", "Code"),
+                document=self.t("Документ", "Document"),
+                prompt=self.t("Промт", "Prompt"),
+            ),
+        )
+        self.group("Инструкции", "Instructions")
+        self.field("chat_model", "Модель OpenAI", "OpenAI model")
+        self.field("prompt", "Свой промт для OpenAI", "Custom OpenAI instructions", "memo")
+        self.styles = dict(self.cfg.get("styles", {}))
+        self.rules = json.loads(self.cfg["rules"] or "{}")
+        self.profiles = button("", self.open_profile)
+        self.update_profiles()
+        self.box.addWidget(self.profiles)
+        self.note(
+            "Для отдельных стилей включите учёт программы в разделе «Приватность». В режиме OpenAI текст и инструкции уходят в облако.",
+            "Allow app context in Privacy for individual styles. OpenAI editing sends text and instructions to the cloud.",
+        )
+
+    def update_profiles(self):
+        count = len(self.styles.keys() | self.rules.keys())
+        self.profiles.setText(
+            self.t("Правила для приложений", "Application rules") + f"  ·  {count}"
+        )
+
+    def open_profile(self):
+        dlg = QDialog(self)
+        dlg.setWindowTitle(self.t("Правила для приложений", "Application rules"))
+        dlg.setMinimumWidth(440)
+        form = layout(dlg, pad=22, gap=12)
+        form.addWidget(label(self.t("Программа без .exe", "Application without .exe")))
+        program = Choice()
+        program.setEditable(True)
+        known = self.styles.keys() | self.rules.keys()
+        program.addItems(sorted(known) + sorted(editing.CONTEXT.keys() - known))
+        form.addWidget(program)
+        choice = Choice()
+        default = self.controls["style"]
+        choice.addItem(self.t("Общая настройка", "Use global style"), None)
+        for i in range(default.count()):
+            choice.addItem(default.itemText(i), default.itemData(i))
+        form.addLayout(row(label(self.t("Стиль", "Style")), None, choice))
+        form.addWidget(label(self.t("Инструкции для OpenAI", "OpenAI instructions")))
+        instructions = QPlainTextEdit()
+        instructions.setEnabled(not self.controls["local"].isChecked())
+        instructions.setFixedHeight(100)
+        form.addWidget(instructions)
+
+        def app_name():
+            return program.currentText().strip().casefold().removesuffix(".exe")
+
+        def save(clear=False):
+            name = app_name()
+            if not name:
+                return
+            for values, value in [
+                (self.styles, choice.currentData()),
+                (self.rules, instructions.toPlainText().strip()),
+            ]:
+                if clear or not value:
+                    values.pop(name, None)
+                else:
+                    values[name] = value
+            self.update_profiles()
+            dlg.accept()
+
+        remove = button(self.t("Удалить", "Delete"), lambda: save(True))
+        apply = button(self.t("Применить", "Apply"), save, "primary")
+        form.addLayout(row(remove, None, button(self.t("Отмена", "Cancel"), dlg.reject), apply))
+
+        def load():
+            name = app_name()
+            choice.setCurrentIndex(max(0, choice.findData(self.styles.get(name))))
+            instructions.setPlainText(self.rules.get(name, ""))
+            remove.setEnabled(name in known)
+            apply.setEnabled(bool(name))
+
+        program.currentTextChanged.connect(load)
+        load()
+        dlg.exec()
+
+    def keys(self):
+        self.key_hint = label("", "muted", True)
+        self.key_hint.setMinimumHeight(44)
+        self.box.addWidget(self.key_hint)
+        self.key_titles = {
+            "hold": self.t("Удерживать для записи", "Hold to talk"),
+            "toggle": self.t("Старт и стоп", "Hands-free"),
+            "cancel": self.t("Отмена записи", "Cancel recording"),
+            "repeat": self.t("Вставить последний текст", "Paste last text"),
+        }
+        for action, title in self.key_titles.items():
+            field = ShortcutField(self, action, title)
+            self.controls[action] = field
+            self.form_row(action, title, field)
+        self.box.addSpacing(8)
+        self.note(
+            "Для Ctrl + Win в первой строке доступны два режима. Удерживайте для короткой фразы или быстро нажмите дважды для записи без удержания. Ещё одно нажатие остановит запись и вставит текст.",
+            "Set the first shortcut to Ctrl + Win. Hold for a short phrase or double-tap to record hands-free. Press once more to stop and insert.",
+        )
+        self.box.addLayout(
+            row(button(self.t("Вернуть стандартные", "Restore defaults"), self.reset_keys), None)
+        )
+        self.show_key_hint()
+
+    def stop_recording(self):
+        if self.recorder:
+            self.recorder.finish()
+
+    def reset_keys(self):
+        self.stop_recording()
+        for key in self.key_titles:
+            self.controls[key].set_binding(DEFAULTS[key])
+        self.show_key_hint()
+
+    def show_key_hint(self):
+        seen = {}
+        for action, title in self.key_titles.items():
+            current = self.controls[action].value
+            combo = native.parse(current)
+            if combo in seen:
+                self.key_hint.setText(
+                    self.t(
+                        f"Совпадают сочетания для действий «{seen[combo]}» и «{title}».",
+                        f"Same shortcut for “{seen[combo]}” and “{title}”.",
+                    )
+                )
+                return
+            seen[combo] = title
+        self.key_hint.setText(
+            self.t(
+                "Нажмите на поле справа, зажмите нужные клавиши и отпустите. Для Ctrl + Win достаточно двух клавиш.",
+                "Click a field, then press and release your shortcut. Ctrl + Win works with just two keys.",
+            )
+        )
+
+    def look(self):
+        self.field(
+            "position",
+            "Положение",
+            "Position",
+            dict(
+                bottom=self.t("Снизу", "Bottom"),
+                left=self.t("Слева", "Left"),
+                right=self.t("Справа", "Right"),
+            ),
+        )
+        self.field("size", "Размер, %", "Size, %", (70, 170))
+        self.field("motion", "Анимации", "Animations")
+        self.field("sounds", "Звуковые уведомления", "Sounds")
+
+    def privacy(self):
+        self.field("local", "Только локальная обработка", "Local only")
+        self.field("context", "Учитывать имя активной программы", "Use active application name")
+        self.field("history", "Сохранять историю", "Keep history")
+        self.field("days", "Срок в днях · 0 без ограничения", "Days · 0 unlimited", (0, 3650))
+        self.field("audio", "Сохранять аудио в истории", "Save audio with history")
+        self.group("OpenAI", "OpenAI")
+        self.note(
+            "Ключ хранится в диспетчере учётных данных Windows. Пустое поле оставляет ключ без изменений.",
+            "Keys are stored in Credential Manager. Leave blank to keep the current key.",
+        )
+        self.secret = QLineEdit()
+        self.secret.setPlaceholderText("OpenAI API key")
+        self.secret.setEchoMode(QLineEdit.Password)
+        self.box.addWidget(self.secret)
+        self.forget = QCheckBox(self.t("Удалить ключ при сохранении", "Forget key on save"))
+        self.box.addWidget(self.forget)
+        self.box.addWidget(
+            button(
+                self.t("Очистить историю и аудио", "Clear history and audio"),
+                self.owner.clear_history,
+            )
+        )
+        self.box.addWidget(
+            button(
+                self.t("Разрешения микрофона Windows", "Windows microphone permissions"),
+                self.open_privacy,
+            )
+        )
+
+    def open_privacy(self):
+        import os
+
+        os.startfile("ms-settings:privacy-microphone")
+
+    def values(self):
+        data = dict(styles=self.styles.copy(), rules=json.dumps(self.rules, ensure_ascii=False))
+        for k, w in self.controls.items():
+            if isinstance(w, ShortcutField):
+                v = w.value
+            elif isinstance(w, QCheckBox):
+                v = w.isChecked()
+            elif isinstance(w, QComboBox):
+                v = w.currentData()
+            elif isinstance(w, QSpinBox):
+                v = w.value()
+            elif isinstance(w, QPlainTextEdit):
+                v = w.toPlainText().strip()
+            else:
+                v = w.text().strip()
+            data[k] = v
+        return data
+
+    def save(self):
+        self.stop_recording()
+        cfg = self.values()
+        try:
+            import updates
+
+            if not cfg["updates"] or not updates.INSTALLED:
+                cfg["auto_apply"] = False
+            if cfg["updates"] and not updates.source_ok(cfg["update_source"]):
+                self.select(7)
+                raise ValueError(self.t("Укажите источник обновлений", "Choose an update source"))
+            if cfg["engine"] == "local" and cfg["power"] == "eco" and not models.ready(models.GIGA):
+                raise ValueError(self.t("Загрузите GigaAM", "Download GigaAM"))
+            if cfg["local"]:
+                cfg["engine"] = "local"
+                if cfg["edit"] == "openai":
+                    cfg["edit"] = "rules"
+            if (cfg["edit"] == "openai" or cfg["engine"] == "openai") and (
+                self.forget.isChecked() or not (self.secret.text().strip() or cloud.key())
+            ):
+                raise ValueError(
+                    self.t(
+                        "Нужен ключ OpenAI в разделе «Приватность»", "Enter an API key in Privacy"
+                    )
+                )
+            if (
+                cfg["engine"] == "local"
+                and not models.ready(cfg["model"])
+                and cfg["model"] != self.cfg["model"]
+            ):
+                self.select(2)
+                raise ValueError(self.t("Сначала загрузите модель", "Download this model first"))
+            rules = json.loads(cfg["rules"] or "{}")
+            if not isinstance(rules, dict) or not all(isinstance(v, str) for v in rules.values()):
+                raise ValueError("JSON")
+            cfg["rules"] = json.dumps(rules, ensure_ascii=False)
+            try:
+                self.owner.keys.bind(cfg, check_cancel=True)
+            except ValueError as exc:
+                self.select(4)
+                self.key_hint.setText(str(exc))
+                raise
+            if self.forget.isChecked():
+                cloud.set_key("")
+            elif self.secret.text().strip():
+                cloud.set_key(self.secret.text().strip())
+            if cfg["startup"] != self.cfg["startup"]:
+                native.autostart(cfg["startup"])
+            self.owner.store.save(cfg)
+        except Exception as e:
+            try:
+                self.owner.keys.bind(self.cfg)
+            except ValueError:
+                pass
+            QMessageBox.warning(
+                self, "Flow", str(e) if isinstance(e, ValueError) else type(e).__name__
+            )
+            return
+        self.accept()
+
+    def done(self, code):
+        self.stop_recording()
+        if self.check:
+            self.check.finish(True)
+        self.stop.set()
+        super().done(code)
