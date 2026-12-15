@@ -30,9 +30,13 @@ After installing Flow, use its bundled interpreter and dependencies to test the 
 
 ```powershell
 $python = "$env:LOCALAPPDATA\Programs\FlowVoice\.tools\py\python.exe"
-& $python -B -c "import sys,unittest; sys.path[:0]=['app','tests']; import test_flow; unittest.main(test_flow)"
+& $python -B -c "import sys,unittest; sys.path[:0]=['app','tests']; unittest.main(module=None,argv=['tests','test_flow','test_updates'])"
 ```
 
 For a manual check, open **Try dictating**. Test hold-to-talk, double-tap, cancellation and pasting into Notepad. Disconnect from the network and repeat with a downloaded local model.
+
+## Update channel
+
+Installed builds fetch a [signed file list](../app/release.json) from GitHub. The stable [bootstrap module](../app/channel.py) checks Ed25519 signatures and SHA-256 file hashes. Changes to the bootstrap, key, file set or dependencies require a new installer. When distributing a fork, set your own channel URL and public key. Keep private signing keys outside the repository.
 
 [Back to Flow](../README.md)

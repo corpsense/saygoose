@@ -1,4 +1,4 @@
-"""Opt-in local or HTTPS release channel. No account or analytics."""
+"""Signed differential GitHub updates and legacy offline installers."""
 
 import hashlib
 import json
@@ -10,20 +10,14 @@ from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import channel
+from channel import number
 from storage import ROOT
 
-VERSION = "2.0.3"
-PUBLIC = Path(__file__).with_name("release.pub")
-INSTALLED = (
-    Path(__file__).resolve().parent
-    == (Path(os.environ["LOCALAPPDATA"]) / "Programs" / "FlowVoice").resolve()
-)
-
-
-def number(version):
-    if not re.fullmatch(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}", version):
-        raise ValueError("Invalid version")
-    return tuple(map(int, version.split(".")))
+VERSION = "2.0.4"
+APP = Path(__file__).resolve().parent
+PUBLIC = channel.BASE / "release.pub"
+INSTALLED = channel.BASE == (Path(os.environ["LOCALAPPDATA"]) / "Programs" / "FlowVoice").resolve()
 
 
 def message(data):
@@ -33,6 +27,9 @@ def message(data):
 
 
 def validate(data):
+    if "format" in data:
+        channel.validate(data)
+        return number(data["version"]) > number(VERSION)
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
     if type(data["size"]) is not int or not 0 < data["size"] <= 4294967295:
@@ -78,16 +75,70 @@ def latest(source):
     raw = bytearray()
     with blocks(source, "release.json") as chunks:
         for chunk in chunks:
-            if len(raw) + len(chunk) > 4096:
+            if len(raw) + len(chunk) > 32768:
                 raise ValueError("Size")
             raw.extend(chunk)
     data = json.loads(raw)
+    if source.rstrip("/") == channel.SOURCE and "format" not in data:
+        raise ValueError("Unexpected channel format")
     return data if validate(data) else None
+
+
+def download_size(data):
+    if "format" not in data:
+        return data["size"]
+    return sum(
+        item["size"]
+        for name, item in data["files"].items()
+        if not channel.matches(APP / name, item)
+    )
+
+
+def stage_files(source, data, stop):
+    if not INSTALLED:
+        raise ValueError("Update requires installed Flow")
+    folder = channel.directory(data)
+    if folder == APP or folder.resolve() != folder:
+        raise ValueError("Invalid staging directory")
+    folder.mkdir(exist_ok=True)
+    if folder.is_junction() or folder.is_symlink():
+        raise ValueError("Invalid staging directory")
+    for name, item in data["files"].items():
+        if stop.is_set():
+            raise InterruptedError
+        target = folder / name
+        if channel.matches(target, item):
+            continue
+        with tempfile.NamedTemporaryFile(dir=folder, delete=False) as tmp:
+            partial = Path(tmp.name)
+        try:
+            existing = APP / name
+            if channel.matches(existing, item):
+                partial.write_bytes(existing.read_bytes())
+            else:
+                with partial.open("wb") as out, blocks(source, name) as chunks:
+                    for chunk in chunks:
+                        if stop.is_set():
+                            raise InterruptedError
+                        if out.tell() + len(chunk) > item["size"]:
+                            raise ValueError("Oversize")
+                        out.write(chunk)
+            if not channel.matches(partial, item):
+                raise ValueError("Corrupt download")
+            if name.endswith(".py"):
+                compile(partial.read_bytes(), name, "exec")
+            partial.replace(target)
+        finally:
+            partial.unlink(missing_ok=True)
+    channel.verify(folder, data)
+    return folder
 
 
 def stage(source, data, stop):
     if not validate(data):
         raise ValueError("Old version")
+    if "format" in data:
+        return stage_files(source, data, stop)
     base = ROOT / "updates"
     base.mkdir(parents=True, exist_ok=True)
     target = base / ("Flow-" + data["version"] + ".exe")
@@ -116,6 +167,11 @@ def stage(source, data, stop):
 def launch(path, data, automatic):
     if not validate(data):
         raise ValueError("Invalid release")
+    if "format" in data:
+        if not INSTALLED:
+            raise ValueError("Update requires installed Flow")
+        channel.activate(path, data)
+        return
     # Keep the verified file open without write or delete sharing until CreateProcess.
     import win32con
     import win32file

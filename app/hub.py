@@ -262,6 +262,7 @@ class Hub(QMainWindow):
         dlg = Settings(self, section)
         before = self.store.cfg.copy()
         if dlg.exec():
+            self.update_preferences(before)
             if any(
                 self.store.cfg[k] != before[k]
                 for k in (

@@ -390,32 +390,44 @@ class Settings(QDialog):
             box.addWidget(w, 0, Qt.AlignRight | Qt.AlignVCenter)
         self.box.addWidget(item)
 
-    def updates(self):
-        from updates import VERSION
+    def release_source(self):
+        from channel import SOURCE
 
-        self.box.addWidget(label("Flow  " + VERSION, "headline"))
-        self.field("updates", "Проверять при запуске", "Check at startup")
+        return self.controls["update_source"].text().strip() or SOURCE
+
+    def updates(self):
+        import channel
         import updates
 
-        self.field("auto_apply", "Установить обновление при выходе", "Install updates on quit")
+        self.box.addWidget(label("Flow  " + updates.VERSION, "headline"))
+        self.field("updates", "Проверять при запуске и раз в сутки", "Check at startup and daily")
+        self.field("auto_apply", "Скачивать и устанавливать при выходе", "Download and install on quit")
         self.controls["auto_apply"].setEnabled(updates.INSTALLED and self.cfg["updates"])
         self.controls["updates"].toggled.connect(
             lambda on: self.controls["auto_apply"].setEnabled(on and updates.INSTALLED)
         )
-        self.field("update_source", "Источник обновлений", "Update source")
-        self.controls["update_source"].setPlaceholderText(
-            self.t("Папка или HTTPS", "Folder or HTTPS")
-        )
         self.note(
-            "Укажите папку с release.json или HTTPS-адрес каталога. Автоустановка при выходе доступна в установленном Flow. Размер загрузки около 3,4 ГБ.",
-            "Choose a release folder or HTTPS directory. Install on quit requires an installed copy. Download size is around 3.4 GB.",
+            "По умолчанию Flow проверяет обновления на GitHub. Диктовки не отправляются. Для установки выберите «Выйти» в меню трея. Модели и история сохранятся.",
+            "Flow checks GitHub by default without sending dictations. Quit from the tray to apply the update. Models and history stay on this PC.",
         )
+        if not updates.INSTALLED:
+            self.note(
+                "В этой копии доступна только проверка. Для автоустановки установите Flow через Setup.",
+                "This copy can check for updates. Install Flow with Setup to enable automatic installation.",
+            )
+        self.field("update_source", "Источник обновлений", "Update source")
+        field = self.controls["update_source"]
+        if field.text() == channel.SOURCE:
+            field.clear()
+        field.setPlaceholderText(self.t("GitHub · по умолчанию", "GitHub · default"))
+        field.setToolTip(self.t("Оставьте пустым для GitHub. Можно указать папку или HTTPS.",
+                                "Leave blank for GitHub, or specify a folder or HTTPS URL."))
         self.check_update = button(
             self.t("Проверить сейчас", "Check now"),
-            lambda: self.owner.check_release(self.controls["update_source"].text().strip(), self),
+            lambda: self.owner.check_release(self.release_source(), self),
         )
         self.box.addWidget(self.check_update)
-        self.update_status = label("", "muted", True)
+        self.update_status = label(getattr(self.owner, "update_notice", ""), "muted", True)
         self.box.addWidget(self.update_status)
 
     def note(self, ru, en):
@@ -958,6 +970,7 @@ class Settings(QDialog):
             else:
                 v = w.text().strip()
             data[k] = v
+        data["update_source"] = self.release_source()
         return data
 
     def save(self):
@@ -966,7 +979,7 @@ class Settings(QDialog):
         try:
             import updates
 
-            if not cfg["updates"] or not updates.INSTALLED:
+            if not updates.INSTALLED:
                 cfg["auto_apply"] = False
             if cfg["updates"] and not updates.source_ok(cfg["update_source"]):
                 self.select(7)

@@ -6,6 +6,8 @@ import sqlite3
 import time
 from pathlib import Path
 
+from channel import SOURCE
+
 ROOT = Path(os.environ.get("FLOW_HOME", Path(os.environ["LOCALAPPDATA"]) / "FlowVoice"))
 MODELS = ROOT / "models"
 DEFAULTS = dict(
@@ -16,9 +18,9 @@ DEFAULTS = dict(
     power="balanced",
     duck=True,
     reduction=50,
-    updates=False,
-    auto_apply=False,
-    update_source="",
+    updates=True,
+    auto_apply=True,
+    update_source=SOURCE,
     mic="",
     noise=True,
     gain=100,
@@ -82,6 +84,15 @@ class Store:
                     (json.dumps("auto"), json.dumps("ru")),
                 )
                 self.db.execute("PRAGMA user_version=2")
+        if self.db.execute("PRAGMA user_version").fetchone()[0] < 3:
+            # Older versions had no default update channel. Preserve custom channels.
+            with self.db:
+                source = self.db.execute("SELECT value FROM prefs WHERE key='update_source'").fetchone()
+                if not source or not json.loads(source[0]):
+                    self.db.execute(
+                        "DELETE FROM prefs WHERE key IN ('updates','auto_apply','update_source')"
+                    )
+                self.db.execute("PRAGMA user_version=3")
         self.cfg = {
             **DEFAULTS,
             **{k: json.loads(v) for k, v in self.db.execute("SELECT * FROM prefs")},

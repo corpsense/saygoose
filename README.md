@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>v2.0.3</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.0.4</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
 </p>
 
@@ -53,10 +53,10 @@ The installer is unsigned. Open PowerShell in your download folder and run
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 2.0.3 is
+The expected SHA-256 digest for version 2.0.4 is
 
 ```text
-3B270EC2D17DFAF94AB88BD0D03ACD2F07DE0EED2E06B82FD6C61F18F542207A
+8A8A4320721BE44E15A02AA3E1EB202CAB1D5A0D64C04AF6F26BB0D213B3EDC0
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -128,6 +128,23 @@ Upgrading from 2.0.1 or earlier changes the old Russian speech setting to Auto o
 | **Whisper Turbo / Large v3** | Multilingual dictation on more powerful hardware | Optional download |
 
 Go to **Settings → Transcription**, choose a local model and click **Download**. Each model works offline once downloaded. To accelerate Whisper on a compatible NVIDIA GPU, select CUDA during setup. This adds about 1.5 GB to the download.
+
+## Automatic updates
+
+**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.0.4](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) once to enable automatic updates.
+
+Starting with 2.0.4, installed copies check GitHub at startup and once a day. Flow verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
+
+When Flow says an update is ready, choose **Quit** from the tray menu. Closing the window may leave Flow running. The next launch uses the new version and keeps your settings, history, dictionary and models.
+
+Under **Settings → Updates**, turn off **Download and install on quit** for notifications only. Turn off **Check at startup and daily** to disable background checks. **Check now** is available any time.
+
+<details>
+<summary>Show update settings</summary>
+
+![Flow update preferences](docs/images/update-en.png)
+
+</details>
 
 <a id="privacy"></a>
 

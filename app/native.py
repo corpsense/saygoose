@@ -517,13 +517,15 @@ def autostart(enabled):
     path = r"Software\Microsoft\Windows\CurrentVersion\Run"
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, path) as reg:
         if enabled:
+            import channel
+
             exe = Path(sys.executable).with_name("pythonw.exe")
             winreg.SetValueEx(
                 reg,
                 "FlowVoice",
                 0,
                 winreg.REG_SZ,
-                f'"{exe}" "{Path(__file__).with_name("main.py")}" --tray',
+                f'"{exe}" "{channel.BASE / "main.py"}" --tray',
             )
         else:
             try:

@@ -30,9 +30,13 @@ $check.ExitCode
 
 ```powershell
 $python = "$env:LOCALAPPDATA\Programs\FlowVoice\.tools\py\python.exe"
-& $python -B -c "import sys,unittest; sys.path[:0]=['app','tests']; import test_flow; unittest.main(test_flow)"
+& $python -B -c "import sys,unittest; sys.path[:0]=['app','tests']; unittest.main(module=None,argv=['tests','test_flow','test_updates'])"
 ```
 
 Для ручной проверки откройте «Пробную диктовку», затем проверьте удержание, двойное нажатие, отмену и вставку в Блокнот. С отключённой сетью повторите проверку, выбрав уже загруженную локальную модель.
+
+## Канал обновлений
+
+Установленные сборки читают [подписанный список файлов](../app/release.json) из GitHub. Базовый загрузчик [channel.py](../app/channel.py) проверяет подпись Ed25519 и SHA-256 файлов. Для изменения загрузчика, ключа, набора модулей или зависимостей требуется новая установка. При создании собственного дистрибутива задайте отдельный адрес канала и открытый ключ. Закрытый ключ храните за пределами репозитория.
 
 [Вернуться к описанию](../README.ru.md)

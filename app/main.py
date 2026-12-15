@@ -3,6 +3,11 @@ import threading
 import time
 import winsound
 
+if __name__ == "__main__":
+    import channel
+
+    channel.boot()
+
 from PySide6.QtCore import QLockFile, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMessageBox
 
@@ -29,6 +34,7 @@ class Flow(Hub):
         self.shutting = False
         self.updating = False
         self.pending_update = None
+        self.update_notice = ""
         self.cancel_update = threading.Event()
         self.delivery_id = 0
         super().__init__(store)
@@ -60,15 +66,28 @@ class Flow(Hub):
         self.update_timer = QTimer(self)
         self.update_timer.timeout.connect(self.scheduled_check)
         if "--verify" not in sys.argv and store.root == ROOT:
+            QTimer.singleShot(2000, lambda: updates.channel.clean_previous(updates.APP))
             self.update_timer.start(24 * 60 * 60 * 1000)
             QTimer.singleShot(8000, self.scheduled_check)
 
+    def update_preferences(self, before):
+        cfg = self.store.cfg
+        if any(before[k] != cfg[k] for k in ("updates", "auto_apply", "update_source")):
+            self.pending_update = None
+            self.update_notice = ""
+            self.cancel_update.set()
+            self.cancel_update = threading.Event()
+            if cfg["updates"] and self.store.root == ROOT:
+                QTimer.singleShot(500, self.scheduled_check)
+
     def scheduled_check(self):
-        if self.store.cfg["updates"] and not self.shutting:
+        if self.store.cfg["updates"] and not self.shutting and not self.pending_update:
             self.check_release(self.store.cfg["update_source"], None)
 
     def check_release(self, source, dialog=None):
         if self.updating or self.shutting:
+            if dialog:
+                dialog.update_status.setText(self.t("Проверка уже идёт…", "Already checking…"))
             return
         if dialog:
             dialog.check_update.setEnabled(False)
@@ -76,6 +95,7 @@ class Flow(Hub):
                 self.t("Проверяем подпись выпуска…", "Checking release signature…")
             )
         self.updating = True
+        stop = self.cancel_update
 
         def run():
             try:
@@ -84,22 +104,26 @@ class Flow(Hub):
             except Exception:
                 result = ("error", None)
             if not self.shutting:
-                self.release_result.emit((source, dialog, *result))
+                self.release_result.emit((source, dialog, stop, *result))
 
         threading.Thread(target=run, daemon=True).start()
 
     def on_release(self, result):
         from shiboken6 import isValid
 
-        source, dialog, event, data = result
+        source, dialog, stop, event, data = result
         if self.shutting:
             return
         self.updating = False
+        if stop.is_set():
+            if self.store.cfg["updates"]:
+                QTimer.singleShot(0, self.scheduled_check)
+            return
         if dialog is not None:
             if not isValid(dialog) or not dialog.isVisible():
                 return
             dialog.check_update.setEnabled(True)
-            if source != dialog.controls["update_source"].text().strip():
+            if source != dialog.release_source():
                 return
         elif not self.store.cfg["updates"] or source != self.store.cfg["update_source"]:
             return
@@ -108,7 +132,8 @@ class Flow(Hub):
             if dialog:
                 dialog.update_status.setText(self.t(ru, en))
             else:
-                self.notify(self.t(ru, en))
+                self.update_notice = self.t(ru, en)
+                self.notify(self.update_notice)
 
         if event == "error":
             if dialog:
@@ -120,15 +145,17 @@ class Flow(Hub):
         if event == "downloaded":
             if dialog is not None:
                 if self.active:
+                    status("Завершите запись и повторите проверку.", "Finish dictation and check again.")
                     return
                 self.pending_update = (*data, False)
                 dialog.reject()
                 QTimer.singleShot(0, self.shutdown)
             elif self.store.cfg["auto_apply"]:
                 self.pending_update = (*data, True)
+                version = data[1]["version"]
                 status(
-                    "Обновление готово. Установка при выходе из Flow.",
-                    "Update ready. It will install on quit.",
+                    f"Доступно обновление {version}. Установка при выходе из Flow.",
+                    f"Update {version} is ready. It will install when you quit Flow.",
                 )
             return
         if not data:
@@ -136,6 +163,12 @@ class Flow(Hub):
                 status("Установлена последняя версия.", "Flow is up to date.")
             return
         version = data["version"]
+        if "format" in data and not updates.INSTALLED:
+            status(
+                f"Доступна версия {version}. Для обновления используйте установщик с GitHub.",
+                f"Version {version} available. Use the GitHub installer to update this copy.",
+            )
+            return
         if dialog is None:
             if not self.store.cfg["auto_apply"] or not updates.INSTALLED:
                 status(
@@ -144,14 +177,14 @@ class Flow(Hub):
                 )
                 return
         else:
-            size = data["size"] / 1e9
+            size = updates.download_size(data) / 1e6
             if (
                 QMessageBox.question(
                     dialog,
                     "Flow",
                     self.t(
-                        f"Скачать Flow {version} ({size:.2f} ГБ), выйти и открыть установщик?",
-                        f"Download Flow {version} ({size:.2f} GB), quit and open Setup?",
+                        f"Скачать Flow {version} ({size:.2f} МБ) и выйти для установки?",
+                        f"Download Flow {version} ({size:.2f} MB) and quit to install?",
                     ),
                 )
                 != QMessageBox.Yes
@@ -163,12 +196,12 @@ class Flow(Hub):
 
         def download():
             try:
-                path = updates.stage(source, data, self.cancel_update)
+                path = updates.stage(source, data, stop)
                 answer = ("downloaded", (path, data))
             except Exception:
                 answer = ("error", None)
             if not self.shutting:
-                self.release_result.emit((source, dialog, *answer))
+                self.release_result.emit((source, dialog, stop, *answer))
 
         threading.Thread(target=download, daemon=True).start()
 
@@ -511,7 +544,10 @@ class Flow(Hub):
         self.overlay.hide()
         self.pipe.worker.submit(self.pipe.speech.close)
         self.pipe.worker.shutdown(wait=False)
-        if self.pending_update and (not self.pending_update[2] or self.store.cfg["auto_apply"]):
+        if self.pending_update and (
+            not self.pending_update[2]
+            or (self.store.cfg["updates"] and self.store.cfg["auto_apply"])
+        ):
             try:
                 updates.launch(*self.pending_update)
             except Exception:

@@ -94,7 +94,7 @@ class EngineHost:
         if not self.process or self.process.poll() is not None:
             self.close()
             self.process = subprocess.Popen(
-                [sys.executable, "-u", str(Path(__file__).resolve())],
+                [sys.executable, "-B", "-u", str(Path(__file__).resolve())],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.DEVNULL,
@@ -142,4 +142,6 @@ class EngineHost:
 
 
 if __name__ == "__main__":
+    # Embedded Python's search path otherwise points at the initial installation.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     run()

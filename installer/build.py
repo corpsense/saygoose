@@ -17,6 +17,7 @@ main.py
 engine_host.py
 ducking.py
 updates.py
+channel.py
 release.pub
 storage.py
 audio.py
