@@ -580,6 +580,29 @@ class TextTest(unittest.TestCase):
         cfg["context"] = True
         self.assertEqual(editing.process("someVariable", cfg, "Example", [], [])[0], "someVariable")
 
+    def test_windows_credential_encoding(self):
+        sample = "QA-Юникод"
+        with patch.object(cloud.win32cred, "CredWrite") as write:
+            cloud.set_key(sample)
+            self.assertEqual(write.call_args.args[0]["CredentialBlob"], sample)
+        blob = {"CredentialBlob": sample.encode("utf-16-le")}
+        with patch.object(cloud.win32cred, "CredRead", return_value=blob):
+            self.assertEqual(cloud.key(), sample)
+
+    def test_missing_credential_and_denied_access(self):
+        import pywintypes
+
+        with patch.object(cloud.win32cred, "CredRead") as read, patch.object(
+            cloud.win32cred, "CredDelete"
+        ) as delete:
+            read.side_effect = pywintypes.error(1168, "CredRead", "Missing")
+            self.assertEqual(cloud.key(), "")
+            cloud.set_key("")
+            delete.assert_not_called()
+            read.side_effect = pywintypes.error(5, "CredRead", "Denied")
+            with self.assertRaises(pywintypes.error):
+                cloud.key()
+
     def test_cloud_transport(self):
         import json
 

@@ -3,6 +3,7 @@
 from functools import lru_cache
 
 import httpx2 as http
+import pywintypes
 import win32cred
 
 KEY = "FlowVoice/OpenAI"
@@ -13,7 +14,7 @@ def key():
         return win32cred.CredRead(KEY, win32cred.CRED_TYPE_GENERIC)["CredentialBlob"].decode(
             "utf-16-le"
         )
-    except win32cred.error as e:
+    except pywintypes.error as e:
         if e.winerror != 1168:
             raise
         return ""
@@ -26,7 +27,7 @@ def set_key(value):
                 Type=win32cred.CRED_TYPE_GENERIC,
                 TargetName=KEY,
                 UserName="Flow",
-                CredentialBlob=value.encode("utf-16-le"),
+                CredentialBlob=value,
                 Persist=win32cred.CRED_PERSIST_LOCAL_MACHINE,
             )
         )

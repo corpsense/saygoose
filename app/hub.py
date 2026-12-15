@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import threading
 from datetime import date, datetime
 from pathlib import Path
@@ -27,6 +28,18 @@ import models
 from engine_host import effective
 from settings import Choice, Settings
 from visual import Banner, button, glyph, label, layout, logo, panel, row, scroll, theme
+
+
+def preview_label(text: str, limit: int):
+    """Keep long URLs and identifiers inside the narrowest history or vocabulary row."""
+    preview = label("", "", True)
+    preview.ensurePolished()
+    metrics = preview.fontMetrics()
+    excerpt = text[:limit] + ("…" if len(text) > limit else "")
+    preview.setText(
+        re.sub(r"\S+", lambda m: metrics.elidedText(m[0], Qt.ElideMiddle, 350), excerpt)
+    )
+    return preview
 
 
 class Hub(QMainWindow):
@@ -731,7 +744,7 @@ class Hub(QMainWindow):
             )
             stamp.setFixedWidth(95)
             text = entry["text"]
-            short = label(text[:270] + ("…" if len(text) > 270 else ""), "", True)
+            short = preview_label(text, 270)
             short.setTextInteractionFlags(Qt.TextSelectableByMouse)
             copy = button(
                 "",
@@ -871,10 +884,14 @@ class Hub(QMainWindow):
             if i:
                 box.addWidget(panel("line"))
             desc = e["phrase"] + "  →  " + e["value"]
+            scope = label("", "muted")
+            scope.ensurePolished()
+            scope.setText(scope.fontMetrics().elidedText(e["scope"], Qt.ElideMiddle, 150))
+            scope.setAccessibleName(e["scope"])
             box.addLayout(
                 row(
-                    (label(desc[:230] + ("…" if len(desc) > 230 else ""), "", True), 1),
-                    label(e["scope"], "muted"),
+                    (preview_label(desc, 230), 1),
+                    scope,
                     button(
                         "•••", lambda e=e: self.entry(kind, e), "flat", self.t("Изменить", "Edit")
                     ),
