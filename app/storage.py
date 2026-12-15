@@ -71,6 +71,22 @@ def scope_apps(scope: str) -> set[str]:
     }
 
 
+def profile_language(root: Path) -> str:
+    """Read only the UI preference while the running instance owns the profile."""
+    path = root / "flow.sqlite"
+    try:
+        db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.1)
+        try:
+            row = db.execute("SELECT value FROM prefs WHERE key='ui'").fetchone()
+            if row and row[0] == '"en"':
+                return "en"
+        finally:
+            db.close()
+    except (sqlite3.Error, OSError):
+        pass
+    return DEFAULTS["ui"]
+
+
 class Store:
     def __init__(self, path=ROOT):
         self.root = path

@@ -1,6 +1,6 @@
 {
   "format": "flow-windows-x64-app-v1",
-  "version": "2.3.6",
+  "version": "2.3.7",
   "files": {
     "Inter-OFL.txt": {
       "size": 4377,
@@ -35,12 +35,12 @@
       "sha256": "8d1d6f16c2fd34e95b3d08113e54d2ed7ef776bf2f094d28157a776d5b5d5854"
     },
     "hub.py": {
-      "size": 41642,
-      "sha256": "d0fd2b576c5eba635159761446817c1127941bb684959fac7f2060e7f995363f"
+      "size": 42118,
+      "sha256": "a22b978da956d9664e993ae4ed465e365b2eafcc848a16941babe06b205a90a6"
     },
     "main.py": {
-      "size": 27520,
-      "sha256": "44843a86628d4d67218ed9f994b1e6d157341bf516b30b7d20db3904890c027e"
+      "size": 28234,
+      "sha256": "51bb59ba335776989c7fcbc0dfd8344818015d170bbceb1752af4c5f9414aef1"
     },
     "models.py": {
       "size": 8327,
@@ -63,16 +63,16 @@
       "sha256": "ae19bca516c93b0b5372e599d3a5d454777595f741014c916a9bd8ca81b56a04"
     },
     "settings.py": {
-      "size": 55686,
-      "sha256": "9d6f0bd268221a3bba4585302a22b3051e8344c1e02108b14ec2fe02092e87be"
+      "size": 56392,
+      "sha256": "8b0617b0c846b2149c46aa32cbf614ca7a2a922fe64b7ac5175fabded0752363"
     },
     "speech.py": {
       "size": 9930,
       "sha256": "8081527943cf244400fe0b49b1ab0cee52ec4a96aa624c3a6bfa127fe98df460"
     },
     "storage.py": {
-      "size": 9148,
-      "sha256": "d5faade1ae2f1106554b07cc1d91224a5c197ecac7b19f12ce44e031360a03b4"
+      "size": 9685,
+      "sha256": "2f8a5e2c6e28e46f7a62c66fadce5c6fd2e64cf77a6e520b8c8c665bfc506960"
     },
     "studio.png": {
       "size": 1679428,
@@ -80,12 +80,12 @@
     },
     "updates.py": {
       "size": 11012,
-      "sha256": "06a741914ad0391bace62ea921c5ba5483b4362679e356cd7d16ed6a9f9d701f"
+      "sha256": "2dadc68f6380c42fb50c048ee03376ff735c14e06ab1d52f97c776e77220b0df"
     },
     "visual.py": {
       "size": 10052,
       "sha256": "ebfa783629a08821a15d664e0a7cf561005c440ef5b6ac252cf6a0b69e9e9ca0"
     }
   },
-  "signature": "6acbb29ba71b0e35b70de66f0ab554ac73d1aeb25b2f7d392d654ba0421495e1b0c199fb08cf98831a1591480576b4604af3cd8cddcd8287290f6052aa15ad02"
+  "signature": "4df17863ac2390f05498d0fd481a8dcf268dc51a880faae05b8365c07e514a1761f0ce26cd4f4e610b91310431a2b30c788df79c68a7ddd6c376273ad114dd0e"
 }

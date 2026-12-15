@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>v2.3.6</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.3.7</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
 </p>
 
@@ -53,10 +53,10 @@ The installer is unsigned. Open PowerShell in your download folder and run
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 2.3.6 is
+The expected SHA-256 digest for version 2.3.7 is
 
 ```text
-629AD3FC09A2F4781461E194BD784C1136B6F14CB42379E3DE10E543467C74FA
+491513442DB15DF97C153DCD732B14ACD69C64BFF60D00D01AF7920803192598
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -91,6 +91,11 @@ If the digest differs, do not run the file. Download a fresh copy from this repo
 In **Windows Terminal** or the **classic Windows console**, focus the input pane before you stop recording. Flow types a single line without pressing Enter or changing the clipboard. Review the text before running a command.
 
 Line breaks, tabs and control characters become spaces in the terminal. History keeps the original formatting. Avoid dictating secrets. Terminal password prompts can look like normal input to Windows.
+
+## New in 2.3.7
+
+- Keyboard focus follows the selected Settings page. Tab now moves out of multiline fields. Windows accessibility tools can identify the microphone meter, API key field and editors.
+- Flow releases closed history, dictionary, snippet and app profile dialogs. Opening Flow a second time shows the tray hint in your selected language.
 
 ## New in 2.3.6
 
@@ -187,7 +192,7 @@ Go to **Settings → Transcription**, choose a local model and click **Download*
 
 ## Automatic updates
 
-**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.3.6](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) once to enable automatic updates.
+**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.3.7](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) once to enable automatic updates.
 
 Starting with 2.0.4, installed copies check GitHub at startup and once a day. Flow verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
 

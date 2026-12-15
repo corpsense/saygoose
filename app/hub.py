@@ -570,6 +570,8 @@ class Hub(QMainWindow):
         self.practiced = set()
         self.practice_step()
         self.practice_input = QPlainTextEdit()
+        self.practice_input.setAccessibleName(self.t("Пробная диктовка", "Practice dictation"))
+        self.practice_input.setTabChangesFocus(True)
         self.practice_input.setPlaceholderText(
             self.t("Результат появится здесь", "Your text will appear here")
         )
@@ -694,7 +696,8 @@ class Hub(QMainWindow):
         )
         self.search = QLineEdit()
         self.search.setClearButtonEnabled(True)
-        self.search.setPlaceholderText(self.t("Поиск по тексту диктовок", "Search dictations"))
+        self.search.setAccessibleName(self.t("Поиск по тексту диктовок", "Search dictations"))
+        self.search.setPlaceholderText(self.search.accessibleName())
         self.body.addWidget(self.search)
         self.results = layout(gap=14)
         self.body.addLayout(self.results)
@@ -778,6 +781,8 @@ class Hub(QMainWindow):
         ]:
             box.addWidget(label(title, "headline"))
             text = QPlainTextEdit(e[k])
+            text.setAccessibleName(title)
+            text.setTabChangesFocus(True)
             text.setReadOnly(True)
             box.addWidget(text)
 
@@ -818,6 +823,7 @@ class Hub(QMainWindow):
             )
         )
         dlg.exec()
+        dlg.deleteLater()
 
     def after_process(self, key, at, result, failed):
         if failed:
@@ -924,6 +930,9 @@ class Hub(QMainWindow):
         ]:
             box.addWidget(label(name))
             w = QPlainTextEdit() if k == "value" else QLineEdit()
+            w.setAccessibleName(name)
+            if k == "value":
+                w.setTabChangesFocus(True)
             if old:
                 if k == "value":
                     w.setPlainText(old[k])
@@ -959,6 +968,7 @@ class Hub(QMainWindow):
         )
         if d.exec():
             self.navigate(self.current)
+        d.deleteLater()
 
     def exchange(self, load):
         chooser = QFileDialog.getOpenFileName if load else QFileDialog.getSaveFileName

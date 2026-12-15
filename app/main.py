@@ -19,7 +19,7 @@ from engine_host import effective
 from hub import Hub
 from overlay import Overlay
 from pipeline import Pipeline, Session
-from storage import ROOT, Store
+from storage import ROOT, Store, profile_language
 
 
 class Flow(Hub):
@@ -666,7 +666,22 @@ def main():
     ROOT.mkdir(parents=True, exist_ok=True)
     lock = QLockFile(str(ROOT / "flow.lock"))
     if not lock.tryLock(100):
-        QMessageBox.information(None, "Flow", "Flow уже работает. Откройте приложение из трея.")
+        english = profile_language(ROOT) == "en"
+        if lock.error() == QLockFile.LockError.LockFailedError:
+            message = (
+                "Flow is already running. Open it from the system tray."
+                if english
+                else "Flow уже работает. Откройте приложение из трея."
+            )
+            QMessageBox.information(None, "Flow", message)
+        else:
+            message = (
+                "Cannot lock the Flow profile. Check folder permissions and free space."
+                if english
+                else "Не удалось заблокировать профиль Flow. Проверьте права на папку и место на диске."
+            )
+            QMessageBox.warning(None, "Flow", message)
+            return 1
         return
     new_profile = not (ROOT / "flow.sqlite").exists()
     store = Store()

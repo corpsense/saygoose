@@ -299,6 +299,7 @@ class Settings(QDialog):
             icon = ["general", "mic", "wave", "pen", "keys", "appearance", "privacy", "updates"][i]
             b.setIcon(glyph(icon, getattr(parent, "dark", False)))
             b.setIconSize(QSize(20, 20))
+            b.setAccessibleName(self.t(ru, en))
             b.setCheckable(True)
             b.setMinimumWidth(166)
             side.addWidget(b)
@@ -366,6 +367,7 @@ class Settings(QDialog):
         for j, b in enumerate(self.tabs):
             b.setChecked(i == j)
         self.pages.setCurrentIndex(i)
+        self.tabs[i].setFocus()
 
     def group(self, ru, en):
         self.page.addWidget(label(self.t(ru, en), "group"))
@@ -505,6 +507,8 @@ class Settings(QDialog):
             elif options == "memo":
                 self.box.addWidget(label(title))
                 w = QPlainTextEdit(value)
+                w.setAccessibleName(title)
+                w.setTabChangesFocus(True)
                 w.setMinimumHeight(78)
                 self.box.addWidget(w)
                 self.controls[k] = w
@@ -606,6 +610,7 @@ class Settings(QDialog):
             "Lower threshold increases sensitivity. The five-second test is discarded.",
         )
         self.level = QProgressBar()
+        self.level.setAccessibleName(self.t("Уровень микрофона", "Microphone level"))
         self.level.setTextVisible(False)
         self.box.addWidget(self.level)
         self.test_button = button(self.t("Проверить микрофон", "Test microphone"), self.test)
@@ -1012,9 +1017,11 @@ class Settings(QDialog):
         dlg.setWindowTitle(self.t("Правила для приложений", "Application rules"))
         dlg.setMinimumWidth(460)
         form = layout(dlg, pad=20, gap=9)
-        form.addWidget(label(self.t("Программа без .exe", "Application without .exe")))
         program = Choice()
+        program.setAccessibleName(self.t("Программа без .exe", "Application without .exe"))
+        form.addWidget(label(program.accessibleName()))
         program.setEditable(True)
+        program.lineEdit().setAccessibleName(program.accessibleName())
         known = self.styles.keys() | self.rules.keys() | self.formats.keys()
         program.addItems(sorted(known) + sorted(editing.CONTEXT.keys() - known))
         form.addWidget(program)
@@ -1023,7 +1030,8 @@ class Settings(QDialog):
         choice.addItem(self.t("Общая настройка", "Use global style"), None)
         for i in range(default.count()):
             choice.addItem(default.itemText(i), default.itemData(i))
-        form.addLayout(row(label(self.t("Стиль", "Style")), None, choice))
+        choice.setAccessibleName(self.t("Стиль", "Style"))
+        form.addLayout(row(label(choice.accessibleName()), None, choice))
         form.addWidget(label(self.t("Локальные правила", "Local rules"), "group"))
         options = {
             "verbatim": Switch(
@@ -1045,7 +1053,9 @@ class Settings(QDialog):
         if self.controls["local"].isChecked():
             instructions.hide()
         else:
-            form.addWidget(label(self.t("Инструкции для OpenAI", "OpenAI instructions")))
+            instructions.setAccessibleName(self.t("Инструкции для OpenAI", "OpenAI instructions"))
+            instructions.setTabChangesFocus(True)
+            form.addWidget(label(instructions.accessibleName()))
             form.addWidget(instructions)
         if not self.controls["context"].isChecked():
             form.addWidget(
@@ -1097,6 +1107,7 @@ class Settings(QDialog):
         program.currentTextChanged.connect(load)
         load()
         dlg.exec()
+        dlg.deleteLater()
 
     def keys(self):
         self.key_hint = label("", "muted", True)
@@ -1184,7 +1195,8 @@ class Settings(QDialog):
             "Keys are stored in Credential Manager. Leave blank to keep the current key.",
         )
         self.secret = QLineEdit()
-        self.secret.setPlaceholderText("OpenAI API key")
+        self.secret.setAccessibleName(self.t("Ключ API OpenAI", "OpenAI API key"))
+        self.secret.setPlaceholderText(self.secret.accessibleName())
         self.secret.setEchoMode(QLineEdit.Password)
         self.box.addWidget(self.secret)
         self.forget = QCheckBox(self.t("Удалить ключ при сохранении", "Forget key on save"))

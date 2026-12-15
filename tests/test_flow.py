@@ -575,6 +575,22 @@ class TapCapture(unittest.TestCase):
 
 
 class LocalData(unittest.TestCase):
+    def test_running_instance_language(self):
+        from storage import profile_language
+
+        root = Path(self.temp.name)
+        self.assertEqual(profile_language(root), "ru")
+        self.db.save({"ui": "en"})
+        self.assertEqual(profile_language(root), "en")
+        self.db.save({"ui": "ru"})
+        self.assertEqual(profile_language(root), "ru")
+        empty = root / "профиль #2"
+        empty.mkdir()
+        self.assertEqual(profile_language(empty), "ru")
+        self.assertFalse(list(empty.iterdir()))
+        (empty / "flow.sqlite").write_bytes(b"bad database")
+        self.assertEqual(profile_language(empty), "ru")
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.db = Store(Path(self.temp.name))
