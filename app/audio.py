@@ -29,6 +29,25 @@ def devices():
     }
 
 
+def refresh_devices() -> dict[str, int]:
+    """Refresh PortAudio's cached list on the initializing thread, between streams."""
+    if threading.current_thread() is not threading.main_thread():
+        raise RuntimeError("Refresh from the main thread")
+    if not Capture._device_lock.acquire(blocking=False):
+        raise BlockingIOError
+    try:
+        # sounddevice 0.5.x caches the PortAudio device list at initialization.
+        if sd._initialized == 1:
+            sd._terminate()
+        if sd._initialized == 0:
+            sd._initialize()
+        else:
+            raise RuntimeError("PortAudio in use")
+        return devices()
+    finally:
+        Capture._device_lock.release()
+
+
 def prepare(x, cfg):
     if not len(x):
         return x

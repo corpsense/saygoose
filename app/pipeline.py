@@ -51,13 +51,14 @@ class Pipeline(QObject):
 
     def warm(self, cfg):
         def run():
+            english = cfg.get("ui") == "en"
             try:
                 self.speech.warm(effective(cfg))
                 result = self.speech.device
             except FileNotFoundError:
-                result = "Загрузите модель"
+                result = "Download a model" if english else "Загрузите модель"
             except Exception as e:
-                result = "Ошибка модели · " + type(e).__name__
+                result = ("Model error · " if english else "Ошибка модели · ") + type(e).__name__
             self.warmed.emit(cfg, result)
 
         self.worker.submit(run)
@@ -143,7 +144,8 @@ class Pipeline(QObject):
             if s.capture.cancel.is_set():
                 return
             if not raw:
-                self.failed.emit(s, "Речь не обнаружена")
+                msg = "No speech detected" if s.cfg.get("ui") == "en" else "Речь не обнаружена"
+                self.failed.emit(s, msg)
                 return
             output, fallback = process(
                 raw, s.cfg, s.target.app if s.target else "", s.terms, s.snippets
@@ -169,4 +171,5 @@ class Pipeline(QObject):
                 ),
             )
         except Exception as e:
-            self.failed.emit(s, "Ошибка обработки · " + type(e).__name__)
+            msg = "Processing error" if s.cfg.get("ui") == "en" else "Ошибка обработки"
+            self.failed.emit(s, msg + " · " + type(e).__name__)

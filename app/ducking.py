@@ -5,6 +5,7 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 
@@ -24,11 +25,17 @@ def outputs():
 class Levels:
     def __init__(self):
         self.saved = {}
+        self.deadline = 0.0
 
     def apply(self, endpoints, reduction):
+        self.expire()
+        self.deadline = 0.0
         factor = 1 - max(10, min(90, reduction)) / 100
         for key, volume in endpoints:
             if key in self.saved:
+                # The same endpoint may return with a new COM object.
+                _, original, lowered = self.saved[key]
+                self.saved[key] = (volume, original, lowered)
                 continue
             try:
                 original = volume.GetMasterVolumeLevelScalar()
@@ -43,14 +50,29 @@ class Levels:
             except Exception:
                 continue
 
-    def restore(self):
-        for volume, original, lowered in self.saved.values():
+    def expire(self):
+        if self.deadline and time.monotonic() >= self.deadline:
+            self.saved.clear()
+            self.deadline = 0.0
+
+    def retry(self, endpoints):
+        self.expire()
+        for key, volume in endpoints:
+            if key not in self.saved:
+                continue
+            _, original, lowered = self.saved[key]
             try:
                 if abs(volume.GetMasterVolumeLevelScalar() - lowered) < 0.0005:
                     volume.SetMasterVolumeLevelScalar(original, None)
             except Exception:
                 continue
-        self.saved.clear()
+            # A manual adjustment also settles this endpoint permanently.
+            del self.saved[key]
+
+    def restore(self):
+        self.retry([(key, entry[0]) for key, entry in self.saved.items()])
+        if self.saved and not self.deadline:
+            self.deadline = time.monotonic() + 15
 
 
 def serve():
@@ -70,7 +92,7 @@ def serve():
         # COM objects stay on this thread. Discard taps already released on startup.
         while True:
             try:
-                command = commands.get(timeout=1 if active else None)
+                command = commands.get(timeout=1 if active or levels.saved else None)
                 if command is None:
                     break
                 if not command:
@@ -78,11 +100,15 @@ def serve():
                 active = command
             except queue.Empty:
                 pass
-            if active and commands.empty():
+            levels.expire()
+            if (active or levels.saved) and commands.empty():
                 try:
                     devices = list(outputs())
                     if commands.empty():
-                        levels.apply(devices, active)
+                        if active:
+                            levels.apply(devices, active)
+                        else:
+                            levels.retry(devices)
                 except Exception:
                     pass
     finally:

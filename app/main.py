@@ -24,11 +24,14 @@ from storage import ROOT, Store
 
 class Flow(Hub):
     release_result = Signal(object)
+    suspending = Signal()
     TAP_SECONDS = 0.24
     DOUBLE_GAP = 0.40
 
     def __init__(self, store):
         self.active = None
+        self.suspended = False
+        self.warming_cfg = None
         self.last_tap = None
         self.last = ""
         self.shutting = False
@@ -61,6 +64,7 @@ class Flow(Hub):
         self.idle = QTimer(self)
         self.idle.setSingleShot(True)
         self.idle.timeout.connect(self.sleep_engine)
+        self.keys.power_changed = self.power_changed
         self.warm()
         self.release_result.connect(self.on_release)
         self.update_timer = QTimer(self)
@@ -251,19 +255,32 @@ class Flow(Hub):
         dialog.reject()
         self.shutdown()
 
+    def power_changed(self, asleep: bool):
+        if self.shutting:
+            return
+        self.suspended = asleep
+        if asleep:
+            self.abort()
+            self.suspending.emit()
+            self.overlay.hide()
+            self.sleep_engine()
+        elif self.store.cfg["power"] == "ready" and not self.store.cfg["game"]:
+            self.warm()
+
     def arm_idle(self):
         mode = "eco" if self.store.cfg["game"] else self.store.cfg["power"]
         self.idle.stop()
-        if mode != "ready" and not self.shutting:
+        if mode != "ready" and not self.shutting and not self.suspended:
             self.idle.start(30000 if mode == "eco" else 300000)
 
     def sleep_engine(self):
         if (
             self.active
             or self.shutting
-            or (self.store.cfg["power"] == "ready" and not self.store.cfg["game"])
+            or (not self.suspended and self.store.cfg["power"] == "ready" and not self.store.cfg["game"])
         ):
             return
+        self.warming_cfg = None
         self.sound_guard.close()
         self.pipe.worker.submit(self.pipe.speech.close)
         cfg = effective(self.dictation_cfg())
@@ -273,6 +290,8 @@ class Flow(Hub):
             self.engine_label.setText(self.status)
 
     def warm(self, force=False):
+        if self.suspended or self.shutting:
+            return
         self.arm_idle()
         if (
             not force
@@ -289,12 +308,17 @@ class Flow(Hub):
         ):
             self.sleep_engine()
             return
+        self.prepare_model()
+
+    def prepare_model(self):
         self.status = self.t("Подготовка модели…", "Warming up…")
-        self.pipe.warm(self.dictation_cfg())
+        self.warming_cfg = self.dictation_cfg()
+        self.pipe.warm(self.warming_cfg)
 
     def warmed(self, cfg, result):
-        if cfg != self.dictation_cfg():
+        if cfg is not self.warming_cfg or cfg != self.dictation_cfg() or self.shutting:
             return
+        self.warming_cfg = None
         cfg = effective(cfg)
         if result in ("CPU", "CUDA"):
             result = models.label(cfg["model"]) + "  ·  " + result
@@ -316,6 +340,8 @@ class Flow(Hub):
             winsound.PlaySound("SystemAsterisk", winsound.SND_ALIAS | winsound.SND_ASYNC)
 
     def hotkey(self, action):
+        if self.suspended or self.shutting:
+            return
         try:
             return self.handle(action)
         except Exception as e:
@@ -429,8 +455,9 @@ class Flow(Hub):
         if self.active and self.active.cfg["duck"]:
             self.sound_guard.start(self.active.cfg)
             self.ducked = True
-        if self.pipe.speech.loaded is None or self.t("В ожидании", "Standby") in self.status:
-            self.pipe.warm(self.dictation_cfg())
+        proc = self.pipe.speech.process
+        if not proc or proc.poll() is not None or self.t("В ожидании", "Standby") in self.status:
+            self.prepare_model()
 
     def check_window(self):
         session = self.active

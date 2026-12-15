@@ -1,6 +1,6 @@
 {
   "format": "flow-windows-x64-app-v1",
-  "version": "2.3.3",
+  "version": "2.3.4",
   "files": {
     "Inter-OFL.txt": {
       "size": 4377,
@@ -11,16 +11,16 @@
       "sha256": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
     },
     "audio.py": {
-      "size": 4441,
-      "sha256": "09470f1160220c450da3bbd41c23d38df872aaa8cd7a9eb9020a2bacbcb0b45e"
+      "size": 5138,
+      "sha256": "fcec2d55a63355c3fcde71109db1f29e0dd363ab76bb89dce484506ce8bcc730"
     },
     "cloud.py": {
       "size": 2054,
       "sha256": "8074e8851994d55dac4881a5586ef250db3a8f39a48ad6378cbb7339bc4f590e"
     },
     "ducking.py": {
-      "size": 3981,
-      "sha256": "b8e005dac103fdc0fef51be994a5f1dd9cadef6d1b1acf94b2a8b11a11605d93"
+      "size": 4984,
+      "sha256": "d7463adbf03ec4a27e172b98082bf18acf50072c67cab7e306ff751a54a1540f"
     },
     "editing.py": {
       "size": 12375,
@@ -39,32 +39,32 @@
       "sha256": "d0fd2b576c5eba635159761446817c1127941bb684959fac7f2060e7f995363f"
     },
     "main.py": {
-      "size": 26589,
-      "sha256": "f80b49953dddf412b85465518a1af252c8543b5ba7d028d33721d84a41858879"
+      "size": 27514,
+      "sha256": "812e6e91314dfd8a9649c65b9fe70dc540d6afbac47f6ca6382b9ff412ed10ea"
     },
     "models.py": {
       "size": 8327,
       "sha256": "c9acbfa8977795bd19909d51678266efed08ff428bfe5ee17425dbe182f22774"
     },
     "native.py": {
-      "size": 20659,
-      "sha256": "c27702308ea6e035ba63bad4ada6247dc0332e929a10048a14a475b4f775b05b"
+      "size": 21643,
+      "sha256": "3aaaa536acfccd15c22f4149a0657d78fc15b1f2444a3a538f4df153ef2da796"
     },
     "overlay.py": {
       "size": 8241,
       "sha256": "7e994e4d975eab601787df3cb9497cc075bf13b7fc3c4fb9c4c1817a5c0f6af6"
     },
     "pipeline.py": {
-      "size": 6385,
-      "sha256": "1b2b660311630d41c40d1a391b69bfc4d8d8fd5a4cb69d5da13b16d866edbea7"
+      "size": 6658,
+      "sha256": "c580b2a3cf8076d20ab06a5036d98dcc8e3070f7c2a41cb975487851e4a77f5d"
     },
     "russian.py": {
       "size": 7823,
       "sha256": "ae19bca516c93b0b5372e599d3a5d454777595f741014c916a9bd8ca81b56a04"
     },
     "settings.py": {
-      "size": 53548,
-      "sha256": "794fe28e7747af90c948c2dba36bca817960eef730421cd7a4bf5751faa33db2"
+      "size": 55686,
+      "sha256": "9d6f0bd268221a3bba4585302a22b3051e8344c1e02108b14ec2fe02092e87be"
     },
     "speech.py": {
       "size": 9930,
@@ -80,12 +80,12 @@
     },
     "updates.py": {
       "size": 9114,
-      "sha256": "a3a591fbd0baf6156f8f77fc854435ef96972f27ed726acd12d088915f3edbdd"
+      "sha256": "be2bbf8f4981ced9c17429f9b88aafe78408e4e94c885c757345e54180810967"
     },
     "visual.py": {
       "size": 10052,
       "sha256": "ebfa783629a08821a15d664e0a7cf561005c440ef5b6ac252cf6a0b69e9e9ca0"
     }
   },
-  "signature": "81cd6e5c17bf25418648cb19626208d6d85a807da39aaaee753d178ea10fd9d273c4f5a7a853de5a73a263a8c3920b3bc658223581a4b7b835ffab2d32825204"
+  "signature": "911a61324b206156ed771203df3e37eb9c782b469d191b95e9e316a2204b00ab2732100f45316557a7d457b4a6d9cd5b02c8ca4203534856af38f839b53a2b0b"
 }

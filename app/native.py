@@ -437,6 +437,8 @@ class Hotkeys(QAbstractNativeEventFilter):
     def __init__(self, callback):
         super().__init__()
         self.callback = callback
+        self.suspended = False
+        self.power_changed = None
         self.registered = {}
         self.pair_timer = QTimer()
         self.pair_timer.setTimerType(Qt.PreciseTimer)
@@ -453,14 +455,18 @@ class Hotkeys(QAbstractNativeEventFilter):
         QGuiApplication.instance().installNativeEventFilter(self)
 
     def bind(self, cfg, *, check_cancel=False):
+        english = cfg.get("ui") == "en"
         bindings = {k: parse(cfg[k]) for k in self.names}
         if any(bindings[k] == CTRL_WIN for k in ("toggle", "cancel", "repeat")):
-            raise ValueError("Ctrl + Win назначается в поле удержания")
+            raise ValueError(
+                "Assign Ctrl + Win to Hold" if english else "Ctrl + Win назначается в поле удержания"
+            )
         if len(set(bindings.values())) != len(bindings):
-            raise ValueError("Комбинации совпадают")
+            raise ValueError("Two actions use the same shortcut" if english else "Комбинации совпадают")
         if any(bindings[k] == (0, 27) for k in self.names[:3]):
-            raise ValueError("Esc зарезервирована для отмены")
+            raise ValueError("Esc is reserved for Cancel" if english else "Esc зарезервирована для отмены")
         self.clear()
+        self.english = english
         self.bindings = bindings
         try:
             for k in self.names[:3]:
@@ -483,7 +489,8 @@ class Hotkeys(QAbstractNativeEventFilter):
         num = 3000 + self.names.index(name)
         if not u.RegisterHotKey(None, num, mask | 0x4000, vk):
             raise ValueError(
-                "Сочетание занято или зарезервировано Windows · " + shortcut_name(mask, vk)
+                ("Shortcut unavailable or reserved by Windows · " if self.english
+                 else "Сочетание занято или зарезервировано Windows · ") + shortcut_name(mask, vk)
             )
         self.registered[name] = num
         if name == "hold" and (mask, vk) == CTRL_WIN:
@@ -504,6 +511,8 @@ class Hotkeys(QAbstractNativeEventFilter):
     def poll_pair(self):
         # VK=0 reserves the chord. Only physical edges drive the gesture, not
         # WM_HOTKEY repeat or the order in which the modifiers are released.
+        if self.suspended:
+            return
         if not self.pair_pressed():
             self.pair_blocked = False
             if self.pair_down:
@@ -558,7 +567,18 @@ class Hotkeys(QAbstractNativeEventFilter):
 
     def nativeEventFilter(self, event, message):
         msg = w.MSG.from_address(int(message))
-        if msg.message == 0x312 and msg.wParam in self.registered.values():
+        # Windows broadcasts to multiple top-level windows. Handle each edge once.
+        if msg.message == 0x218 and msg.wParam in (4, 7, 0x12):
+            asleep = msg.wParam == 4
+            if asleep != self.suspended:
+                self.suspended = asleep
+                self.watch.stop()
+                self.pair_down = False
+                self.pair_blocked = asleep or self.pair_pressed()
+                if self.power_changed:
+                    self.power_changed(asleep)
+            return False, 0
+        if not self.suspended and msg.message == 0x312 and msg.wParam in self.registered.values():
             name = self.names[msg.wParam - 3000]
             # Discard stale messages posted before a settings change.
             mask, vk = self.bindings[name]

@@ -417,7 +417,98 @@ class LocalRepairs(unittest.TestCase):
         self.assertIn("10:30", editing.cleanup("не в 10:30, точнее в 12:30", "natural"))
 
 
+class ServiceMessages(unittest.TestCase):
+    def test_shortcut_conflict_in_ui_language(self):
+        from unittest.mock import Mock
+
+        keys = Mock(names=native.Hotkeys.names)
+        for ui, label in (("ru", "совпадают"), ("en", "same shortcut")):
+            cfg = dict(DEFAULTS, ui=ui, repeat="F9")
+            with self.assertRaisesRegex(ValueError, label):
+                native.Hotkeys.bind(keys, cfg)
+
+    def test_transcription_errors_in_ui_language(self):
+        from pipeline import Pipeline, Session
+
+        pipe = Pipeline()
+        results = []
+        pipe.warmed.connect(lambda cfg, msg: results.append(msg))
+        pipe.failed.connect(lambda session, msg: results.append(msg))
+        with (
+            patch.object(pipe.worker, "submit", side_effect=lambda f: f()),
+            patch.object(pipe.speech, "warm", side_effect=FileNotFoundError),
+            patch.object(audio.Capture, "stream", return_value=()),
+        ):
+            for ui in ("ru", "en"):
+                cfg = dict(DEFAULTS, ui=ui)
+                pipe.warm(cfg)
+                pipe.capture(Session("hold", cfg, [], []))
+        pipe.worker.shutdown()
+        self.assertEqual(results, [
+            "Загрузите модель", "Речь не обнаружена", "Download a model", "No speech detected"
+        ])
+
+
 class OutputLevels(unittest.TestCase):
+    def test_reconnect_after_stop(self):
+        from unittest.mock import Mock
+        from ducking import Levels
+
+        for level, expected in ((0.4, 0.8), (0.32, None)):
+            group = Levels()
+            old = Mock()
+            old.GetMute.return_value = False
+            old.GetMasterVolumeLevelScalar.side_effect = [0.8, 0.4, OSError()]
+            group.apply([("headset", old)], 50)
+            group.restore()
+            self.assertIn("headset", group.saved)
+            new = Mock()
+            new.GetMasterVolumeLevelScalar.return_value = level
+            other = Mock()
+            group.retry([("speaker", other)])
+            other.SetMasterVolumeLevelScalar.assert_not_called()
+            group.retry([("headset", new)])
+            if expected:
+                new.SetMasterVolumeLevelScalar.assert_called_once_with(expected, None)
+            else:
+                new.SetMasterVolumeLevelScalar.assert_not_called()
+            self.assertFalse(group.saved)
+
+    def test_reconnect_during_recording(self):
+        from unittest.mock import Mock
+        from ducking import Levels
+
+        group = Levels()
+        old = Mock()
+        old.GetMute.return_value = False
+        old.GetMasterVolumeLevelScalar.side_effect = [0.8, 0.4, OSError()]
+        group.apply([("headset", old)], 50)
+        new = Mock()
+        new.GetMasterVolumeLevelScalar.return_value = 0.4
+        group.apply([("headset", new)], 50)
+        new.SetMasterVolumeLevelScalar.assert_not_called()
+        group.restore()
+        new.SetMasterVolumeLevelScalar.assert_called_once_with(0.8, None)
+
+    def test_reconnect_deadline(self):
+        from unittest.mock import Mock
+        from ducking import Levels
+
+        group = Levels()
+        old = Mock()
+        old.GetMute.return_value = False
+        old.GetMasterVolumeLevelScalar.side_effect = [0.8, 0.4, OSError()]
+        group.apply([("headset", old)], 50)
+        with patch("time.monotonic", return_value=100):
+            group.restore()
+            self.assertTrue(group.saved)
+        new = Mock()
+        new.GetMasterVolumeLevelScalar.return_value = 0.4
+        with patch("time.monotonic", return_value=116):
+            group.retry([("headset", new)])
+        new.SetMasterVolumeLevelScalar.assert_not_called()
+        self.assertFalse(group.saved)
+
     def test_duck_restore(self):
         from ducking import Levels
 
@@ -451,6 +542,21 @@ class OutputLevels(unittest.TestCase):
 
 
 class TapCapture(unittest.TestCase):
+    def test_refresh_never_interrupts_capture(self):
+        with audio.Capture._device_lock, patch.object(audio.sd, "_terminate") as terminate:
+            with self.assertRaises(BlockingIOError):
+                audio.refresh_devices()
+            terminate.assert_not_called()
+
+    def test_refresh_recovers_from_failed_initialization(self):
+        with patch.object(audio, "sd") as sd:
+            sd._initialized = 0
+            sd.query_devices.return_value = []
+            self.assertEqual(audio.refresh_devices(), {})
+            sd._terminate.assert_not_called()
+            sd._initialize.assert_called_once()
+        self.assertFalse(audio.Capture._device_lock.locked())
+
     def test_tap_cancelled_while_opening(self):
         capture = audio.Capture(DEFAULTS)
 

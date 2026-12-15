@@ -343,6 +343,8 @@ class Settings(QDialog):
         self.progress.connect(lambda n: self.info.setText(f"{n}%"))
         self.completed.connect(self.downloaded)
         self.tested.connect(self.test_result)
+        if hasattr(parent, "suspending"):
+            parent.suspending.connect(self.cancel_test)
         self.measured.connect(self.show_advice)
         self.meter = QTimer(self)
         self.meter.timeout.connect(self.show_level)
@@ -359,6 +361,8 @@ class Settings(QDialog):
 
     def select(self, i):
         self.stop_recording()
+        if i != 1:
+            self.cancel_test()
         for j, b in enumerate(self.tabs):
             b.setChecked(i == j)
         self.pages.setCurrentIndex(i)
@@ -543,6 +547,36 @@ class Settings(QDialog):
             "Time saved is estimated against this typing speed.",
         )
 
+    def microphone_choices(self, devices, selected):
+        items = {"": self.t("По умолчанию", "Default"), **{d: d for d in devices}}
+        if selected not in items:
+            items[selected] = self.t("Недоступен · ", "Unavailable · ") + selected
+        return items
+
+    def refresh_inputs(self):
+        if self.check:
+            return
+        mic = self.controls["mic"]
+        selected = mic.currentData()
+        try:
+            devices = audio.refresh_devices()
+        except BlockingIOError:
+            self.device_note.setText(self.t("Микрофон занят. Повторите позже.", "Microphone busy. Try again."))
+            return
+        except Exception:
+            self.device_note.setText(self.t("Не удалось обновить список.", "Could not refresh devices."))
+            return
+        mic.clear()
+        for value, name in self.microphone_choices(devices, selected).items():
+            mic.addItem(name, value)
+        mic.setCurrentIndex(mic.findData(selected))
+        self.test_label.clear()
+        self.device_note.setText(
+            self.t("Микрофон недоступен", "Microphone unavailable")
+            if selected and selected not in devices
+            else self.t("Список обновлён", "List refreshed")
+        )
+
     def sound(self):
         try:
             devices = audio.devices()
@@ -552,8 +586,12 @@ class Settings(QDialog):
             "mic",
             "Микрофон",
             "Microphone",
-            {"": self.t("По умолчанию", "Default"), **{d: d for d in devices}},
+            self.microphone_choices(devices, self.cfg["mic"]),
         )
+        self.refresh_button = button(self.t("Обновить список", "Refresh devices"), self.refresh_inputs, "flat")
+        self.device_note = label("", "muted", True)
+        self.controls["mic"].currentIndexChanged.connect(self.device_note.clear)
+        self.box.addLayout(row((self.device_note, 1), self.refresh_button))
         self.field("gain", "Усиление, %", "Gain, %", (10, 300))
         self.field("noise", "Подавление шума", "Noise suppression")
         self.field("vad", "Порог речи VAD, %", "VAD threshold, %", (5, 95))
@@ -575,10 +613,18 @@ class Settings(QDialog):
         self.test_label = label("", "muted", True)
         self.box.addWidget(self.test_label)
 
+    def cancel_test(self):
+        if self.check:
+            self.discard_test = True
+            self.check.finish(True)
+
     def test(self):
         if self.check:
             self.check.finish(True)
             return
+        self.discard_test = False
+        self.refresh_button.setEnabled(False)
+        self.controls["mic"].setEnabled(False)
         c = self.check = audio.Capture(self.values())
         self.test_button.setText(self.t("Стоп", "Stop"))
         self.meter.start(40)
@@ -609,7 +655,9 @@ class Settings(QDialog):
         self.check = None
         self.meter.stop()
         self.level.setValue(0)
-        self.test_label.setText(msg)
+        self.refresh_button.setEnabled(True)
+        self.controls["mic"].setEnabled(True)
+        self.test_label.setText("" if self.discard_test else msg)
         self.test_button.setText(self.t("Проверить микрофон", "Test microphone"))
 
     def measure_pc(self):
@@ -1245,7 +1293,6 @@ class Settings(QDialog):
 
     def done(self, code):
         self.stop_recording()
-        if self.check:
-            self.check.finish(True)
+        self.cancel_test()
         self.stop.set()
         super().done(code)
