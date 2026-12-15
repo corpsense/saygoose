@@ -6,15 +6,18 @@ import os
 import re
 import subprocess
 import tempfile
+import threading
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
+from typing import TypeVar
 from urllib.parse import urlsplit
 
 import channel
 from channel import number
 from storage import ROOT
 
-VERSION = "2.3.4"
+VERSION = "2.3.5"
 APP = Path(__file__).resolve().parent
 PUBLIC = channel.BASE / "release.pub"
 INSTALLED = channel.BASE == (Path(os.environ["LOCALAPPDATA"]) / "Programs" / "FlowVoice").resolve()
@@ -71,17 +74,58 @@ def blocks(source, filename):
             yield iter(lambda: f.read(1024**2), b"")
 
 
-def latest(source):
-    raw = bytearray()
-    with blocks(source, "release.json") as chunks:
-        for chunk in chunks:
-            if len(raw) + len(chunk) > 32768:
-                raise ValueError("Size")
-            raw.extend(chunk)
+class UnexpectedFile(ValueError):
+    """Received bytes disagree with the signed size or digest."""
+
+
+T = TypeVar("T")
+
+
+def retry_download(source: str, stop: threading.Event, fetch: Callable[[bool], T]) -> T:
+    if stop.is_set():
+        raise InterruptedError
+    if not source.lower().startswith("https://"):
+        return fetch(False)
+
+    import httpx2 as http
+
+    try:
+        return fetch(False)
+    except http.HTTPStatusError as exc:
+        if (
+            exc.response.status_code not in (408, 500, 502, 503, 504)
+            or "retry-after" in exc.response.headers
+        ):
+            raise
+    except UnexpectedFile:
+        if source.rstrip("/") != channel.SOURCE:
+            raise
+    except (http.NetworkError, http.TimeoutException, http.RemoteProtocolError):
+        pass
+    if stop.wait(0.75):
+        raise InterruptedError
+    return fetch(True)
+
+
+def latest(source, stop=None):
+    cancel = stop if stop is not None else threading.Event()
+    raw = retry_download(source, cancel, lambda _: read_manifest(source, cancel))
     data = json.loads(raw)
     if source.rstrip("/") == channel.SOURCE and "format" not in data:
         raise ValueError("Unexpected channel format")
     return data if validate(data) else None
+
+
+def read_manifest(source: str, stop: threading.Event) -> bytearray:
+    raw = bytearray()
+    with blocks(source, "release.json") as chunks:
+        for chunk in chunks:
+            if stop.is_set():
+                raise InterruptedError
+            if len(raw) + len(chunk) > 32768:
+                raise ValueError("Size")
+            raw.extend(chunk)
+    return raw
 
 
 def download_size(data):
@@ -92,6 +136,25 @@ def download_size(data):
         for name, item in data["files"].items()
         if not channel.matches(APP / name, item)
     )
+
+
+def fetch_module(source: str, name: str, item: dict, partial: Path, stop: threading.Event) -> None:
+    def download(retry: bool) -> None:
+        path = name
+        if retry and source.rstrip("/") == channel.SOURCE:
+            # A CDN may still cache the previous revision under the branch URL.
+            path += "?sha256=" + item["sha256"]
+        with partial.open("wb") as out, blocks(source, path) as chunks:
+            for chunk in chunks:
+                if stop.is_set():
+                    raise InterruptedError
+                if out.tell() + len(chunk) > item["size"]:
+                    raise UnexpectedFile("Oversize")
+                out.write(chunk)
+        if not channel.matches(partial, item):
+            raise UnexpectedFile("Corrupt download")
+
+    retry_download(source, stop, download)
 
 
 def stage_files(source, data, stop):
@@ -115,22 +178,20 @@ def stage_files(source, data, stop):
             existing = APP / name
             if channel.matches(existing, item):
                 partial.write_bytes(existing.read_bytes())
+                if not channel.matches(partial, item):
+                    raise ValueError("Corrupt copy")
             else:
-                with partial.open("wb") as out, blocks(source, name) as chunks:
-                    for chunk in chunks:
-                        if stop.is_set():
-                            raise InterruptedError
-                        if out.tell() + len(chunk) > item["size"]:
-                            raise ValueError("Oversize")
-                        out.write(chunk)
-            if not channel.matches(partial, item):
-                raise ValueError("Corrupt download")
+                fetch_module(source, name, item, partial, stop)
+            if stop.is_set():
+                raise InterruptedError
             if name.endswith(".py"):
                 compile(partial.read_bytes(), name, "exec")
             partial.replace(target)
         finally:
             partial.unlink(missing_ok=True)
     channel.verify(folder, data)
+    if stop.is_set():
+        raise InterruptedError
     return folder
 
 

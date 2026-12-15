@@ -182,6 +182,115 @@ class Incremental(unittest.TestCase):
             self.sign()
             self.assertIsNone(updates.latest(str(self.source)))
 
+    def web_fixture(self, *answers):
+        from contextlib import contextmanager
+        import httpx2 as http
+
+        queue = iter(answers)
+        urls = []
+
+        @contextmanager
+        def respond(method, url, **kwargs):
+            urls.append(url)
+            self.assertEqual(method, "GET")
+            self.assertFalse(kwargs["follow_redirects"])
+            response = next(queue)
+            if isinstance(response, int):
+                yield http.Response(response, request=http.Request("GET", url))
+            else:
+                from unittest.mock import Mock
+                yield Mock(iter_raw=lambda **kw: iter(response))
+
+        self.enterContext(patch.object(http, "stream", respond))
+        return urls
+
+    def test_disconnect_overwrites_partial_file_on_retry(self):
+        import httpx2 as http
+
+        def interrupted():
+            yield b"old"
+            raise http.ReadError("connection lost")
+
+        expected = (self.source / "updates.py").read_bytes()
+        urls = self.web_fixture(interrupted(), [expected])
+        pending = updates.stage(self.channel.SOURCE, self.data, threading.Event())
+        self.assertEqual((pending / "updates.py").read_bytes(), expected)
+        self.assertEqual(len(urls), 2)
+        self.assertIsNone(self.channel.active())
+
+    def test_stale_github_file_gets_one_digest_specific_retry(self):
+        expected = (self.source / "updates.py").read_bytes()
+        urls = self.web_fixture([b"?" * len(expected)], [expected])
+        updates.stage(self.channel.SOURCE, self.data, threading.Event())
+        url = self.channel.SOURCE + "/updates.py"
+        self.assertEqual(urls, [url, url + "?sha256=" + self.data["files"]["updates.py"]["sha256"]])
+
+    def test_repeated_mismatch_never_activates(self):
+        urls = self.web_fixture([b"X" * 200], [b"bad"])
+        with self.assertRaises(ValueError):
+            updates.stage(self.channel.SOURCE, self.data, threading.Event())
+        self.assertEqual(len(urls), 2)
+        self.assertIsNone(self.channel.active())
+        folder = self.channel.directory(self.data)
+        self.assertFalse((folder / "updates.py").exists())
+        self.assertTrue(all(f.name in self.channel.FILES for f in folder.iterdir()))
+
+    def test_cancel_during_retry_delay(self):
+        stop = threading.Event()
+        urls = self.web_fixture(503)
+        with patch.object(stop, "wait", return_value=True) as wait:
+            with self.assertRaises(InterruptedError):
+                updates.stage(self.channel.SOURCE, self.data, stop)
+        wait.assert_called_once()
+        self.assertEqual(len(urls), 1)
+        self.assertIsNone(self.channel.active())
+
+    def test_temporary_gateway_error_then_valid_manifest(self):
+        urls = self.web_fixture(502, [(self.source / "release.json").read_bytes()])
+        self.assertEqual(updates.latest(self.channel.SOURCE), self.data)
+        self.assertEqual(urls, [self.channel.SOURCE + "/release.json"] * 2)
+
+    def test_custom_source_failure_and_invalid_signature_are_final(self):
+        import httpx2 as http
+
+        source = "https://example.invalid/app"
+        bad = dict(self.data, signature="00" * 64)
+        urls = self.web_fixture(404, [json.dumps(bad).encode()], [b"bad"])
+        with self.assertRaises(http.HTTPStatusError):
+            updates.latest(source)
+        with self.assertRaises(InvalidSignature):
+            updates.latest(self.channel.SOURCE)
+        with self.assertRaises(ValueError):
+            updates.stage(source, self.data, threading.Event())
+        self.assertEqual(len(urls), 3)
+        self.assertIsNone(self.channel.active())
+
+    def test_manifest_retry_cannot_trust_previous_partial_bytes(self):
+        import httpx2 as http
+
+        def interrupted():
+            yield b'{"'
+            raise http.RemoteProtocolError("short body")
+
+        urls = self.web_fixture(interrupted(), [(self.source / "release.json").read_bytes()])
+        self.assertEqual(updates.latest(self.channel.SOURCE), self.data)
+        self.assertEqual(len(urls), 2)
+
+    def test_invalid_manifest_is_not_retried(self):
+        urls = self.web_fixture([b"?" * 32769], [b"invalid"])
+        for _ in range(2):
+            with self.assertRaises(ValueError):
+                updates.latest(self.channel.SOURCE)
+        self.assertEqual(len(urls), 2)
+
+    def test_cancelled_check_starts_no_network_request(self):
+        stop = threading.Event()
+        stop.set()
+        urls = self.web_fixture()
+        with self.assertRaises(InterruptedError):
+            updates.latest(self.channel.SOURCE, stop)
+        self.assertEqual(urls, [])
+
     def test_cancelled_download(self):
         stop = threading.Event()
         stop.set()

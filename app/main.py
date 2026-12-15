@@ -102,7 +102,7 @@ class Flow(Hub):
 
         def run():
             try:
-                data = updates.latest(source)
+                data = updates.latest(source, stop)
                 result = ("checked", data)
             except Exception:
                 result = ("error", None)
