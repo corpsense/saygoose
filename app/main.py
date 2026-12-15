@@ -438,10 +438,9 @@ class Flow(Hub):
             self.focus_guard.stop()
             return
         try:
-            if native.focus() == session.target.identity:
-                # Terminal tabs and split panes can share both window handles.
-                if not session.target.console or native.still_safe(session.target):
-                    return
+            # Browser fields, tabs and terminal panes can share both HWNDs.
+            if native.focus() == session.target.identity and native.still_safe(session.target):
+                return
         except Exception:
             pass
         # A later focus change only disarms insertion. Keep the original app

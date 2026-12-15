@@ -11,6 +11,7 @@ from pathlib import Path
 
 import win32api
 import win32clipboard
+import win32con as wc
 import win32gui
 import win32process
 from comtypes.client import CreateObject, GetModule
@@ -237,6 +238,45 @@ def modifiers():
     return any(u.GetAsyncKeyState(v) & 0x8000 for v in (16, 17, 18, 91, 92))
 
 
+def replace_multiline(expected: Target, text: str) -> bool:
+    """Fallback for a standard Windows Edit when the clipboard must stay intact."""
+    if expected.console or "\0" in text:
+        return False
+    field = expected.identity[1]
+    if win32gui.GetClassName(field).casefold() != "edit" or not u.IsWindowUnicode(w.HWND(field)):
+        return False
+    style = win32gui.GetWindowLong(field, wc.GWL_STYLE)
+    # A fixed-height Edit can drop the old selection on Undo if extra lines do not fit.
+    if (
+        not style & wc.ES_MULTILINE
+        or not style & (wc.ES_AUTOVSCROLL | wc.WS_VSCROLL)
+        or style & (wc.ES_PASSWORD | wc.ES_READONLY)
+    ):
+        return False
+    lines = re.sub(r"\r\n?|\n", "\r\n", text)
+    # Bound waiting and require enough capacity without reading the document.
+    counts = []
+    result = ct.c_size_t()
+    for message in (wc.WM_GETTEXTLENGTH, wc.EM_GETLIMITTEXT):
+        if not u.SendMessageTimeoutW(
+            w.HWND(field), message, 0, 0, wc.SMTO_ABORTIFHUNG, 100, ct.byref(result)
+        ):
+            return False
+        counts.append(result.value)
+    if counts[0] + len(lines.encode("utf-16-le")) // 2 > counts[1]:
+        return False
+    if modifiers() or not still_safe(expected):
+        return False
+    # EM_REPLACESEL targets the selected range and supports Undo. No keystroke.
+    # Do not retry on timeout, as the receiver may have taken the message.
+    return bool(
+        u.SendMessageTimeoutW(
+            w.HWND(field), wc.EM_REPLACESEL, w.WPARAM(1), ct.c_wchar_p(lines),
+            wc.SMTO_ABORTIFHUNG, 200, ct.byref(result)
+        )
+    )
+
+
 class Paste:
     def __init__(self):
         self.pending = None
@@ -248,8 +288,8 @@ class Paste:
         if self.pending:
             seq, old = self.pending
             self.pending = None
-            if seq == win32clipboard.GetClipboardSequenceNumber():
-                clip = QGuiApplication.clipboard()
+            clip = QGuiApplication.clipboard()
+            if clip.ownsClipboard() and seq == win32clipboard.GetClipboardSequenceNumber():
                 if old.formats():
                     clip.setMimeData(old)
                 else:
@@ -258,7 +298,10 @@ class Paste:
     def insert(self, expected, text, *, private=False):
         if not text or not still_safe(expected) or modifiers():
             return False
-        self.restore()
+        if self.pending:
+            self.restore()
+            if modifiers() or not still_safe(expected):
+                return False
         if expected.console or private:
             # Private sessions also use single-line input to avoid clipboard history.
             # Line breaks can execute a command. Tabs and escape/control
@@ -277,34 +320,39 @@ class Paste:
         seq = win32clipboard.GetClipboardSequenceNumber()
         data = clip.mimeData(QClipboard.Mode.Clipboard)
         old = QMimeData()
-        unsupported = False
-        if data:
-            for fmt in data.formats():
-                if (
-                    fmt.startswith("application/x-qt-windows-mime")
-                    and "HTML Format" not in fmt
-                    or data.hasImage()
-                    or data.hasUrls()
-                ):
-                    unsupported = True
-                    break
+        formats = data.formats() if data else []
+        # Don't materialize delayed image/file data or overwrite formats Qt can't restore.
+        unsupported = (
+            (not formats and u.CountClipboardFormats() != 0)
+            or (data and (data.hasImage() or data.hasUrls()))
+            or any(
+                fmt.startswith("application/x-qt-windows-mime") and "HTML Format" not in fmt
+                for fmt in formats
+            )
+        )
+        if not unsupported:
+            for fmt in formats:
                 old.setData(fmt, data.data(fmt))
         if unsupported or seq != win32clipboard.GetClipboardSequenceNumber():
+            if any(ord(c) < 32 for c in text):
+                return replace_multiline(expected, text)
             if not still_safe(expected) or modifiers():
                 return False
             unicode_input(text)
             return True
-        if focus() != expected.identity or seq != win32clipboard.GetClipboardSequenceNumber():
+        if not still_safe(expected) or modifiers() or seq != win32clipboard.GetClipboardSequenceNumber():
             return False
         clip.setText(text)
+        ours = win32clipboard.GetClipboardSequenceNumber()
         if not clip.ownsClipboard():
             return False
-        self.pending = (win32clipboard.GetClipboardSequenceNumber(), old)
+        self.pending = (ours, old)
         try:
             if (
                 not still_safe(expected)
                 or modifiers()
-                or self.pending[0] != win32clipboard.GetClipboardSequenceNumber()
+                or not clip.ownsClipboard()
+                or ours != win32clipboard.GetClipboardSequenceNumber()
             ):
                 self.restore()
                 return False

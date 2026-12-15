@@ -198,6 +198,104 @@ class ConsoleInput(unittest.TestCase):
             selected.return_value = first
             self.assertTrue(pending.focus_lost)
 
+    def test_return_to_original_field_does_not_rearm_paste(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from main import Flow
+
+        ids = (101, 102, 91)
+        first = native.Target(ids, (42, 102, 4), "")
+        other = native.Target(ids, (42, 102, 5), "")
+        session = SimpleNamespace(target=first, focus_lost=False)
+        owner = SimpleNamespace(active=session, focus_guard=Mock())
+        with (
+            patch.object(native, "focus", return_value=ids),
+            patch.object(native, "target", return_value=other) as selected,
+        ):
+            Flow.check_window(owner)
+            selected.return_value = first
+            Flow.check_window(owner)
+            self.assertTrue(session.focus_lost)
+            owner.focus_guard.stop.assert_called_once()
+
+    def test_restore_cannot_redirect_quick_unicode_input(self):
+        from unittest.mock import Mock
+
+        field = native.Target((1, 2, 3), (42, 2, 5), "")
+        with (
+            patch.object(native, "modifiers", return_value=False),
+            patch.object(native, "focus", return_value=field.identity),
+            patch.object(native, "still_safe", side_effect=[True, False]),
+            patch.object(native, "unicode_input") as direct,
+        ):
+            self.assertFalse(native.Paste.insert(Mock(), field, "single"))
+            direct.assert_not_called()
+
+    def test_clipboard_taken_over_before_shortcut(self):
+        from unittest.mock import Mock
+
+        from PySide6.QtCore import QMimeData
+
+        field = native.Target((1, 2, 3), (42, 2, 5), "")
+        clipboard = Mock()
+        item = QMimeData()
+        item.setText("before")
+        clipboard.mimeData.return_value = item
+        clipboard.ownsClipboard.side_effect = [True, False, False]
+        paste = native.Paste.__new__(native.Paste)
+        paste.pending = None
+        paste.timer = Mock()
+        with (
+            patch.object(native, "modifiers", return_value=False),
+            patch.object(native, "focus", return_value=field.identity),
+            patch.object(native, "still_safe", return_value=True),
+            patch.object(native, "QGuiApplication") as app,
+            patch.object(native, "shortcut") as shortcut,
+            patch.object(native.win32clipboard, "GetClipboardSequenceNumber", return_value=5),
+        ):
+            app.clipboard.return_value = clipboard
+            self.assertFalse(paste.insert(field, "two\nlines"))
+            self.assertIsNone(paste.pending)
+            shortcut.assert_not_called()
+            clipboard.setMimeData.assert_not_called()
+
+    def test_classic_edit_insertion(self):
+        import win32api
+        import win32con as wc
+        import win32gui
+
+        editable = wc.ES_MULTILINE | wc.ES_AUTOVSCROLL
+        for style, allowed in [
+            (editable, True),
+            (wc.ES_MULTILINE, False),
+            (editable | wc.ES_READONLY, False),
+            (editable | wc.ES_PASSWORD, False),
+            (0, False),
+        ]:
+            with self.subTest(style=style):
+                hwnd = win32gui.CreateWindowEx(
+                    0, "EDIT", "abc", wc.WS_POPUP | style, 0, 0, 220, 100,
+                    0, 0, win32api.GetModuleHandle(None), None,
+                )
+                try:
+                    win32gui.SendMessage(hwnd, wc.EM_SETSEL, 1, 2)
+                    field = native.Target((hwnd, hwnd, 1), (42, hwnd), "")
+                    with (
+                        patch.object(native, "still_safe", return_value=True),
+                        patch.object(native, "modifiers", return_value=False),
+                    ):
+                        win32gui.SendMessage(hwnd, wc.EM_LIMITTEXT, 4, 0)
+                        self.assertFalse(native.replace_multiline(field, "ё\nx"))
+                        win32gui.SendMessage(hwnd, wc.EM_LIMITTEXT, 100, 0)
+                        self.assertEqual(native.replace_multiline(field, "ё\nx"), allowed)
+                    self.assertEqual(win32gui.GetWindowText(hwnd), "aё\r\nxc" if allowed else "abc")
+                    if allowed:
+                        win32gui.SendMessage(hwnd, wc.EM_UNDO, 0, 0)
+                        self.assertEqual(win32gui.GetWindowText(hwnd), "abc")
+                finally:
+                    win32gui.DestroyWindow(hwnd)
+
     def test_classic_console_requires_its_focused_document(self):
         def console(hwnd, **flags):
             return self.terminal(
@@ -239,6 +337,59 @@ class ConsoleInput(unittest.TestCase):
 
 
 class LocalRepairs(unittest.TestCase):
+    def test_literal_dictionary_spelling(self):
+        terms = [
+            {"phrase": "студия", "value": "фигма", "scope": ""},
+            {"phrase": "логотип", "value": "новая строка", "scope": ""},
+            {"phrase": "проект", "value": "eBay Pro", "scope": ""},
+        ]
+        for raw, expected in [
+            ("покажи студия и логотип", "Покажи фигма и новая строка."),
+            ("проект использует логотип", "eBay Pro использует новая строка."),
+            ("логотип работает", "новая строка работает."),
+        ]:
+            with self.subTest(raw=raw):
+                self.assertEqual(editing.process(raw, DEFAULTS, "", terms, [])[0], expected)
+
+    def test_links_mail_and_inline_code(self):
+        terms = [{"phrase": "flow", "value": "FLOW", "scope": ""}]
+        for literal in [
+            "https://example.org/a?name=flow&user=фигма",
+            "support+flow@example.org",
+            chr(96) + "flow новая строка" + chr(96),
+        ]:
+            with self.subTest(literal=literal):
+                text = "проверь " + literal + " и flow"
+                self.assertEqual(
+                    editing.process(text, DEFAULTS, "", terms, [])[0],
+                    "Проверь " + literal + " и FLOW.",
+                )
+        self.assertEqual(editing.replace_terms("İ", {"i": "I"}), "İ")
+
+    def test_no_extra_period_after_link_or_custom_punctuation(self):
+        for literal in ["https://flow.test/a?x=1", "qa+flow@work.test"]:
+            phrase = "Проверь " + literal
+            self.assertEqual(editing.cleanup(phrase, "natural"), phrase)
+        self.assertEqual(
+            editing.cleanup("верни заголовок", "natural", dictionary={"заголовок": "Кто?"}),
+            "Верни Кто?",
+        )
+        self.assertEqual(
+            editing.cleanup("проверь \ue000 и проект", "natural", dictionary={"проект": "iOS"}),
+            "Проверь \ue000 и iOS.",
+        )
+
+    def test_negated_and_unrelated_alternatives(self):
+        for phrase in [
+            "В пятницу нет в наличии бумаги.",
+            "На завтра нет на складе деталей.",
+            "Не в пятницу, нет, в субботу.",
+            "В офисе нет, давай лучше в парке.",
+            "Не сегодня, нет, завтра.",
+        ]:
+            with self.subTest(phrase=phrase):
+                self.assertEqual(editing.cleanup(phrase, "natural"), phrase)
+
     def test_explicit_correction(self):
         for phrase, result in [
             ("в пятницу, ой, нет, в субботу", "В субботу."),

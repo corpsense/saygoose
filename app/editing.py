@@ -4,7 +4,7 @@ import json
 import re
 
 import cloud
-from russian import numbers
+from russian import HOUR, numbers
 
 CONTEXT = {
     "telegram": "chat",
@@ -64,15 +64,22 @@ def terms_for(entries, app):
     return items
 
 
-def replace_terms(text, items):
-    if not items:
-        return text
-    pattern = (
-        r"(?<![\w@/])(?:"
-        + "|".join(re.escape(k) for k in sorted(items, key=len, reverse=True))
-        + r")(?![\w@/])"
-    )
-    return re.sub(pattern, lambda m: items[m.group().casefold()], text, flags=re.I)
+LITERAL = r"(?P<literal>https?://\S+|www\.\S+|(?<![\w.+-])[\w.+-]+@[\w.-]+\.\w+|\x60[^\x60\n]+\x60)"
+
+
+def replace_terms(text: str, items: dict[str, str], protect=None) -> str:
+    """Match literal spans before aliases so URLs, mail and inline code stay intact."""
+    pattern = LITERAL
+    if items:
+        names = "|".join(re.escape(k) for k in sorted(items, key=len, reverse=True))
+        pattern += rf"|(?<![\w@/])(?:{names})(?![\w@/])"
+
+    def substitute(match):
+        source = match[0]
+        value = source if match["literal"] else items.get(source.casefold(), source)
+        return protect(value) if protect else value
+
+    return re.sub(pattern, substitute, text, flags=re.I)
 
 
 def upper(text):
@@ -86,6 +93,20 @@ def repair(text):
     weekday = r"(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)"
     day = r"(?:сегодня|завтра|послезавтра|вчера)"
     hour = r"(?:[01]?\d|2[0-3]):[0-5]\d"
+    # Require a second date or time, not just another preposition after "нет".
+    text = re.sub(rf"(?i)(?<!не )\b{day}[, ]+нет[, ]+({day})\b", r"\1", text)
+    clock = rf"(?:{HOUR}|[01]?\d|2[0-3])(?::[0-5]\d)?"
+    text = re.sub(
+        rf"(?i)(?<!не )\b(?:часов )?в {clock}[, ]+нет[, ]+давай лучше в (?={clock}\b)",
+        "в ",
+        text,
+    )
+    for kind in (rf"(?:{day}|{weekday})", clock):
+        text = re.sub(
+            rf"(?i)(?<!не )\b(в|на) {kind}\b[,\. ]+нет[, ]+\1 (?={kind}\b)",
+            r"\1 ",
+            text,
+        )
     marker = r"[, ]+(?:ой[, ]+нет|нет[, ]+точнее|ой[, ]+точнее|я имею в виду|точнее|вернее)[, ]+"
     for kind in (weekday, day, hour):
         text = re.sub(r"(?i)(?<!не )\b" + kind + r"\b" + marker + r"(" + kind + r")\b", r"\1", text)
@@ -117,11 +138,33 @@ def repair(text):
     return text
 
 
-def cleanup(text, style, *, add_period=True):
+def cleanup(text, style, *, add_period=True, dictionary=None):
     if style == "code":
+        return replace_terms(text, dictionary or {})
+    if re.fullmatch(LITERAL, text, flags=re.I):
         return text
-    if re.fullmatch(r"(?i)(?:https?://\S+|\S+@\S+\.\S+)", text):
-        return text
+    # Keep the user's spelling opaque to built-in brands, numbers and voice commands.
+    marker = "\ue000"
+    while marker in text:
+        marker += "\ue000"
+    saved = []
+
+    def protect(value):
+        saved.append(value)
+        return f"x{marker}{len(saved)}{marker}x"
+
+    masked = replace_terms(text, dictionary or {}, protect)
+    if saved and masked.endswith(f"x{marker}{len(saved)}{marker}x"):
+        last = saved[-1]
+        if re.fullmatch(LITERAL, last, flags=re.I) or last.endswith((".", "!", "?", "…")):
+            add_period = False
+    edited = format_text(masked, style, add_period)
+    if not saved:
+        return edited
+    return re.sub(rf"x{marker}(\d+){marker}x", lambda m: saved[int(m[1]) - 1], edited)
+
+
+def format_text(text: str, style: str, add_period: bool) -> str:
     text = repair(text)
     text = re.sub(r"(?i)(?<!\w)(?:э[-э]+|м[-м]{2,}|эмм+)(?!\w)[, ]*", "", text).strip()
     text = re.sub(r"(?i)\b(я|мы|вот|это|мне)(?:[, ]+\1)+\b", r"\1", text)
@@ -132,16 +175,6 @@ def cleanup(text, style, *, add_period=True):
         r"(?i)\b(спросить|скажи|узнать|думаю|знаю) (когда|где|что|как|почему)\b", r"\1, \2", text
     )
     text = re.sub(r"(?i)(?<=\w) +(котор(?:ый|ая|ые|ое|ую|ого|ым|ых))\b", r", \1", text)
-    text = re.sub(r"(?i)\b(сегодня|завтра|вчера)[, ]+нет[, ]+(сегодня|завтра|вчера)\b", r"\2", text)
-    text = re.sub(
-        r"(?i)\b(?:часов )?в (?:\d{1,2}|[а-яё]+)[, ]+нет[, ]+давай лучше в (?=\w+)", r"в ", text
-    )
-    text = re.sub(
-        r"(?i)\b(в|на) (?:сегодня|завтра|послезавтра|вчера|понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье|\d{1,2}(?::\d{2})?)"
-        r"[,\. ]+нет[, ]+\1 (?=\w)",
-        r"\1 ",
-        text,
-    )
     text = re.sub(
         r"(?i)\b(?:telegram|телеграм) (?:мини|mini)[ -](?:апп?|app)\b", "Telegram Mini App", text
     )
@@ -194,7 +227,7 @@ def process(raw, cfg, app, terms, snippets):
     if snippet:
         return snippet, False
     dictionary = terms_for(terms, app)
-    text = replace_terms(raw, dictionary)
+    text = raw if cfg["edit"] == "rules" else replace_terms(raw, dictionary)
     if raw.strip().rstrip(".!?").casefold() in dictionary:
         return dictionary[raw.strip().rstrip(".!?").casefold()], False
     style = cfg.get("styles", {}).get(app, cfg["style"]) if app else cfg["style"]
@@ -203,8 +236,8 @@ def process(raw, cfg, app, terms, snippets):
     if cfg["edit"] == "rules":
         options = cfg.get("formats", {}).get(app, ()) if app else ()
         if "verbatim" in options:
-            return text, False
-        text = cleanup(text, style, add_period="no_period" not in options)
+            return replace_terms(raw, dictionary), False
+        text = cleanup(raw, style, add_period="no_period" not in options, dictionary=dictionary)
         if style in ("document", "mail", "prompt"):
             text = re.sub(
                 r"(?i)([.!?]) (однако|кроме того|далее|с уважением|следующий шаг|при этом|итак|требования)\b",
