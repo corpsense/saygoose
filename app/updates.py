@@ -14,7 +14,7 @@ import channel
 from channel import number
 from storage import ROOT
 
-VERSION = "2.2.0"
+VERSION = "2.2.1"
 APP = Path(__file__).resolve().parent
 PUBLIC = channel.BASE / "release.pub"
 INSTALLED = channel.BASE == (Path(os.environ["LOCALAPPDATA"]) / "Programs" / "FlowVoice").resolve()
@@ -164,12 +164,82 @@ def stage(source, data, stop):
         partial.unlink(missing_ok=True)
 
 
+# Early web installers predate flow.original. These are hashes of the complete
+# canonical file lists verified against their signed public releases.
+_LEGACY_BASES = {
+    "2.0.4": "b3f813564b715faf8ecd142ea723d0f82447705b609aad03ab47140a8fa47f2b",
+    "2.1.0": "91dbc961568b0f4e1bbdff066bde804c9725d0b2929ac3da819edcbc09802bc9",
+    "2.2.0": "278cf325fd9c3ad182cb00e0c2a66bf522c3fc3625a2b5399c8453234fb276f5",
+}
+
+
+def _previous():
+    base = channel.BASE
+    if not INSTALLED or APP == base or channel.active() != APP:
+        return None
+    marker = base / "flow.previous"
+    if marker.is_file():
+        data = json.loads(marker.read_bytes())
+        path = channel.directory(data)
+        channel.verify(path, data)
+    else:
+        path = base
+        original = base / "flow.original"
+        if original.is_file():
+            data = json.loads(original.read_bytes())
+            channel.validate(data)
+        else:
+            data = channel.describe(base, "0.0.0")
+            for version, expected in _LEGACY_BASES.items():
+                data["version"] = version
+                if hashlib.sha256(channel.message(data)).hexdigest() == expected:
+                    break
+            else:
+                return None
+        if not all(channel.matches(base / key, item) for key, item in data["files"].items()):
+            return None
+    if number(data["version"]) >= number(VERSION):
+        return None
+    return path, data
+
+
+def rollback_version() -> str | None:
+    try:
+        candidate = _previous()
+        return candidate[1]["version"] if candidate else None
+    except Exception:
+        return None
+
+
+def rollback(version: str):
+    """Explicit local operation only. Normal update validation still rejects downgrades."""
+    candidate = _previous()
+    if not candidate or candidate[1]["version"] != version:
+        raise ValueError("The previous release is unavailable")
+    folder, data = candidate
+    if folder == channel.BASE:
+        (folder / "flow.active").unlink()
+    else:
+        channel.activate(folder, data)
+
+
 def launch(path, data, automatic):
     if not validate(data):
         raise ValueError("Invalid release")
     if "format" in data:
         if not INSTALLED:
             raise ValueError("Update requires installed Flow")
+        channel.verify(path, data)
+        # Keep at most one previous signed revision. Don't delete a staged
+        # upgrade that is being reinstalled after an explicit rollback.
+        marker = channel.BASE / "flow.previous"
+        if marker.is_file():
+            try:
+                older = json.loads(marker.read_bytes())
+                if channel.directory(older) != path:
+                    channel.clean_previous(APP)
+            except (OSError, ValueError, TypeError):
+                pass
         channel.activate(path, data)
         return
     # Keep the verified file open without write or delete sharing until CreateProcess.

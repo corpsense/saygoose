@@ -92,6 +92,68 @@ class Incremental(unittest.TestCase):
         self.channel.clean_previous(second)
         self.assertFalse((first / "studio.png").exists())
 
+    def upgrade_twice(self):
+        first = self.stage()
+        updates.launch(first, self.data, True)
+        (self.source / "updates.py").write_bytes(b'VERSION = "9.0.1"')
+        self.data = self.channel.describe(self.source, "9.0.1")
+        self.sign()
+        with patch.object(updates, "APP", first):
+            second = self.stage()
+            updates.launch(second, self.data, True)
+        self.enterContext(patch.object(updates, "APP", second))
+        self.enterContext(patch.object(updates, "VERSION", "9.0.1"))
+        return first, second
+
+    def test_explicit_rollback_and_reject_wrong_version(self):
+        first, second = self.upgrade_twice()
+        self.assertEqual(updates.rollback_version(), "9.0.0")
+        with self.assertRaises(ValueError):
+            updates.rollback("8.0.0")
+        self.assertEqual(self.channel.active(), second)
+        updates.rollback("9.0.0")
+        self.assertEqual(self.channel.active(), first)
+        self.assertIsNone(updates.rollback_version())
+
+    def test_rollback_rechecks_signed_previous(self):
+        first, second = self.upgrade_twice()
+        self.assertEqual(updates.rollback_version(), "9.0.0")
+        (first / "native.py").write_bytes(b"tampered")
+        self.assertIsNone(updates.rollback_version())
+        with self.assertRaises(ValueError):
+            updates.rollback("9.0.0")
+        self.assertEqual(self.channel.active(), second)
+
+    def test_revert_to_verified_installation(self):
+        base_data = self.channel.describe(self.base, "8.0.0")
+        base_data["signature"] = self.key.sign(self.channel.message(base_data)).hex()
+        (self.base / "flow.original").write_text(json.dumps(base_data))
+        second = self.stage()
+        updates.launch(second, self.data, True)
+        with patch.object(updates, "APP", second), patch.object(updates, "VERSION", "9.0.0"):
+            self.assertEqual(updates.rollback_version(), "8.0.0")
+            (self.base / "native.py").write_bytes(b"unsafe")
+            self.assertIsNone(updates.rollback_version())
+            (self.base / "native.py").write_bytes(b"# unchanged")
+            updates.rollback("8.0.0")
+            self.assertIsNone(self.channel.active())
+            self.assertFalse((self.base / "flow.active").exists())
+
+    def test_keep_only_one_previous_delta(self):
+        first, second = self.upgrade_twice()
+        (self.source / "updates.py").write_bytes(b'VERSION = "9.0.2"')
+        self.data = self.channel.describe(self.source, "9.0.2")
+        self.sign()
+        third = self.stage()
+        self.assertTrue(first.exists())
+        updates.launch(third, self.data, True)
+        self.assertTrue(second.is_dir())
+        self.assertFalse(first.exists())
+        with patch.object(updates, "APP", third), patch.object(updates, "VERSION", "9.0.2"):
+            self.assertEqual(updates.rollback_version(), "9.0.1")
+            updates.rollback("9.0.1")
+        self.assertEqual(self.channel.active(), second)
+
     def test_recheck_on_quit(self):
         staged = self.stage()
         (staged / "main.py").write_text("modified")

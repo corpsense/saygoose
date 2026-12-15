@@ -1,6 +1,6 @@
 {
   "format": "flow-windows-x64-app-v1",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "files": {
     "Inter-OFL.txt": {
       "size": 4377,
@@ -39,16 +39,16 @@
       "sha256": "e06933f527e7e564c6dc8615cb8526cf5141734a975b48245214862039da7d03"
     },
     "main.py": {
-      "size": 24800,
-      "sha256": "b726d3da6069367459a30eb703f758f4b4157d406f8ae6c762771dbe8460bd4f"
+      "size": 26642,
+      "sha256": "62d54a9459e6291011af84416c245b51779631481bc352f212b7931b278faf54"
     },
     "models.py": {
       "size": 8327,
       "sha256": "c9acbfa8977795bd19909d51678266efed08ff428bfe5ee17425dbe182f22774"
     },
     "native.py": {
-      "size": 18110,
-      "sha256": "fe001ef832b69f02e92f91ff7ebdfb00fb7cc35a19d54a245064c95706cff61c"
+      "size": 18573,
+      "sha256": "b79caff1826bc3b090c34308042ac8b6033b961cc0a305c0ed6368f80f8e05b5"
     },
     "overlay.py": {
       "size": 8241,
@@ -63,8 +63,8 @@
       "sha256": "ae19bca516c93b0b5372e599d3a5d454777595f741014c916a9bd8ca81b56a04"
     },
     "settings.py": {
-      "size": 51801,
-      "sha256": "2e74a4f512fad44621faba978e3e02bcfc547dae196d45f3d190a6865ab17274"
+      "size": 52149,
+      "sha256": "9d164e4126aa7d4d54d2820e1e829717494e4a8f6d2a163cc681aa2d7a2ddcf5"
     },
     "speech.py": {
       "size": 9930,
@@ -79,13 +79,13 @@
       "sha256": "ff6d5623663bfea0a78ed93c99436bb41d3f9f5fa38eb64609cdf111ea8159d0"
     },
     "updates.py": {
-      "size": 6551,
-      "sha256": "da962b7d7f0028179ef92a17d6fc53178b767da69c5e8d67f202fedfb1e3fe13"
+      "size": 9113,
+      "sha256": "71d6c4de098ed2b97cf3d1865327c6cf6686562a128ceb46cd1406be9ec59944"
     },
     "visual.py": {
       "size": 10052,
       "sha256": "ebfa783629a08821a15d664e0a7cf561005c440ef5b6ac252cf6a0b69e9e9ca0"
     }
   },
-  "signature": "b8cf8322f9ebb57081d6d8380ba831d51816b117dde8028e7aadcd9f15cf24af72c68ad6f3c7ccd7732736827d2d55b9bade6df661a941324bb229b1504cc701"
+  "signature": "fc480fee61da34e017cf6dfeb40241ad3445029843b1249e857c1ff0cdfe3886c099350f68a82af396ebdd12ffee8ae23b6d67fe75269a40512459b8772bed08"
 }

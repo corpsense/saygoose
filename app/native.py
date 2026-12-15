@@ -69,7 +69,15 @@ def editable(element):
     if not element.CurrentHasKeyboardFocus:
         return False
     kind = element.CurrentControlType
-    if kind not in (
+    group = kind == uia.UIA_GroupControlTypeId
+    # Chromium exposes plain contenteditable divs as groups. Static groups
+    # must not pass merely because they expose a readable Text range.
+    if group:
+        if element.CurrentFrameworkId != "Chrome" or not element.GetCurrentPropertyValue(
+            uia.UIA_IsTextEditPatternAvailablePropertyId
+        ):
+            return False
+    elif kind not in (
         uia.UIA_EditControlTypeId,
         uia.UIA_DocumentControlTypeId,
         uia.UIA_CustomControlTypeId,
@@ -78,8 +86,11 @@ def editable(element):
         return False
     prop = element.GetCurrentPropertyValue
     if prop(uia.UIA_IsValuePatternAvailablePropertyId):
-        return not bool(prop(uia.UIA_ValueIsReadOnlyPropertyId))
-    if prop(uia.UIA_IsTextEditPatternAvailablePropertyId):
+        if prop(uia.UIA_ValueIsReadOnlyPropertyId):
+            return False
+        if not group:
+            return True
+    if not group and prop(uia.UIA_IsTextEditPatternAvailablePropertyId):
         return True
     if prop(uia.UIA_IsTextPatternAvailablePropertyId):
         obj = element.GetCurrentPattern(uia.UIA_TextPatternId)

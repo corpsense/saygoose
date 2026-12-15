@@ -62,6 +62,33 @@ class FieldSelection(unittest.TestCase):
                 finally:
                     win32gui.DestroyWindow(hwnd)
 
+    def test_chromium_group_requires_edit_pattern_and_writable_range(self):
+        from unittest.mock import MagicMock
+
+        element = MagicMock(
+            CurrentHasKeyboardFocus=True,
+            CurrentIsPassword=False,
+            CurrentIsEnabled=True,
+            CurrentControlType=native.uia.UIA_GroupControlTypeId,
+            CurrentFrameworkId="Chrome",
+        )
+        patterns = {native.uia.UIA_IsTextPatternAvailablePropertyId}
+        element.GetCurrentPropertyValue.side_effect = patterns.__contains__
+        doc = element.GetCurrentPattern.return_value.QueryInterface.return_value.DocumentRange
+        doc.GetAttributeValue.return_value = False
+        self.assertFalse(native.editable(element))
+        patterns.add(native.uia.UIA_IsTextEditPatternAvailablePropertyId)
+        self.assertTrue(native.editable(element))
+        for value in (True, None, object()):
+            doc.GetAttributeValue.return_value = value
+            self.assertFalse(native.editable(element))
+        doc.GetAttributeValue.return_value = False
+        element.CurrentIsPassword = True
+        self.assertFalse(native.editable(element))
+        element.CurrentIsPassword = False
+        element.CurrentFrameworkId = "Other"
+        self.assertFalse(native.editable(element))
+
     def test_text_range_and_unknown_document(self):
         from unittest.mock import MagicMock
 

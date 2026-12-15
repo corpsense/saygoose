@@ -55,6 +55,7 @@ def build():
             archive.write(launcher, launcher.name)
             for name in FILES:
                 archive.write(APP / name, name)
+            archive.write(APP / "release.json", "flow.original")
             for name in ("bootstrap.py", "wheels.json"):
                 archive.write(INSTALLER / name, name)
         compile_exe("Setup", output, "/resource:" + str(payload) + ",payload")

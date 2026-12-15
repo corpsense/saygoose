@@ -66,7 +66,6 @@ class Flow(Hub):
         self.update_timer = QTimer(self)
         self.update_timer.timeout.connect(self.scheduled_check)
         if "--verify" not in sys.argv and store.root == ROOT:
-            QTimer.singleShot(2000, lambda: updates.channel.clean_previous(updates.APP))
             self.update_timer.start(24 * 60 * 60 * 1000)
             QTimer.singleShot(8000, self.scheduled_check)
 
@@ -207,6 +206,50 @@ class Flow(Hub):
                 self.release_result.emit((source, dialog, stop, *answer))
 
         threading.Thread(target=download, daemon=True).start()
+
+    def restore_previous(self, dialog, version):
+        if self.active or self.updating or self.shutting:
+            dialog.update_status.setText(
+                self.t(
+                    "Дождитесь завершения записи или обновления.",
+                    "Finish recording or wait for the update to finish.",
+                )
+            )
+            return
+        if (
+            QMessageBox.question(
+                dialog,
+                "Flow",
+                self.t(
+                    f"Вернуться к Flow {version} и выйти? История, словарь и модели сохранятся. Автоустановка отключится. После выхода откройте Flow снова.",
+                    f"Restore Flow {version} and quit? History, dictionary and models will stay. Automatic installation will turn off. Reopen Flow after it quits.",
+                ),
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            != QMessageBox.Yes
+        ):
+            return
+        if self.active or self.updating or self.shutting:
+            return
+        was_enabled = self.store.cfg["auto_apply"]
+        try:
+            self.store.save({"auto_apply": False})
+            updates.rollback(version)
+        except Exception:
+            if self.store.cfg["auto_apply"] != was_enabled:
+                self.store.save({"auto_apply": was_enabled})
+            dialog.update_status.setText(
+                self.t(
+                    "Не удалось проверить предыдущую версию. Flow не изменён.",
+                    "Previous version could not be verified. Flow is unchanged.",
+                )
+            )
+            return
+        self.pending_update = None
+        self.cancel_update.set()
+        dialog.reject()
+        self.shutdown()
 
     def arm_idle(self):
         mode = "eco" if self.store.cfg["game"] else self.store.cfg["power"]

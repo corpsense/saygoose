@@ -437,6 +437,13 @@ class Settings(QDialog):
         self.box.addWidget(self.check_update)
         self.update_status = label(getattr(self.owner, "update_notice", ""), "muted", True)
         self.box.addWidget(self.update_status)
+        previous = updates.rollback_version()
+        if previous:
+            self.restore_button = button(
+                self.t(f"Вернуться к версии {previous}", f"Restore version {previous}"),
+                lambda: self.owner.restore_previous(self, previous),
+            )
+            self.box.addWidget(self.restore_button)
 
     def note(self, ru, en):
         self.box.addWidget(label(self.t(ru, en), "muted", True))
