@@ -14,6 +14,8 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
+from runtime_layout import unpack_qt
+
 ROOT = Path(__file__).resolve().parent
 SITE = Path(sys.executable).parent / "Lib/site-packages"
 
@@ -77,11 +79,17 @@ def install(folder, gpu):
             status(f"Загружаем компоненты · {len(files)} из {len(selected)}")
     pip = folder / packages["pip"][0].rsplit("/", 1)[1]
     files.remove(pip)
+    qt = folder / packages["PySide6_Essentials"][0].rsplit("/", 1)[1]
+    files.remove(qt)
+    unpack_qt(qt, SITE)
+    tools = folder / "tools"
     with ZipFile(pip) as wheel:
-        wheel.extractall(SITE)
+        wheel.extractall(tools)
     status("Устанавливаем библиотеки…")
     subprocess.run(
-        [sys.executable, "-m", "pip", "--isolated", "install", "--no-index",
+        [sys.executable, "-B", "-c",
+         "import sys, runpy; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('pip',run_name='__main__')",
+         str(tools), "--isolated", "install", "--no-index",
          "--no-deps", "--no-cache-dir", "--no-compile", "--no-warn-script-location", *files],
         check=True, stdout=subprocess.DEVNULL,
     )

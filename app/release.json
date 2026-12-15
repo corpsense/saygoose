@@ -1,6 +1,6 @@
 {
   "format": "flow-windows-x64-app-v1",
-  "version": "2.3.5",
+  "version": "2.3.6",
   "files": {
     "Inter-OFL.txt": {
       "size": 4377,
@@ -80,12 +80,12 @@
     },
     "updates.py": {
       "size": 11012,
-      "sha256": "de8e42eb4bf8f79b53a47646046ce7998849954d73cb4fb37abbfe94fe801ce6"
+      "sha256": "06a741914ad0391bace62ea921c5ba5483b4362679e356cd7d16ed6a9f9d701f"
     },
     "visual.py": {
       "size": 10052,
       "sha256": "ebfa783629a08821a15d664e0a7cf561005c440ef5b6ac252cf6a0b69e9e9ca0"
     }
   },
-  "signature": "a56330359cbf8d2dc160814d2cf56ccc1007c249e5a1cc11b6aec15c3c069fcf8426b32224e7b967ded1b2fd155f9e348911f10fa866c5c057a0be7a30bd910b"
+  "signature": "6acbb29ba71b0e35b70de66f0ab554ac73d1aeb25b2f7d392d654ba0421495e1b0c199fb08cf98831a1591480576b4604af3cd8cddcd8287290f6052aa15ad02"
 }

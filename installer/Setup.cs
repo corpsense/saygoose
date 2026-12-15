@@ -34,7 +34,7 @@ class Installer
         File.WriteAllLines(Path.Combine(runtime, "python312._pth"),
             new [] {"python312.zip", ".", @"Lib\site-packages", @"..\..\", "import site"});
         var info = new ProcessStartInfo(Path.Combine(runtime, "python.exe"),
-            "-X utf8 bootstrap.py" + (gpu ? " --gpu" : "")) {
+            "-B -X utf8 bootstrap.py" + (gpu ? " --gpu" : "")) {
             WorkingDirectory = stage, CreateNoWindow = true, UseShellExecute = false,
             RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = System.Text.Encoding.UTF8,
@@ -55,6 +55,7 @@ class Installer
             }
         }
         File.Delete(Path.Combine(stage, "bootstrap.py"));
+        File.Delete(Path.Combine(stage, "runtime_layout.py"));
         File.Delete(Path.Combine(stage, "wheels.json"));
     }
 
@@ -120,6 +121,15 @@ class Installer
                     }
                 }
                 Install(true, verifyGpu, Console.WriteLine);
+                var site = Path.Combine(root, ".tools", "py", "Lib", "site-packages");
+                var qt = Path.Combine(site, "PySide6");
+                if (Directory.Exists(Path.Combine(site, "pip")) || Directory.Exists(Path.Combine(qt, "qml"))
+                    || !File.Exists(Path.Combine(qt, "plugins", "platforms", "qwindows.dll")))
+                    throw new InvalidDataException("Unexpected runtime layout");
+                long bytes = 0;
+                foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                    bytes += new FileInfo(file).Length;
+                Console.WriteLine("Installed bytes before first launch (without models): " + bytes);
                 var check = new ProcessStartInfo(Path.Combine(root, "Flow.exe"), "--verify");
                 check.UseShellExecute = false;
                 check.EnvironmentVariables["FLOW_HOME"] = data;

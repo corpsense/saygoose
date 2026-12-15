@@ -56,7 +56,7 @@ def build():
             for name in FILES:
                 archive.write(APP / name, name)
             archive.write(APP / "release.json", "flow.original")
-            for name in ("bootstrap.py", "wheels.json"):
+            for name in ("bootstrap.py", "wheels.json", "runtime_layout.py"):
                 archive.write(INSTALLER / name, name)
         compile_exe("Setup", output, "/resource:" + str(payload) + ",payload")
     print(output)

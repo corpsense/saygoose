@@ -53,5 +53,45 @@ class WheelRecovery(unittest.TestCase):
             bootstrap.fetch(self.folder, (self.url, "0" * 64))
 
 
+class StageLayout(unittest.TestCase):
+    def test_selective_qt_unpack(self):
+        from zipfile import ZipFile
+        from runtime_layout import unpack_qt
+
+        keep = {
+            "PySide6/Qt6Core.dll", "PySide6/QtWidgets.pyd", "PySide6/QtSvg.pyd",
+            "PySide6/plugins/platforms/qwindows.dll", "PySide6/plugins/platforms/qoffscreen.dll",
+            "PySide6/plugins/styles/qmodernwindowsstyle.dll", "PySide6/Qt6Network.dll",
+            "PySide6/support/signature/loader.py", "PySide6/translations/qtbase_ru.qm",
+            "pyside6_essentials-6.12.1.dist-info/licenses/LICENSE.txt",
+        }
+        omit = {"PySide6/Qt6Quick.dll", "PySide6/QtQuick.pyd", "PySide6/qml/QtQuick/test.png",
+                "PySide6/qmlls.exe", "PySide6/Qt6Designer.dll", "PySide6/designer.exe",
+                "PySide6/include/tool.h", "PySide6/plugins/qmltooling/test.dll"}
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = Path(tmp) / "qt.whl"
+            output = Path(tmp) / "site"
+            with ZipFile(wheel, "w") as data:
+                for name in keep | omit:
+                    data.writestr(name, b"fixture")
+            unpack_qt(wheel, output)
+            files = {f.relative_to(output).as_posix() for f in output.rglob("*") if f.is_file()}
+            self.assertEqual(files, keep)
+
+    def test_unknown_wheel_layout_fails_before_extraction(self):
+        from zipfile import ZipFile
+        from runtime_layout import unpack_qt
+
+        for bad in ("foreign/file", "PySide6/../file", "PySide6//part", "PySide6/data:stream"):
+            with self.subTest(bad=bad), tempfile.TemporaryDirectory() as tmp:
+                wheel = Path(tmp) / "qt.whl"
+                with ZipFile(wheel, "w") as data:
+                    data.writestr("PySide6/Qt6Core.dll", b"fixture")
+                    data.writestr(bad, b"fixture")
+                with self.assertRaises(ValueError):
+                    unpack_qt(wheel, Path(tmp) / "site")
+                self.assertFalse((Path(tmp) / "site").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

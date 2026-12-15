@@ -14,7 +14,7 @@ The build overwrites `download\FlowSetup.exe`. Update the SHA-256 digest in both
 ## How setup works
 
 - [build.py](../installer/build.py) compiles the [launcher](../installer/Launcher.cs), collects the files listed explicitly under `app/` and embeds the archive in the [installer](../installer/Setup.cs).
-- The installer verifies the SHA-256 digest of embedded Python. [bootstrap.py](../installer/bootstrap.py) downloads the packages listed in [wheels.json](../installer/wheels.json), verifies their SHA-256 digests and installs them locally with pip without querying a package index.
+- The installer verifies the SHA-256 digest of embedded Python. [bootstrap.py](../installer/bootstrap.py) downloads the packages listed in [wheels.json](../installer/wheels.json), verifies their SHA-256 digests and uses [runtime_layout.py](../installer/runtime_layout.py) to unpack Qt Widgets, SVG, translations and platform plugins from the pinned PySide6 wheel. Other libraries are installed offline from the downloaded wheels. The temporary pip directory is discarded. Review the wheel layout and test both installers when updating PySide6.
 - Flow uses a pinned GigaAM revision and checksums. Setup installs Flow in `%LOCALAPPDATA%\Programs\FlowVoice` and stores settings and models separately in `%LOCALAPPDATA%\FlowVoice`. Quit Flow from the tray before reinstalling. The previous application directory stays alongside the new one with a `-previous` suffix.
 
 ## Verification
