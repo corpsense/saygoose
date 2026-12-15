@@ -1,12 +1,13 @@
 import json
 import os
 import re
+import sqlite3
 import threading
 from datetime import date, datetime
 from pathlib import Path
 
 import psutil
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEasingCurve, QIODevice, QPropertyAnimation, QSaveFile, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -976,19 +977,36 @@ class Hub(QMainWindow):
                     )
                 ):
                     return
-                self.store.put(
-                    "dict", [{k: e.get(k, "") for k in ("phrase", "value", "scope")} for e in items]
-                )
+                # Exports are newest first. Insert oldest first to preserve alias priority.
+                self.store.put("dict", reversed(items), merge=True)
                 self.navigate(2)
             else:
                 items = [
                     {k: r[k] for k in ("phrase", "value", "scope")}
                     for r in self.store.terms("dict")
                 ]
-                Path(path).write_text(
-                    json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8"
-                )
-        except Exception as e:
+                payload = json.dumps(items, ensure_ascii=False, indent=2).encode("utf-8")
+                output = QSaveFile(path)
+                if not output.open(QIODevice.WriteOnly):
+                    raise OSError()
+                if output.write(payload) != len(payload):
+                    output.cancelWriting()
+                    raise OSError()
+                if not output.commit():
+                    raise OSError()
+        except (ValueError, RecursionError):
             QMessageBox.warning(
-                self, "Flow", self.t("Ошибка файла · ", "File error · ") + type(e).__name__
+                self, "Flow",
+                self.t(
+                    "Проверьте формат JSON и записи словаря. Данные не изменены.",
+                    "Check the JSON format and dictionary entries. No changes were made.",
+                ),
+            )
+        except (OSError, sqlite3.Error):
+            QMessageBox.warning(
+                self, "Flow",
+                self.t(
+                    "Не удалось открыть или сохранить словарь. Проверьте доступ к файлу.",
+                    "Could not open or save the dictionary. Check file permissions.",
+                ),
             )

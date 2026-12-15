@@ -63,6 +63,14 @@ def word_count(text):
     return sum(any(c.isalnum() for c in token) for token in text.split())
 
 
+def scope_apps(scope: str) -> set[str]:
+    """An empty component in a scoped rule must never match disabled context."""
+    return {
+        name for part in scope.split(",")
+        if (name := part.strip().casefold().removesuffix(".exe").strip())
+    }
+
+
 class Store:
     def __init__(self, path=ROOT):
         self.root = path
@@ -178,16 +186,50 @@ class Store:
             for r in self.db.execute("SELECT * FROM terms WHERE kind=? ORDER BY id DESC", (kind,))
         ]
 
-    def put(self, kind, entries):
+    def put(self, kind, entries, *, merge: bool = False):
+        english = self.cfg["ui"] == "en"
+        invalid = (
+            "Check the pronunciation, replacement and app names."
+            if english else "Проверьте произношение, замену и названия приложений."
+        )
         with self.db:
             for e in entries:
-                a, b, s = (e.get(k, "").strip() for k in ("phrase", "value", "scope"))
-                if not a or not b or not all(p.strip() for p in a.split("|")):
-                    raise ValueError("Проверьте произношение и результат")
-                self.db.execute(
-                    "INSERT OR REPLACE INTO terms VALUES(?,?,?,?,?)",
-                    (e.get("id"), kind, a, b, s.casefold()),
-                )
+                if not isinstance(e, dict):
+                    raise ValueError(invalid)
+                fields = [e.get(k, "") for k in ("phrase", "value", "scope")]
+                if any(not isinstance(s, str) or "\0" in s for s in fields):
+                    raise ValueError(invalid)
+                phrase, value, scope = (s.strip() for s in fields)
+                if (
+                    not value or not all(p.strip() for p in phrase.split("|"))
+                    or (scope and not scope_apps(scope))
+                ):
+                    raise ValueError(invalid)
+                args = (phrase, value, scope.casefold(), kind)
+                try:
+                    if merge:
+                        # Only a confirmed import can replace an existing entry.
+                        # Ignore external IDs to keep other tables and snippets isolated.
+                        self.db.execute(
+                            "INSERT OR REPLACE INTO terms(phrase,value,scope,kind) VALUES(?,?,?,?)",
+                            args,
+                        )
+                    elif "id" in e:
+                        changed = self.db.execute(
+                            "UPDATE terms SET phrase=?,value=?,scope=? WHERE kind=? AND id=?",
+                            (*args, e["id"]),
+                        )
+                        if not changed.rowcount:
+                            raise ValueError(invalid)
+                    else:
+                        self.db.execute(
+                            "INSERT INTO terms(phrase,value,scope,kind) VALUES(?,?,?,?)", args
+                        )
+                except sqlite3.IntegrityError as exc:
+                    raise ValueError(
+                        "This pronunciation already exists for these apps. Edit the existing entry."
+                        if english else "Такое произношение уже есть для этих приложений. Измените существующую запись."
+                    ) from exc
 
     def delete(self, table, key=None):
         if table not in ("history", "terms"):

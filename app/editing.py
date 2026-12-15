@@ -5,6 +5,7 @@ import re
 
 import cloud
 from russian import HOUR, numbers
+from storage import scope_apps
 
 CONTEXT = {
     "telegram": "chat",
@@ -55,7 +56,7 @@ PRODUCTS = {
 def terms_for(entries, app):
     items = {}
     for e in reversed(entries):
-        if e["scope"] and app not in [s.strip() for s in e["scope"].casefold().split(",")]:
+        if e["scope"] and (not app or app.casefold() not in scope_apps(e["scope"])):
             continue
         for key in e["phrase"].split("|"):
             key = key.strip().casefold()

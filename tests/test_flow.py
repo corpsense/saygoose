@@ -570,6 +570,111 @@ class LocalData(unittest.TestCase):
         self.db.save({"days": 2})
         self.assertEqual(self.db.records(), [])
 
+    def test_scoped_terms_need_known_application(self):
+        scoped = {"phrase": "кодекс", "value": "Codex", "scope": "Code.exe, "}
+        global_term = {"phrase": "кодекс", "value": "кодекс", "scope": ""}
+        for order in [[scoped, global_term], [global_term, scoped]]:
+            self.assertEqual(editing.terms_for(order, "")["кодекс"], "кодекс")
+            self.assertEqual(editing.terms_for(order, "code")["кодекс"], "Codex")
+            self.assertEqual(editing.terms_for(order, "editor")["кодекс"], "кодекс")
+        self.assertNotIn("кодекс", editing.terms_for([scoped], ""))
+        private = dict(DEFAULTS, context=False, edit="off")
+        self.assertEqual(editing.process("кодекс", private, "code", [], [scoped]), ("кодекс", False))
+
+    def test_change_cannot_overwrite_another_term(self):
+        for kind in ("dict", "snippet"):
+            self.db.put(kind, [{"phrase": "один", "value": "A"}, {"phrase": "два", "value": "B"}])
+            before = self.db.terms(kind)
+            with self.assertRaises(ValueError):
+                self.db.put(kind, [dict(before[0], phrase="один")])
+            self.assertEqual(before, self.db.terms(kind))
+            with self.assertRaises(ValueError):
+                self.db.put(kind, [{"phrase": "два", "value": "C"}])
+            self.assertEqual(before, self.db.terms(kind))
+
+    def test_invalid_scope_cannot_become_global(self):
+        for scope in (", ,", ".exe", "  , ", " .exe ,  "):
+            with self.subTest(scope=scope), self.assertRaises(ValueError):
+                self.db.put("dict", [{"phrase": "слово", "value": "Word", "scope": scope}])
+        self.assertEqual([], self.db.terms("dict"))
+
+    def test_export_failure_keeps_previous_file(self):
+        from unittest.mock import Mock, patch
+
+        from hub import Hub, QSaveFile
+
+        class ShortWrite(QSaveFile):
+            def write(self, payload):
+                return super().write(payload[:1])
+
+        file = Path(self.temp.name) / "previous.json"
+        previous = b'[{"phrase":"hello","value":"hello"}]'
+        file.write_bytes(previous)
+        owner = Mock(store=self.db)
+        owner.t.side_effect = lambda ru, en: en
+        with (
+            patch("hub.QFileDialog.getSaveFileName", return_value=(str(file), "")),
+            patch("hub.QSaveFile", ShortWrite),
+            patch("hub.QMessageBox.warning") as warn,
+        ):
+            Hub.exchange(owner, False)
+            warn.assert_called_once()
+            self.assertEqual(file.read_bytes(), previous)
+
+    def test_import_ignores_external_ids(self):
+        self.db.put("snippet", [{"phrase": "пример", "value": "original"}])
+        snippet = self.db.terms("snippet")[0]
+        self.db.put("dict", [dict(snippet, value="imported")], merge=True)
+        self.assertEqual(self.db.terms("snippet"), [snippet])
+        self.assertEqual(self.db.terms("dict")[0]["value"], "imported")
+
+    def test_exchange_round_trip_and_atomic_import(self):
+        import json
+        from unittest.mock import Mock, patch
+
+        from hub import Hub
+
+        self.db.put("dict", [
+            {"phrase": "флоу|редактор", "value": "Flow"},
+            {"phrase": "флоу|программа", "value": "Flow Pro"},
+            {"phrase": "флоу", "value": "FLOW", "scope": "code"},
+            {"phrase": "другой|флоу", "value": "Flow SDK", "scope": "code, editor"},
+        ])
+        self.db.put("snippet", [{"phrase": "письмо", "value": "PRIVATE"}])
+        before = self.db.terms("dict")
+        file = Path(self.temp.name) / "dictionary.json"
+        owner = Mock(store=self.db)
+        owner.confirm.return_value = True
+        owner.t.side_effect = lambda ru, en: en
+        with (
+            patch("hub.QFileDialog.getSaveFileName", return_value=(str(file), "")),
+            patch("hub.QFileDialog.getOpenFileName", return_value=(str(file), "")),
+            patch("hub.QMessageBox.warning") as warn,
+        ):
+            Hub.exchange(owner, False)
+            rows = json.loads(file.read_text(encoding="utf-8"))
+            self.assertEqual(len(rows), len(before))
+            self.assertTrue(all(set(e)=={"phrase","scope","value"} for e in rows))
+            self.assertNotIn("PRIVATE", file.read_text(encoding="utf-8"))
+            self.db.put("dict", [dict(before[0], value="old")])
+            owner.confirm.return_value = False
+            Hub.exchange(owner, True)
+            self.assertEqual(self.db.terms("dict")[0]["value"], "old")
+            owner.confirm.return_value = True
+            for _ in range(2):
+                Hub.exchange(owner, True)
+                warn.assert_not_called()
+                after = self.db.terms("dict")
+                for app in ("", "code", "editor", "telegram"):
+                    self.assertEqual(editing.terms_for(before, app), editing.terms_for(after, app))
+                self.assertEqual([r["phrase"] for r in before], [r["phrase"] for r in after])
+            bad = [{"phrase": "", "value": ""}, {"phrase": "тест", "value": "Test"}]
+            file.write_text(json.dumps(bad), encoding="utf-8-sig")
+            Hub.exchange(owner, True)
+            warn.assert_called_once()
+            self.assertEqual(self.db.terms("dict"), after)
+            self.assertEqual(self.db.terms("snippet")[0]["value"], "PRIVATE")
+
     def test_transaction(self):
         with self.assertRaises(ValueError):
             self.db.put("dict", [dict(phrase="про", value="Pro"), dict(phrase="", value="")])
