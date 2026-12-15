@@ -117,7 +117,7 @@ def repair(text):
     return text
 
 
-def cleanup(text, style):
+def cleanup(text, style, *, add_period=True):
     if style == "code":
         return text
     if re.fullmatch(r"(?i)(?:https?://\S+|\S+@\S+\.\S+)", text):
@@ -183,7 +183,7 @@ def cleanup(text, style):
             text,
         ):
             text += "?"
-        elif style != "chat" or len(text.split()) > 7:
+        elif add_period and (style != "chat" or len(text.split()) > 7):
             text += "."
     return upper(text)
 
@@ -201,13 +201,18 @@ def process(raw, cfg, app, terms, snippets):
     if style == "natural":
         style = CONTEXT.get(app, "natural")
     if cfg["edit"] == "rules":
-        text = cleanup(text, style)
+        options = cfg.get("formats", {}).get(app, ()) if app else ()
+        if "verbatim" in options:
+            return text, False
+        text = cleanup(text, style, add_period="no_period" not in options)
         if style in ("document", "mail", "prompt"):
             text = re.sub(
                 r"(?i)([.!?]) (однако|кроме того|далее|с уважением|следующий шаг|при этом|итак|требования)\b",
                 r"\1\n\n\2",
                 text,
             )
+        if "single" in options:
+            text = re.sub(r"[ \t]*[\r\n]+[ \t]*", " ", text).strip()
     if cfg["edit"] == "openai" and not cfg["local"]:
         try:
             extra = json.loads(cfg["rules"]).get(app, "") if app else ""

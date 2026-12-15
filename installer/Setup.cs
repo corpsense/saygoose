@@ -101,19 +101,32 @@ class Installer
     }
     [STAThread]
     static int Main(string[] args) {
-        if (args.Length == 1 && args[0] == "--verify") {
+        bool verifyGpu = args.Length == 2 && args[0] == "--verify-gpu";
+        if (verifyGpu || (args.Length == 1 && args[0] == "--verify")) {
             string folder = Path.Combine(Path.GetTempPath(), "Flow-" + Guid.NewGuid().ToString("N"));
             root = Path.Combine(folder, "app");
             data = Path.Combine(folder, "data");
             Directory.CreateDirectory(folder);
             try {
-                Install(true, false, Console.WriteLine);
+                if (verifyGpu) {
+                    var model = Path.Combine(data, "models", "tiny");
+                    Directory.CreateDirectory(model);
+                    foreach (string file in new[] {"config.json", "model.bin", "tokenizer.json",
+                                                     "vocabulary.txt", "vocabulary.json", "preprocessor_config.json"}) {
+                        string source = Path.Combine(args[1], file);
+                        if (File.Exists(source)) File.Copy(source, Path.Combine(model, file));
+                    }
+                }
+                Install(true, verifyGpu, Console.WriteLine);
                 var check = new ProcessStartInfo(Path.Combine(root, "Flow.exe"), "--verify");
                 check.UseShellExecute = false;
                 check.EnvironmentVariables["FLOW_HOME"] = data;
                 using (var child = Process.Start(check)) {
                     child.WaitForExit();
-                    return child.ExitCode;
+                    if (child.ExitCode != 0) return child.ExitCode;
+                    string result = File.ReadAllText(Path.Combine(data, "verified.txt"));
+                    Console.WriteLine(result);
+                    return verifyGpu && !result.Contains("\"tiny\": \"CUDA\"") ? 3 : 0;
                 }
             } catch (Exception ex) { Console.Error.WriteLine(ex); return 2; }
             finally {

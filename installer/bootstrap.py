@@ -11,7 +11,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
@@ -25,18 +25,45 @@ def status(text):
 def fetch(folder, entry):
     url, digest = entry
     file = folder / url.rsplit("/", 1)[1]
-    for attempt in range(3):
+    # Only complete ranges are appended. A failed transfer retries the same offset.
+    block = 16 * 1024**2
+    offset = 0
+    total = None
+    attempts = 0
+    while total is None or offset < total:
         try:
-            with urlopen(url, timeout=40) as response, file.open("wb") as target:
-                shutil.copyfileobj(response, target, 1024 * 1024)
-            with file.open("rb") as source:
-                if hashlib.file_digest(source, "sha256").hexdigest() != digest:
-                    raise ValueError(f"SHA-256 mismatch: {file.name}")
-            return file
+            request = Request(url, headers={"Range": f"bytes={offset}-{offset + block - 1}"})
+            with urlopen(request, timeout=40) as response:
+                if response.status == 200:
+                    # An intermediary may ignore Range. Replace, never append, a full reply.
+                    with file.open("wb") as target:
+                        shutil.copyfileobj(response, target, 1024 * 1024)
+                    break
+                header = response.headers.get("Content-Range", "")
+                size = int(header.rsplit("/", 1)[-1])
+                end = min(offset + block, size)
+                if (response.status != 206 or header != f"bytes {offset}-{end - 1}/{size}"
+                        or end <= offset or (total is not None and size != total)):
+                    raise ValueError("Invalid wheel range")
+                data = response.read(block + 1)
+                if len(data) != end - offset:
+                    raise IncompleteRead(data)
+            with file.open("r+b" if offset else "wb") as target:
+                target.seek(offset)
+                target.write(data)
+                target.truncate()
+            offset, total, attempts = end, size, 0
+            if size > 4 * block:
+                status(f"{file.name.split('-')[0]} · {offset * 100 // total}%")
         except (OSError, ValueError, IncompleteRead):
-            if attempt == 2:
+            attempts += 1
+            if attempts >= 6:
                 raise
-            time.sleep(2)
+            time.sleep(min(4, attempts))
+    with file.open("rb") as source:
+        if hashlib.file_digest(source, "sha256").hexdigest() != digest:
+            raise ValueError(f"SHA-256 mismatch: {file.name}")
+    return file
 
 
 def install(folder, gpu):

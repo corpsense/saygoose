@@ -26,6 +26,8 @@ $check = Start-Process -FilePath .\download\FlowSetup.exe -ArgumentList '--verif
 $check.ExitCode
 ```
 
+To check NVIDIA acceleration, pass `--verify-gpu` followed by the path to an existing Whisper Tiny model folder. This downloads CUDA libraries into the temporary installation and requires Tiny to start on CUDA. Run `tests/test_bootstrap.py` to check recovery after a local HTTP disconnect and rejection of an invalid checksum.
+
 After installing Flow, use its bundled interpreter and dependencies to test the source code.
 
 ```powershell

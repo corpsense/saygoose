@@ -255,6 +255,7 @@ class Settings(QDialog):
     progress = Signal(int)
     completed = Signal(str)
     tested = Signal(str)
+    measured = Signal(object)
 
     def __init__(self, parent, section=0):
         super().__init__(parent)
@@ -342,6 +343,7 @@ class Settings(QDialog):
         self.progress.connect(lambda n: self.info.setText(f"{n}%"))
         self.completed.connect(self.downloaded)
         self.tested.connect(self.test_result)
+        self.measured.connect(self.show_advice)
         self.meter = QTimer(self)
         self.meter.timeout.connect(self.show_level)
         self.controls["model"].currentIndexChanged.connect(self.update_model)
@@ -575,7 +577,101 @@ class Settings(QDialog):
         self.test_label.setText(msg)
         self.test_button.setText(self.t("Проверить микрофон", "Test microphone"))
 
+    def measure_pc(self):
+        self.advice_button.setEnabled(False)
+        self.advice_label.setText(self.t("Проверяем память…", "Checking memory…"))
+        self.advice_apply.hide()
+        self.measuring = True
+        stop, measured = self.stop, self.measured
+
+        def run():
+            try:
+                result = models.available_memory()
+            except Exception:
+                result = None
+            if not stop.is_set():
+                try:
+                    measured.emit(result)
+                except RuntimeError:
+                    pass  # The dialog closed while the driver was responding.
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def show_advice(self, memory):
+        if self.stop.is_set():
+            return
+        self.measuring = False
+        self.update_model()
+        if not memory:
+            self.advice_label.setText(
+                self.t("Не удалось проверить память.", "Memory check failed.")
+            )
+            return
+        ram, gpu = memory
+        language = self.controls["language"].currentData()
+        self.proposal = models.recommend(ram, gpu, language)
+        if not self.proposal:
+            self.advice_label.setText(
+                self.t(
+                    "Нет подходящей установленной модели для этого языка и объёма памяти.",
+                    "No installed model matches the language and available memory.",
+                )
+            )
+            return
+        plan = self.proposal
+        names = [models.label(plan["model"])]
+        if plan["model"] != models.GIGA:
+            names.append("CUDA · Auto" if plan["device"] == "auto" else "CPU")
+            names.append(
+                self.controls["profile"].itemText(
+                    self.controls["profile"].findData(plan["profile"])
+                )
+            )
+        else:
+            names.append(self.t("CPU · русский", "CPU · Russian"))
+        power = self.controls["power"].itemText(self.controls["power"].findData(plan["power"]))
+        if power not in names:
+            names.append(power)
+        free = self.t(f"Свободно {ram / 1024:.1f} ГБ ОЗУ", f"{ram / 1024:.1f} GB RAM free")
+        if gpu:
+            free += self.t(f" · {gpu / 1024:.1f} ГБ видеопамяти", f" · {gpu / 1024:.1f} GB VRAM")
+        self.advice_label.setText(" · ".join(names) + "\n" + free)
+        self.advice_apply.setVisible(self.advice_button.isEnabled())
+
+    def apply_advice(self):
+        plan = self.proposal
+        if not plan or self.jobs or not models.ready(plan["model"]):
+            self.advice_apply.hide()
+            self.advice_label.setText(self.t("Повторите подбор.", "Check again."))
+            return
+        for key, value in plan.items():
+            box = self.controls[key]
+            box.setCurrentIndex(box.findData(value))
+        self.controls["review"].setChecked(False)
+        self.proposal = None
+        self.advice_label.setText(
+            self.t(
+                "Проверьте параметры ниже и нажмите «Сохранить».",
+                "Review the options below, then choose Save.",
+            )
+        )
+        self.advice_apply.hide()
+
     def asr(self):
+        self.proposal = None
+        self.measuring = False
+        self.advice_button = button(self.t("Подобрать для ПК", "Check my PC"), self.measure_pc)
+        self.advice_apply = button(self.t("Применить", "Apply"), self.apply_advice, "primary")
+        self.advice_apply.hide()
+        self.box.addLayout(row(self.advice_button, None, self.advice_apply))
+        self.advice_label = label(
+            self.t(
+                "Только установленные модели. Без загрузок.", "Installed models only. No downloads."
+            ),
+            "muted",
+            True,
+        )
+        self.box.addWidget(self.advice_label)
         self.field(
             "power",
             "Режим работы",
@@ -695,6 +791,16 @@ class Settings(QDialog):
             else self.t("Используется облако.", "Using cloud recognition.")
         )
         self.controls["power"].setEnabled(local)
+        self.advice_button.setEnabled(local and not self.measuring and not self.jobs)
+        if self.proposal:
+            self.proposal = None
+            self.advice_apply.hide()
+            self.advice_label.setText(
+                self.t(
+                    "Только установленные модели. Без загрузок.",
+                    "Installed models only. No downloads.",
+                )
+            )
         self.rows["model"].layout().itemAt(0).widget().setText(
             self.t("Модель для других режимов", "Model for other modes")
             if eco
@@ -725,17 +831,25 @@ class Settings(QDialog):
     def load(self):
         name = self.controls["model"].currentData()
         self.jobs.add(name)
+        self.update_model()
         self.controls["model"].setEnabled(False)
         self.loadbtn.setEnabled(False)
         self.savebtn.setEnabled(False)
         self.info.setText("0%")
 
+        progress, completed, stop = self.progress, self.completed, self.stop
+
         def run():
+            error = ""
             try:
-                models.download(name, self.progress.emit, self.stop)
-                self.completed.emit("")
+                models.download(name, progress.emit, stop)
             except Exception as e:
-                self.completed.emit(type(e).__name__)
+                error = type(e).__name__
+            if not stop.is_set():
+                try:
+                    completed.emit(error)
+                except RuntimeError:
+                    pass  # The dialog closed before the last signal.
 
         threading.Thread(target=run, daemon=True).start()
 
@@ -785,21 +899,27 @@ class Settings(QDialog):
                 prompt=self.t("Промт", "Prompt"),
             ),
         )
-        self.group("Инструкции", "Instructions")
-        self.field("chat_model", "Модель OpenAI", "OpenAI model")
-        self.field("prompt", "Свой промт для OpenAI", "Custom OpenAI instructions", "memo")
+        self.group("Профили приложений", "App profiles")
         self.styles = dict(self.cfg.get("styles", {}))
+        self.formats = dict(self.cfg.get("formats", {}))
         self.rules = json.loads(self.cfg["rules"] or "{}")
         self.profiles = button("", self.open_profile)
         self.update_profiles()
         self.box.addWidget(self.profiles)
         self.note(
-            "Для отдельных стилей включите учёт программы в разделе «Приватность». В режиме OpenAI текст и инструкции уходят в облако.",
-            "Allow app context in Privacy for individual styles. OpenAI editing sends text and instructions to the cloud.",
+            "Включите учёт программы в разделе «Приватность». Форматирование доступно в режиме «Локальные правила».",
+            "Enable app context in Privacy. Formatting options apply in Local rules mode.",
+        )
+        self.group("OpenAI", "OpenAI")
+        self.field("chat_model", "Модель OpenAI", "OpenAI model")
+        self.field("prompt", "Свой промт для OpenAI", "Custom OpenAI instructions", "memo")
+        self.note(
+            "В режиме OpenAI текст и инструкции уходят в облако.",
+            "OpenAI editing sends text and instructions to the cloud.",
         )
 
     def update_profiles(self):
-        count = len(self.styles.keys() | self.rules.keys())
+        count = len(self.styles.keys() | self.rules.keys() | self.formats.keys())
         self.profiles.setText(
             self.t("Правила для приложений", "Application rules") + f"  ·  {count}"
         )
@@ -807,12 +927,12 @@ class Settings(QDialog):
     def open_profile(self):
         dlg = QDialog(self)
         dlg.setWindowTitle(self.t("Правила для приложений", "Application rules"))
-        dlg.setMinimumWidth(440)
-        form = layout(dlg, pad=22, gap=12)
+        dlg.setMinimumWidth(460)
+        form = layout(dlg, pad=20, gap=9)
         form.addWidget(label(self.t("Программа без .exe", "Application without .exe")))
         program = Choice()
         program.setEditable(True)
-        known = self.styles.keys() | self.rules.keys()
+        known = self.styles.keys() | self.rules.keys() | self.formats.keys()
         program.addItems(sorted(known) + sorted(editing.CONTEXT.keys() - known))
         form.addWidget(program)
         choice = Choice()
@@ -821,11 +941,40 @@ class Settings(QDialog):
         for i in range(default.count()):
             choice.addItem(default.itemText(i), default.itemData(i))
         form.addLayout(row(label(self.t("Стиль", "Style")), None, choice))
-        form.addWidget(label(self.t("Инструкции для OpenAI", "OpenAI instructions")))
-        instructions = QPlainTextEdit()
-        instructions.setEnabled(not self.controls["local"].isChecked())
-        instructions.setFixedHeight(100)
-        form.addWidget(instructions)
+        form.addWidget(label(self.t("Локальные правила", "Local rules"), "group"))
+        options = {
+            "verbatim": Switch(
+                self.t("Только словарь и заготовки", "Dictionary and snippets only")
+            ),
+            "single": Switch(self.t("Вставлять одной строкой", "Keep on one line")),
+            "no_period": Switch(
+                self.t("Не добавлять точку в конце", "Skip automatic final period")
+            ),
+        }
+        for option in options.values():
+            caption = label(option.accessibleName(), "", True)
+            caption.setBuddy(option)
+            form.addLayout(row((caption, 1), option))
+        for key in ("single", "no_period"):
+            options["verbatim"].toggled.connect(options[key].setDisabled)
+        instructions = QPlainTextEdit(dlg)
+        instructions.setFixedHeight(74)
+        if self.controls["local"].isChecked():
+            instructions.hide()
+        else:
+            form.addWidget(label(self.t("Инструкции для OpenAI", "OpenAI instructions")))
+            form.addWidget(instructions)
+        if not self.controls["context"].isChecked():
+            form.addWidget(
+                label(
+                    self.t(
+                        "Чтобы применить профиль, включите учёт программы в разделе «Приватность».",
+                        "To use this profile, enable app context in Privacy.",
+                    ),
+                    "muted",
+                    True,
+                )
+            )
 
         def app_name():
             return program.currentText().strip().casefold().removesuffix(".exe")
@@ -836,6 +985,10 @@ class Settings(QDialog):
                 return
             for values, value in [
                 (self.styles, choice.currentData()),
+                (
+                    self.formats,
+                    [key for key, box in options.items() if box.isChecked() and box.isEnabled()],
+                ),
                 (self.rules, instructions.toPlainText().strip()),
             ]:
                 if clear or not value:
@@ -853,6 +1006,8 @@ class Settings(QDialog):
             name = app_name()
             choice.setCurrentIndex(max(0, choice.findData(self.styles.get(name))))
             instructions.setPlainText(self.rules.get(name, ""))
+            for key, box in options.items():
+                box.setChecked(key in self.formats.get(name, ()))
             remove.setEnabled(name in known)
             apply.setEnabled(bool(name))
 
@@ -970,7 +1125,11 @@ class Settings(QDialog):
         os.startfile("ms-settings:privacy-microphone")
 
     def values(self):
-        data = dict(styles=self.styles.copy(), rules=json.dumps(self.rules, ensure_ascii=False))
+        data = dict(
+            styles=self.styles.copy(),
+            formats=self.formats.copy(),
+            rules=json.dumps(self.rules, ensure_ascii=False),
+        )
         for k, w in self.controls.items():
             if isinstance(w, ShortcutField):
                 v = w.value
@@ -995,7 +1154,8 @@ class Settings(QDialog):
             import updates
 
             if not updates.INSTALLED:
-                cfg["auto_apply"] = False
+                # The source tree shares prefs with an installed copy but cannot apply updates.
+                cfg["auto_apply"] = self.cfg["auto_apply"]
             if cfg["updates"] and not updates.source_ok(cfg["update_source"]):
                 self.select(7)
                 raise ValueError(self.t("Укажите источник обновлений", "Choose an update source"))

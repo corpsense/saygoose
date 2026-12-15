@@ -43,6 +43,7 @@ DEFAULTS = dict(
     context=False,
     rules="{}",
     styles={},
+    formats={},
     history=True,
     audio=False,
     days=30,

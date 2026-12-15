@@ -2,10 +2,15 @@
 
 import hashlib
 import json
+import os
+import subprocess
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 
 import httpx2 as http
+import psutil
 
 from storage import MODELS
 
@@ -43,6 +48,52 @@ def ready(name):
     return all((folder / f).is_file() for f in ("config.json", "model.bin", "tokenizer.json"))
 
 
+def available_memory() -> tuple[int, int]:
+    """Free RAM and usable first-device CUDA memory in MiB. Never probe on the Qt thread."""
+    ram = psutil.virtual_memory().available // 2**20
+    libraries = Path(sys.executable).parent / "Lib/site-packages/nvidia"
+    if not all(any(libraries.glob("*/bin/" + dll)) for dll in ("cublas64_12.dll", "cudnn64_9.dll")):
+        return ram, 0
+    try:
+        result = subprocess.run(
+            [
+                str(Path(os.environ["SystemRoot"]) / "System32/nvidia-smi.exe"),
+                "--id=0",
+                "--query-gpu=memory.free",
+                "--format=csv,noheader,nounits",
+            ],
+            capture_output=True,
+            timeout=3,
+            check=True,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        return ram, max(0, int(result.stdout.strip()))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return ram, 0
+
+
+def recommend(ram: int, gpu: int, language: str) -> dict | None:
+    """Conservative headroom estimates, not model requirements or performance guarantees."""
+    installed = {name for name in REPOS if ready(name)}
+    for name, vram in (("turbo", 3584), ("large-v3", 6144), ("small", 2048), ("tiny", 1024)):
+        if name in installed and ram >= 2048 and gpu >= vram:
+            if name == "tiny" and language == "ru" and GIGA in installed:
+                break
+            return dict(model=name, device="auto", profile="balanced", power="balanced")
+    order = [("small", 2048), ("turbo", 4096), ("large-v3", 6144), ("tiny", 768)]
+    if language != "en":
+        order.insert(0 if language == "ru" else 3, (GIGA, 1024))
+    for name, memory in order:
+        if name in installed and ram >= memory:
+            return dict(
+                model=name,
+                device="cpu",
+                profile="fast",
+                power="eco" if name == GIGA and ram < 2048 else "balanced",
+            )
+    return None
+
+
 def fetch(client, url, headers=None, cancelled=None):
     cancelled = cancelled or threading.Event()
     for attempt in range(12):
@@ -57,7 +108,12 @@ def fetch(client, url, headers=None, cancelled=None):
                         "content-range", ""
                     ).startswith(expected):
                         raise ValueError("Range unavailable")
-                return response.read()
+                content = bytearray()
+                for block in response.iter_bytes(chunk_size=65536):
+                    if cancelled.is_set():
+                        raise InterruptedError("Загрузка отменена")
+                    content.extend(block)
+                return bytes(content)
         except http.HTTPStatusError as e:
             if e.response.status_code < 500 or attempt == 11:
                 raise
@@ -67,13 +123,24 @@ def fetch(client, url, headers=None, cancelled=None):
         cancelled.wait(min(3, 0.5 + attempt * 0.25))
 
 
+_download_locks = {name: threading.Lock() for name in REPOS}
+
+
 def download(name, progress, cancelled):
-    with http.Client(
-        follow_redirects=True,
-        timeout=22,
-        limits=http.Limits(max_keepalive_connections=10, keepalive_expiry=40),
-    ) as client:
-        _download(client, name, progress, cancelled)
+    # A previous dialog can still be closing its HTTP streams.
+    with (
+        _download_locks[name],
+        http.Client(
+            follow_redirects=True,
+            timeout=22,
+            limits=http.Limits(max_keepalive_connections=10, keepalive_expiry=40),
+        ) as client,
+    ):
+        try:
+            _download(client, name, progress, cancelled)
+        except InterruptedError:
+            if not cancelled.is_set():
+                raise
 
 
 def _download(client, name, progress, cancelled):
@@ -124,18 +191,24 @@ def _download(client, name, progress, cancelled):
                     if cancelled.is_set():
                         return
                     progress(round(100 * (i + 1) / len(offsets)))
+            digest_state = hashlib.sha256()
             with tmp.open("wb") as out:
                 for i in offsets:
-                    out.write((dest / f"{meta['sha']}-{i}.chunk").read_bytes())
-            with tmp.open("rb") as src:
-                digest = hashlib.file_digest(src, "sha256").hexdigest()
-                ok = digest == entry["lfs"]["sha256"]
-                if name == GIGA:
-                    ok = (
-                        ok
-                        and digest
-                        == "0baf443323183ebd8570fdf22c2221820dd37a2d4f2e22cd44ba53c35ea7479a"
-                    )
+                    if cancelled.is_set():
+                        break
+                    data = (dest / f"{meta['sha']}-{i}.chunk").read_bytes()
+                    digest_state.update(data)
+                    out.write(data)
+            if cancelled.is_set():
+                tmp.unlink(missing_ok=True)
+                return
+            digest = digest_state.hexdigest()
+            ok = digest == entry["lfs"]["sha256"]
+            if name == GIGA:
+                ok = (
+                    ok
+                    and digest == "0baf443323183ebd8570fdf22c2221820dd37a2d4f2e22cd44ba53c35ea7479a"
+                )
             for i in offsets:
                 (dest / f"{meta['sha']}-{i}.chunk").unlink()
             if not ok:

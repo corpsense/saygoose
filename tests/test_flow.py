@@ -428,7 +428,107 @@ class LocalData(unittest.TestCase):
         self.assertEqual(self.db.cfg["hold"], "Ctrl+F10")
 
 
+class DownloadRecovery(unittest.TestCase):
+    def test_mid_response_cancel_stops_before_next_chunk(self):
+        import threading
+        from contextlib import nullcontext
+        from unittest.mock import Mock
+
+        import models
+
+        stop = threading.Event()
+        client = Mock()
+        response = Mock()
+
+        def chunks(chunk_size):
+            yield b"start"
+            stop.set()
+            yield b"cancel"
+            self.fail("read past cancellation")
+
+        response.iter_bytes.side_effect = chunks
+        client.stream.return_value = nullcontext(response)
+        with self.assertRaises(InterruptedError):
+            models.fetch(client, "https://flow.invalid", cancelled=stop)
+        response.read.assert_not_called()
+
+    def test_retries_truncated_response(self):
+        import models
+
+        calls = []
+
+        def reply(request):
+            calls.append(request)
+            if len(calls) == 1:
+                raise models.http.ReadError("interrupted")
+            return models.http.Response(200, content=b"complete")
+
+        with models.http.Client(transport=models.http.MockTransport(reply)) as client:
+            self.assertEqual(models.fetch(client, "https://flow.invalid"), b"complete")
+        self.assertEqual(len(calls), 2)
+
+
+class ModelAdvice(unittest.TestCase):
+    def advice(self, available, ram=8192, gpu=0, language="auto"):
+        import models
+
+        with (
+            patch.object(models, "ready", side_effect=lambda name: name in available),
+            patch.object(models, "download", side_effect=AssertionError("unexpected download")),
+        ):
+            return models.recommend(ram, gpu, language)
+
+    def test_prefers_turbo_when_cuda_has_room(self):
+        names = {"tiny", "gigaam-v4", "turbo"}
+        result = self.advice(names, gpu=5000)
+        self.assertEqual((result["model"], result["device"]), ("turbo", "auto"))
+        self.assertEqual(self.advice(names, gpu=300, language="ru")["model"], "gigaam-v4")
+
+    def test_no_download_or_language_change(self):
+        self.assertIsNone(self.advice(set()))
+        self.assertIsNone(self.advice({"gigaam-v4"}, language="en"))
+        self.assertIsNone(self.advice({"turbo"}, ram=800))
+        self.assertEqual(self.advice({"gigaam-v4"})["model"], "gigaam-v4")
+        plan = self.advice({"tiny", "gigaam-v4"}, ram=1500, language="en")
+        self.assertEqual((plan["model"], plan["device"], plan["profile"]), ("tiny", "cpu", "fast"))
+        self.assertNotIn("language", plan)
+
+    def test_lower_memory_estimates_block_large_models(self):
+        self.assertIsNone(self.advice({"large-v3"}, ram=2600, gpu=1200))
+        self.assertEqual(self.advice({"small", "turbo"}, ram=3200)["model"], "small")
+
+
 class TextTest(unittest.TestCase):
+    def test_local_format_is_scoped_and_opt_in(self):
+        cfg = dict(DEFAULTS, formats={"custom": ["single", "no_period"]})
+        phrase = "привет новая строка пока"
+        self.assertIn("\n", editing.process(phrase, cfg, "custom", [], [])[0])
+        cfg["context"] = True
+        self.assertEqual(editing.process(phrase, cfg, "Custom", [], [])[0], "Привет Пока")
+        self.assertIn("\n", editing.process(phrase, cfg, "other", [], [])[0])
+        cfg["edit"] = "off"
+        self.assertEqual(editing.process(phrase, cfg, "custom", [], [])[0], phrase)
+
+    def test_no_period_preserves_questions_and_existing_punctuation(self):
+        cfg = dict(DEFAULTS, context=True, formats={"custom": ["no_period"]})
+        for phrase, target in [
+            ("когда придёшь", "Когда придёшь?"),
+            ("дело...", "Дело..."),
+            ("проверка.", "Проверка."),
+            ("тест", "Тест"),
+        ]:
+            self.assertEqual(editing.process(phrase, cfg, "custom", [], [])[0], target)
+
+    def test_verbatim_respects_dictionary_and_snippet(self):
+        cfg = dict(DEFAULTS, context=True, formats={"custom": ["verbatim"]})
+        term = {"scope": "custom", "phrase": "пример", "value": "myVar"}
+        snippet = {"scope": "", "phrase": "адрес", "value": "A\nB"}
+        self.assertEqual(
+            editing.process("пример новая строка", cfg, "custom", [term], [])[0],
+            "myVar новая строка",
+        )
+        self.assertEqual(editing.process("адрес", cfg, "custom", [], [snippet])[0], "A\nB")
+
     def test_snippets(self):
         s = [dict(phrase="моя почта | моя рабочая почта", value="abc@example.org", scope="")]
         self.assertEqual(editing.process("Моя почта.", DEFAULTS, "", [], s)[0], "abc@example.org")
