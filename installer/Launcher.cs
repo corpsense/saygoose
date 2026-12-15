@@ -9,6 +9,8 @@ class Launcher
     static int Main(string[] args)
     {
         try {
+            if (args.Length==1 && (args[0]=="--uninstall" || args[0]=="--remove-flow"))
+                return Maintenance.Uninstall(args[0]=="--uninstall");
             string root = AppDomain.CurrentDomain.BaseDirectory;
             string python = Path.Combine(root, @".tools\py\pythonw.exe");
             bool test = Array.IndexOf(args, "--verify") >= 0;

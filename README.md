@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>v2.2.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.3.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
 </p>
 
@@ -53,10 +53,10 @@ The installer is unsigned. Open PowerShell in your download folder and run
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 2.2.1 is
+The expected SHA-256 digest for version 2.3.0 is
 
 ```text
-6A779B660223FA417AC4B1B55F2A961ADC108C3CB5ED98FF3DB979A584490B97
+903687157E5A74DA6EF64613E6C3911BED0C1BF7997FFCDB392014694FCFBCDB
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -91,6 +91,12 @@ If the digest differs, do not run the file. Download a fresh copy from this repo
 In **Windows Terminal** or the **classic Windows console**, focus the input pane before you stop recording. Flow types a single line without pressing Enter or changing the clipboard. Review the text before running a command.
 
 Line breaks, tabs and control characters become spaces in the terminal. History keeps the original formatting. Avoid dictating secrets. Terminal password prompts can look like normal input to Windows.
+
+## New in 2.3
+
+**Uninstall from Windows.** Quit Flow from the tray, open Settings → Apps, find Flow and select Uninstall. By default, your settings, history, dictionary, OpenAI key and models stay on the PC. To delete them too, select the checkbox and confirm a second time. Other user files and backup folders from prior installations stay on disk.
+
+Setup 2.3 or later registers the Windows uninstall entry. If you received the app update through the built-in channel from an older installation, run the new installer once to add that entry.
 
 ## New in 2.2.1
 
@@ -149,7 +155,7 @@ Go to **Settings → Transcription**, choose a local model and click **Download*
 
 ## Automatic updates
 
-**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.2.1](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) once to enable automatic updates.
+**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.3.0](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) once to enable automatic updates.
 
 Starting with 2.0.4, installed copies check GitHub at startup and once a day. Flow verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
 

@@ -40,7 +40,7 @@ def compile_exe(name, output, *extra):
         COMPILER, "/nologo", "/target:winexe", "/platform:x64", "/codepage:65001",
         "/win32icon:" + str(APP / "flow.ico"), "/out:" + str(output),
         "/reference:System.IO.Compression.dll", "/reference:System.IO.Compression.FileSystem.dll",
-        *extra, INSTALLER / (name + ".cs")
+        *extra, INSTALLER / (name + ".cs"), INSTALLER / "Maintenance.cs"
     ], check=True)
 
 

@@ -444,6 +444,34 @@ class Settings(QDialog):
                 lambda: self.owner.restore_previous(self, previous),
             )
             self.box.addWidget(self.restore_button)
+        if updates.INSTALLED:
+            self.group("Удаление Flow", "Remove Flow")
+            if (channel.BASE / "flow.files").is_file():
+                self.note(
+                    "Выйдите из Flow через трей и выберите Flow в списке приложений Windows. По умолчанию ваши данные сохранятся.",
+                    "Quit Flow from the tray and select Flow in Windows Apps. Your data is kept by default.",
+                )
+                self.box.addWidget(
+                    button(
+                        self.t("Приложения Windows", "Windows apps"),
+                        self.open_apps,
+                    )
+                )
+            else:
+                self.note(
+                    "Чтобы добавить удаление через Windows, один раз установите Flow 2.3 или новее с GitHub поверх текущей версии.",
+                    "To add Windows uninstall support, run the Flow 2.3 or later installer from GitHub once.",
+                )
+
+    def open_apps(self):
+        import os
+
+        try:
+            os.startfile("ms-settings:appsfeatures")
+        except OSError:
+            self.update_status.setText(
+                self.t("Откройте настройки Windows.", "Open Windows Settings.")
+            )
 
     def note(self, ru, en):
         self.box.addWidget(label(self.t(ru, en), "muted", True))

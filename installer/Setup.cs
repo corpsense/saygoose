@@ -74,6 +74,7 @@ class Installer
         Directory.CreateDirectory(stage);
         try {
             Prepare(stage, gpu, status);
+            Maintenance.Prepare(stage);
             if (Directory.Exists(root)) {
                 if (!File.Exists(Path.Combine(root, "Flow.exe")) || File.Exists(Path.Combine(data, "flow.lock")))
                     throw new IOException("Папка FlowVoice занята. Закройте Flow и повторите установку.");
@@ -88,6 +89,7 @@ class Installer
             CleanWorkspace(stage, Path.GetDirectoryName(root), Path.GetFileName(root) + "-");
         }
         if(test)return;
+        Maintenance.Register();
         using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run",true)){
             if(key!=null && key.GetValue("FlowVoice")!=null)
                 key.SetValue("FlowVoice","\""+Path.Combine(root,"Flow.exe")+"\" --tray");
@@ -126,7 +128,12 @@ class Installer
                     if (child.ExitCode != 0) return child.ExitCode;
                     string result = File.ReadAllText(Path.Combine(data, "verified.txt"));
                     Console.WriteLine(result);
-                    return verifyGpu && !result.Contains("\"tiny\": \"CUDA\"") ? 3 : 0;
+                    if (verifyGpu && !result.Contains("\"tiny\": \"CUDA\"")) return 3;
+                    Maintenance.RemoveFiles(root, data, false);
+                    if (File.Exists(Path.Combine(root,"Flow.exe")) || !File.Exists(Path.Combine(data,"flow.sqlite")))
+                        return 4;
+                    Console.WriteLine("Uninstall kept local data.");
+                    return 0;
                 }
             } catch (Exception ex) { Console.Error.WriteLine(ex); return 2; }
             finally {
