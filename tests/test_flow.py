@@ -85,9 +85,7 @@ class FieldSelection(unittest.TestCase):
 
 
 class ConsoleInput(unittest.TestCase):
-    def terminal(
-        self, host, field, kind, runtime, *, password=False, enabled=True, active=True
-    ):
+    def terminal(self, host, field, kind, runtime, *, password=False, enabled=True, active=True):
         from types import SimpleNamespace
         from unittest.mock import Mock
 
@@ -142,21 +140,15 @@ class ConsoleInput(unittest.TestCase):
             ("CASCADIA_HOSTING_WINDOW_CLASS", "TermControl", 103),
         ]:
             self.assertIsNone(
-                self.terminal(
-                    host, field, native.uia.UIA_TextControlTypeId, (42, handle, 4, 8)
-                )
+                self.terminal(host, field, native.uia.UIA_TextControlTypeId, (42, handle, 4, 8))
             )
 
     def test_classic_console_focus_without_child_handle(self):
         with (
             patch.object(native.win32gui, "GetForegroundWindow", return_value=101),
-            patch.object(
-                native.win32process, "GetWindowThreadProcessId", return_value=(90, 91)
-            ),
+            patch.object(native.win32process, "GetWindowThreadProcessId", return_value=(90, 91)),
             patch.object(native.u, "GetGUIThreadInfo", return_value=1),
-            patch.object(
-                native.win32gui, "GetClassName", return_value="ConsoleWindowClass"
-            ),
+            patch.object(native.win32gui, "GetClassName", return_value="ConsoleWindowClass"),
         ):
             self.assertEqual(native.focus(), (101, 101, 91))
 
@@ -211,9 +203,7 @@ class ConsoleInput(unittest.TestCase):
             patch.object(native, "unicode_input") as direct,
         ):
             self.assertTrue(
-                native.Paste.insert(
-                    Mock(), expected, "Привет\r\nFlow\tEnglish\x1b\x03test\u2028OK"
-                )
+                native.Paste.insert(Mock(), expected, "Привет\r\nFlow\tEnglish\x1b\x03test\u2028OK")
             )
             direct.assert_called_once_with("Привет Flow English test OK")
             selected.return_value = None
@@ -311,6 +301,59 @@ class LocalData(unittest.TestCase):
 
     def add(self):
         self.db.add("этот Тест", "Этот тест.", 2, "turbo", 178, b"sample")
+
+    def test_calendar_periods_include_today_and_start_at_local_midnight(self):
+        from datetime import date, datetime, timedelta
+        from datetime import time as day_time
+
+        today = date.today()
+        for ago in (0, 1, 6, 7, 29, 30):
+            at = datetime.combine(today - timedelta(days=ago), day_time.min)
+            with patch("storage.time.time", return_value=at.timestamp()):
+                self.add()
+        for days, words in [(1, 2), (7, 6), (30, 10), (0, 12)]:
+            self.assertEqual(self.db.stats(days), (words, 60, 0))
+
+    def test_private_settings_are_local_and_transient(self):
+        from types import SimpleNamespace
+
+        from hub import Hub
+
+        self.db.save(dict(local=False, engine="openai", edit="openai", audio=True))
+        win = SimpleNamespace(store=self.db, private=True)
+        cfg = Hub.dictation_cfg(win)
+        self.assertEqual((cfg["engine"], cfg["edit"]), ("local", "rules"))
+        self.assertTrue(cfg["local"] and cfg["private"])
+        self.assertFalse(cfg["history"] or cfg["audio"])
+        win.private = False
+        self.assertEqual(Hub.dictation_cfg(win), self.db.cfg)
+        self.assertEqual(self.db.cfg["engine"], "openai")
+        self.assertTrue(self.db.cfg["audio"] and self.db.cfg["history"])
+
+    def test_private_input_does_not_use_clipboard(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        dest = SimpleNamespace(console=False, identity=(1, 2, 3))
+        with (
+            patch.object(native, "still_safe", return_value=True),
+            patch.object(native, "modifiers", return_value=False),
+            patch.object(native, "focus", return_value=dest.identity),
+            patch.object(native, "unicode_input") as send_text,
+            patch.object(native, "QGuiApplication") as app,
+        ):
+            self.assertTrue(native.Paste.insert(Mock(), dest, "a" * 550 + "\nb", private=True))
+            send_text.assert_called_once_with("a" * 550 + " b")
+            app.clipboard.assert_not_called()
+
+    def test_no_background_previews_outside_practice(self):
+        from pipeline import Session
+
+        for game in (False, True):
+            session = Session("hold", dict(DEFAULTS, game=game), [], [])
+            self.assertFalse(session.wants_preview())
+            session.practice = True
+            self.assertTrue(session.wants_preview())
 
     def test_stats_search(self):
         self.assertEqual(self.db.stats(), (0, 0, 0))
@@ -637,7 +680,9 @@ class LanguageTest(unittest.TestCase):
     def test_cloud_editor_rejects_translated_text(self):
         cfg = dict(DEFAULTS, edit="openai", local=False)
         with patch("cloud.edit", return_value="Как у тебя дела?"):
-            self.assertEqual(editing.process("How are you?", cfg, "", [], []), ("How are you?", True))
+            self.assertEqual(
+                editing.process("How are you?", cfg, "", [], []), ("How are you?", True)
+            )
 
 
 class SoundTest(unittest.TestCase):

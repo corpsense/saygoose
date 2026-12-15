@@ -25,7 +25,7 @@ import audio
 import editing
 import models
 from engine_host import effective
-from settings import Settings
+from settings import Choice, Settings
 from visual import Banner, button, glyph, label, layout, logo, panel, row, scroll, theme
 
 
@@ -39,6 +39,9 @@ class Hub(QMainWindow):
         self.setWindowIcon(logo())
         self.resize(1138, 750)
         self.setMinimumSize(940, 600)
+        self.private = False
+        self.stats_days = 0
+        self.home_dirty = False
         self.current = 0
         self.practice = None
         self.samples = []
@@ -62,6 +65,8 @@ class Hub(QMainWindow):
 
     def showEvent(self, event):
         super().showEvent(event)
+        if self.current == 0 and self.home_dirty:
+            self.navigate(0)
         if hasattr(self, "monitor_timer"):
             self.measure_load()
             self.monitor_timer.start(2000)
@@ -99,8 +104,48 @@ class Hub(QMainWindow):
             ready=self.t("Всегда готов", "Always ready"),
         )
 
+    def dictation_cfg(self) -> dict:
+        cfg = self.store.cfg.copy()
+        if self.private:
+            cfg.update(private=True, local=True, engine="local", history=False, audio=False)
+            if cfg["edit"] == "openai":
+                cfg["edit"] = "rules"
+        return cfg
+
+    def sync_modes(self):
+        self.private_action.setChecked(self.private)
+        self.game_action.setChecked(self.store.cfg["game"])
+        self.private_button.setChecked(self.private)
+        self.tray.setToolTip("Flow · " + self.private_action.text() if self.private else "Flow")
+
+    def toggle_private(self):
+        if self.active or self.practice or QApplication.activeModalWidget():
+            self.sync_modes()
+            self.notify(
+                self.t(
+                    "Завершите запись или закройте диалог", "Finish recording or close the dialog"
+                )
+            )
+            return
+        self.private = not self.private
+        self.last = ""
+        self.last_tap = None
+        self.delivery_id += 1
+        self.sync_modes()
+        if self.current == 0:
+            self.navigate(0)
+        self.warm()
+        if self.private:
+            self.notify(
+                self.t(
+                    "Инкогнито до выхода. Без истории и повтора. Выберите поле до конца диктовки.",
+                    "Incognito until quit. No history or repeat. Choose a field before you stop.",
+                )
+            )
+
     def quick_set(self, key, val):
         if self.active or QApplication.activeModalWidget():
+            self.sync_modes()
             self.notify(
                 self.t(
                     "Сначала завершите запись или закройте диалог",
@@ -115,12 +160,16 @@ class Hub(QMainWindow):
             if cfg["power"] == "eco":
                 changes["power"] = "balanced"
         self.store.save(changes)
+        self.sync_modes()
         self.samples.clear()
         self.navigate(self.current)
         self.warm()
 
     def quick_menu(self):
-        cfg = self.store.cfg
+        self.sync_modes()
+        self.private_action.setEnabled(not self.active and not self.practice)
+        self.game_action.setEnabled(not self.active)
+        cfg = self.dictation_cfg()
         try:
             inputs = audio.devices()
         except Exception:
@@ -187,6 +236,19 @@ class Hub(QMainWindow):
         for i, code in enumerate(["home", "history", "book", "snippets", "general"]):
             if i == 4:
                 left.addStretch()
+                self.private_button = button(
+                    self.t("Инкогнито", "Incognito"),
+                    self.toggle_private,
+                    "nav",
+                    self.t(
+                        "До выхода из Flow, без истории и повтора",
+                        "Until quit, no history or repeat",
+                    ),
+                )
+                self.private_button.setCheckable(True)
+                self.private_button.setIcon(glyph("privacy", self.dark))
+                self.private_button.setIconSize(QSize(20, 20))
+                left.addWidget(self.private_button)
             b = button("  " + self.titles[i], lambda i=i: self.navigate(i), "nav")
             b.setIcon(glyph(code, self.dark))
             b.setIconSize(QSize(20, 20))
@@ -205,6 +267,14 @@ class Hub(QMainWindow):
             self.menu.deleteLater()
         self.menu = QMenu(self)
         self.menu.addAction(self.t("Открыть Flow", "Open Flow"), self.open_window)
+        self.private_action = self.menu.addAction(self.t("Инкогнито", "Incognito"))
+        self.private_action.setCheckable(True)
+        self.private_action.triggered.connect(self.toggle_private)
+        self.game_action = self.menu.addAction(self.t("Игровой режим", "Game mode"))
+        self.game_action.setCheckable(True)
+        self.game_action.triggered.connect(lambda on: self.quick_set("game", on))
+        self.sync_modes()
+        self.menu.addSeparator()
         self.mode_menu = self.menu.addMenu(self.t("Режим работы", "Performance"))
         self.model_menu = self.menu.addMenu(self.t("Локальная модель", "Local model"))
         self.mic_menu = self.menu.addMenu(self.t("Микрофон", "Microphone"))
@@ -292,12 +362,14 @@ class Hub(QMainWindow):
             self.tray.showMessage("Flow", msg, QSystemTrayIcon.Information, 3500)
 
     def home(self):
-        cfg = self.store.cfg
+        self.home_dirty = False
+        cfg = self.dictation_cfg()
+        any_history = bool(self.store.records(limit=1))
         self.body.addLayout(
             row(
                 label(
                     self.t("Диктовка", "Dictation")
-                    if self.store.stats()[0]
+                    if any_history or self.private
                     else self.t("Добро пожаловать в Flow", "Welcome to Flow"),
                     "title",
                 ),
@@ -311,7 +383,17 @@ class Hub(QMainWindow):
         col = layout(gap=16)
         local = cfg["engine"] == "local"
         missing = local and not models.ready(effective(cfg)["model"])
-        if missing:
+        if self.private and not missing:
+            banner = Banner(
+                self.t("Инкогнито до выхода", "Incognito until quit"),
+                self.t(
+                    "Только локально. Без истории и повтора. Выберите поле до остановки, иначе текст пропадёт. Вставка в одну строку без буфера обмена.",
+                    "Local only. No history or repeat. Choose a field before stopping or text is discarded. Single-line input bypasses the clipboard.",
+                ),
+                self.t("Выключить", "Turn off"),
+                self.toggle_private,
+            )
+        elif missing:
             banner = Banner(
                 self.t("Выберите модель", "Choose a model"),
                 self.t(
@@ -369,7 +451,11 @@ class Hub(QMainWindow):
             row(
                 label(self.t("Режим работы", "Performance"), "muted"),
                 None,
-                button(self.modes()[cfg["power"]], lambda: self.settings(2), "link"),
+                button(
+                    self.t("Игровой", "Game") if cfg["game"] else self.modes()[cfg["power"]],
+                    lambda: self.settings(0 if cfg["game"] else 2),
+                    "link",
+                ),
             )
         )
         col.addWidget(setup)
@@ -377,24 +463,37 @@ class Hub(QMainWindow):
         stats = panel("stats")
         stats.setMinimumWidth(185)
         right = layout(stats, pad=20, gap=6)
-        words, wpm, saved = self.store.stats()
-        for value, text in zip(
-            [words, wpm, saved],
-            [
-                self.t("слов продиктовано", "words dictated"),
-                self.t("слов в минуту", "words per minute"),
-                self.t("минут сэкономлено", "minutes saved"),
-            ],
+        self.period = Choice()
+        self.period.setAccessibleName(self.t("Период статистики", "Statistics period"))
+        for days, ru, en in (
+            (0, "Всё время", "All time"),
+            (1, "Сегодня", "Today"),
+            (7, "7 дней", "7 days"),
+            (30, "30 дней", "30 days"),
         ):
-            right.addWidget(label(f"{value:,}".replace(",", " "), "value"))
+            self.period.addItem(self.t(ru, en), days)
+        self.period.setCurrentIndex(self.period.findData(self.stats_days))
+        self.period.currentIndexChanged.connect(self.refresh_stats)
+        right.addWidget(self.period)
+        self.stat_values = []
+        for text in (
+            self.t("слов продиктовано", "words dictated"),
+            self.t("слов в минуту", "words per minute"),
+            self.t("минут сэкономлено", "minutes saved"),
+        ):
+            self.stat_values.append(label("", "value"))
+            right.addWidget(self.stat_values[-1])
             right.addWidget(label(text, "muted", True))
             right.addStretch()
         right.addWidget(panel("line"))
         right.addWidget(
             label(self.t("По сохранённой истории", "Based on saved history"), "muted", True)
         )
+        self.refresh_stats()
         top.addWidget(stats, 3)
         self.body.addLayout(top)
+        if self.private:
+            return
         self.body.addLayout(
             row(
                 label(self.t("ПОСЛЕДНИЕ ДИКТОВКИ", "RECENT DICTATIONS"), "section"),
@@ -403,6 +502,42 @@ class Hub(QMainWindow):
             )
         )
         self.cards(self.body, self.store.records(limit=5), True)
+
+    def refresh_stats(self):
+        self.stats_days = self.period.currentData()
+        for widget, value in zip(self.stat_values, self.store.stats(self.stats_days)):
+            widget.setText(f"{value:,}".replace(",", " "))
+
+    def practice_step(self, completed=None):
+        cfg = self.dictation_cfg()
+        if completed:
+            self.practiced.add(completed)
+        hold, toggle, cancel = (cfg[k] for k in ("hold", "toggle", "cancel"))
+        if "hold" not in self.practiced:
+            title = self.t("Короткая фраза", "Short phrase")
+            hint = self.t(
+                f"Зажмите {hold}, скажите «Привет, Flow» и отпустите. Для отмены нажмите {cancel}.",
+                f"Hold {hold}, say “Hello, Flow” and release. Press {cancel} to cancel.",
+            )
+        elif "toggle" not in self.practiced:
+            title = self.t("Без удержания", "Hands-free")
+            hint = self.t(
+                f"Нажмите {toggle}, скажите ещё одну фразу и снова нажмите {toggle}.",
+                f"Press {toggle}, say another phrase and press {toggle} again.",
+            )
+            if hold == "Ctrl+Win":
+                hint = self.t(
+                    f"Дважды быстро нажмите Ctrl + Win и говорите. Для остановки нажмите один раз. Также работает {toggle}.",
+                    f"Double-tap Ctrl + Win and speak. Press it once to finish. {toggle} works too.",
+                )
+        else:
+            title = self.t("Оба режима освоены", "Both modes complete")
+            hint = self.t(
+                "Теперь попробуйте в другом приложении. Выберите поле до конца диктовки.",
+                "Try another app next. Choose a text field before you stop dictating.",
+            )
+        self.practice_title.setText(title)
+        self.practice_hint.setText(hint)
 
     def practice_window(self):
         if self.practice is not None:
@@ -414,23 +549,12 @@ class Hub(QMainWindow):
         d.resize(620, 430)
         d.setWindowTitle(self.t("Пробная диктовка", "Try dictating"))
         box = layout(d, pad=24, gap=15)
-        cfg = self.store.cfg
-        box.addWidget(label(self.t("Попробуйте говорить", "Try speaking"), "title"))
-        box.addWidget(
-            label(
-                self.t(
-                    f"Удерживайте Ctrl + Win и отпустите для вставки. Для длинной записи быстро нажмите Ctrl + Win дважды, затем один раз для завершения. Также работает {cfg['toggle']}. Esc отменяет запись.",
-                    f"Hold Ctrl + Win and release to insert. Double-tap to record hands-free, then press once to finish. {cfg['toggle']} also works. Esc cancels.",
-                )
-                if cfg["hold"] == "Ctrl+Win"
-                else self.t(
-                    f"Удерживайте {cfg['hold']} или нажмите {cfg['toggle']} для начала и ещё раз для завершения. Esc отменяет запись.",
-                    f"Hold {cfg['hold']} or press {cfg['toggle']} to start and again to stop. Esc cancels.",
-                ),
-                "",
-                True,
-            )
-        )
+        self.practice_title = label("", "title", True)
+        self.practice_hint = label("", "", True)
+        box.addWidget(self.practice_title)
+        box.addWidget(self.practice_hint)
+        self.practiced = set()
+        self.practice_step()
         self.practice_input = QPlainTextEdit()
         self.practice_input.setPlaceholderText(
             self.t("Результат появится здесь", "Your text will appear here")
@@ -438,8 +562,8 @@ class Hub(QMainWindow):
         box.addWidget(self.practice_input)
         self.practice_metrics = label(
             self.t(
-                "Проба не записывается в историю. Используется выбранный движок.",
-                "This test uses your selected engine and is excluded from history.",
+                "Пробные фразы не записываются в историю.",
+                "Practice phrases are excluded from history.",
             ),
             "muted",
             True,
@@ -654,7 +778,7 @@ class Hub(QMainWindow):
         def retry():
             args = (
                 e["raw"],
-                self.store.cfg.copy(),
+                self.dictation_cfg(),
                 "",
                 self.store.terms("dict"),
                 self.store.terms("snippet"),

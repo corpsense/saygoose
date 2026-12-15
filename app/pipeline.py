@@ -30,6 +30,10 @@ class Session:
         self.partial = None
         self.reviewed = False
 
+    def wants_preview(self) -> bool:
+        # Only the practice window displays partial transcripts.
+        return self.practice and self.cfg["engine"] == "local"
+
     def stamp(self, name, at=None):
         self.times.setdefault(name, round(1000 * ((at or now()) - self.started), 1))
 
@@ -94,7 +98,7 @@ class Pipeline(QObject):
                 total += len(x)
                 if s.cfg["audio"] and s.cfg["history"]:
                     archive.append(x)
-                level = float(np.sqrt(np.mean(np.square(x))))
+                level = float(np.sqrt(np.mean(np.square(x)))) if s.wants_preview() else 0
                 if next_preview is None and level > 0.002:
                     s.stamp("signal")
                     # Give the decoder speech, not just leading silence and the first phoneme.
@@ -110,7 +114,7 @@ class Pipeline(QObject):
                 elif (
                     next_preview is not None
                     and count >= next_preview * RATE
-                    and s.cfg["engine"] == "local"
+                    and s.wants_preview()
                     and (not s.partial or s.partial.done())
                     and (self.speech.device == "CUDA" or s.cfg["model"] == GIGA)
                     and (level > 0.002 or attempts == 0)

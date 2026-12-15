@@ -145,7 +145,10 @@ class Flow(Hub):
         if event == "downloaded":
             if dialog is not None:
                 if self.active:
-                    status("Завершите запись и повторите проверку.", "Finish dictation and check again.")
+                    status(
+                        "Завершите запись и повторите проверку.",
+                        "Finish dictation and check again.",
+                    )
                     return
                 self.pending_update = (*data, False)
                 dialog.reject()
@@ -206,17 +209,21 @@ class Flow(Hub):
         threading.Thread(target=download, daemon=True).start()
 
     def arm_idle(self):
-        mode = self.store.cfg["power"]
+        mode = "eco" if self.store.cfg["game"] else self.store.cfg["power"]
         self.idle.stop()
         if mode != "ready" and not self.shutting:
             self.idle.start(30000 if mode == "eco" else 300000)
 
     def sleep_engine(self):
-        if self.active or self.shutting or self.store.cfg["power"] == "ready":
+        if (
+            self.active
+            or self.shutting
+            or (self.store.cfg["power"] == "ready" and not self.store.cfg["game"])
+        ):
             return
         self.sound_guard.close()
         self.pipe.worker.submit(self.pipe.speech.close)
-        cfg = effective(self.store.cfg)
+        cfg = effective(self.dictation_cfg())
         name = models.label(cfg["model"]) if cfg["engine"] == "local" else "OpenAI"
         self.status = name + self.t("  ·  В ожидании", "  ·  Standby")
         if self.current == 0:
@@ -227,18 +234,23 @@ class Flow(Hub):
         if (
             not force
             and "--verify" not in sys.argv
-            and self.store.cfg["power"] != "ready"
             and (
-                self.store.cfg["power"] == "eco" or ("--tray" in sys.argv and not self.isVisible())
+                self.store.cfg["game"]
+                or self.store.cfg["power"] == "eco"
+                or (
+                    self.store.cfg["power"] != "ready"
+                    and "--tray" in sys.argv
+                    and not self.isVisible()
+                )
             )
         ):
             self.sleep_engine()
             return
         self.status = self.t("Подготовка модели…", "Warming up…")
-        self.pipe.warm(self.store.cfg.copy())
+        self.pipe.warm(self.dictation_cfg())
 
     def warmed(self, cfg, result):
-        if cfg != self.store.cfg:
+        if cfg != self.dictation_cfg():
             return
         cfg = effective(cfg)
         if result in ("CPU", "CUDA"):
@@ -268,7 +280,7 @@ class Flow(Hub):
             self.overlay.display("error", self.store.cfg, type(e).__name__)
 
     def handle(self, action):
-        cfg = self.store.cfg
+        cfg = self.dictation_cfg()
         s = self.active
         now = time.perf_counter()
         from_pair = action == "pair_down"
@@ -306,7 +318,9 @@ class Flow(Hub):
             return
         self.delivery_id += 1
         if action == "repeat":
-            if self.last:
+            if self.private:
+                self.overlay.display("error", cfg, self.t("Повтор отключён", "Repeat disabled"))
+            elif self.last:
                 dest = native.target(cfg["context"])
                 self.deliver(dest, self.last)
             else:
@@ -333,7 +347,9 @@ class Flow(Hub):
             and previous[1] == s.practice
         ):
             s.mode = "toggle"
+        if s.mode == "toggle":
             s.capture.hands_free = True
+            s.capture.stop_key = cfg["hold"] if from_pair else cfg["toggle"]
         self.overlay.display("listening", cfg, capture=s.capture)
         s.stamp("widget")
         self.warm_if_needed()
@@ -371,7 +387,7 @@ class Flow(Hub):
             self.sound_guard.start(self.active.cfg)
             self.ducked = True
         if self.pipe.speech.loaded is None or self.t("В ожидании", "Standby") in self.status:
-            self.pipe.warm(self.store.cfg.copy())
+            self.pipe.warm(self.dictation_cfg())
 
     def check_window(self):
         session = self.active
@@ -430,7 +446,7 @@ class Flow(Hub):
         self.active = None
         self.keys.remove("cancel")
         self.arm_idle()
-        if not s.practice:
+        if not s.practice and not s.cfg.get("private"):
             self.last = data["text"]
         if data.pop("fallback"):
             self.notify(
@@ -443,6 +459,7 @@ class Flow(Hub):
         if s.practice:
             if self.practice and self.practice_input.hasFocus():
                 self.practice_input.insertPlainText(data["text"])
+                self.practice_step(s.mode)
                 s.stamp("insert")
                 self.measure(s)
                 self.overlay.display("success", self.store.cfg, self.t("Готово", "Done"))
@@ -450,15 +467,19 @@ class Flow(Hub):
                 self.overlay.display("error", s.cfg, self.t("Поле изменилось", "Focus changed"))
             return
         saved = False
-        try:
-            self.store.add(**data)
-            saved = self.store.cfg["history"]
-        except Exception:
-            self.notify(self.t("Не удалось сохранить историю", "Could not save history"))
+        if s.cfg["history"] and self.store.cfg["history"]:
+            try:
+                self.store.add(**data)
+                saved = True
+            except Exception:
+                self.notify(self.t("Не удалось сохранить историю", "Could not save history"))
         self.deliver(None if s.focus_lost else s.target, data["text"], s, saved=saved)
-        if self.current == 0:
-            self.navigate(0)
-        elif self.current == 1:
+        if saved and self.current == 0:
+            if self.isVisible():
+                self.navigate(0)
+            else:
+                self.home_dirty = True
+        elif saved and self.current == 1:
             self.render_records()
         self.signal()
 
@@ -470,14 +491,24 @@ class Flow(Hub):
         if s is None and native.modifiers() and attempt < 25:
             QTimer.singleShot(20, lambda: self.deliver(target, text, s, attempt + 1, token))
             return
+        private = bool(s and s.cfg.get("private"))
         try:
-            sent = target is not None and self.paste.insert(target, text)
+            if private:
+                sent = target is not None and self.paste.insert(target, text, private=True)
+            else:
+                sent = target is not None and self.paste.insert(target, text)
         except Exception:
             sent = False
         if sent:
             self.overlay.display("success", self.store.cfg, self.t("Готово", "Done"))
             if s:
                 s.stamp("insert")
+        elif private:
+            self.overlay.display(
+                "error",
+                s.cfg,
+                self.t("Не вставлено · без сохранения", "Not inserted · discarded"),
+            )
         elif saved:
             self.overlay.display(
                 "saved", self.store.cfg, self.t("Сохранено в истории", "Saved to history")

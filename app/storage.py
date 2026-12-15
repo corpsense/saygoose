@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import time
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from channel import SOURCE
@@ -16,6 +17,7 @@ DEFAULTS = dict(
     background=True,
     startup=False,
     power="balanced",
+    game=False,
     duck=True,
     reduction=50,
     updates=True,
@@ -87,7 +89,9 @@ class Store:
         if self.db.execute("PRAGMA user_version").fetchone()[0] < 3:
             # Older versions had no default update channel. Preserve custom channels.
             with self.db:
-                source = self.db.execute("SELECT value FROM prefs WHERE key='update_source'").fetchone()
+                source = self.db.execute(
+                    "SELECT value FROM prefs WHERE key='update_source'"
+                ).fetchone()
                 if not source or not json.loads(source[0]):
                     self.db.execute(
                         "DELETE FROM prefs WHERE key IN ('updates','auto_apply','update_source')"
@@ -151,10 +155,16 @@ class Store:
             )
         )
 
-    def stats(self):
-        words, seconds = self.db.execute(
-            "SELECT coalesce(sum(words),0),coalesce(sum(duration),0) FROM history"
-        ).fetchone()
+    def stats(self, days: int = 0):
+        sql = "SELECT coalesce(sum(words),0),coalesce(sum(duration),0) FROM history"
+        args = ()
+        if days:
+            today = date.today()
+            start = today - timedelta(days=days - 1)
+            end = today + timedelta(days=1)
+            args = tuple(datetime.combine(d, datetime.min.time()).timestamp() for d in (start, end))
+            sql += " WHERE at >= ? AND at < ?"
+        words, seconds = self.db.execute(sql, args).fetchone()
         return (
             words,
             round(60 * words / seconds) if seconds else 0,

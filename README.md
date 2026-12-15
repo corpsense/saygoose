@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>v2.0.4</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.1.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
 </p>
 
@@ -53,10 +53,10 @@ The installer is unsigned. Open PowerShell in your download folder and run
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 2.0.4 is
+The expected SHA-256 digest for version 2.1.0 is
 
 ```text
-8A8A4320721BE44E15A02AA3E1EB202CAB1D5A0D64C04AF6F26BB0D213B3EDC0
+CAC8987AA6BD13611229D6CA92EFD83B377858213E4740036B23A7AE49AE096E
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -91,6 +91,13 @@ If the digest differs, do not run the file. Download a fresh copy from this repo
 In **Windows Terminal** or the **classic Windows console**, focus the input pane before you stop recording. Flow types a single line without pressing Enter or changing the clipboard. Review the text before running a command.
 
 Line breaks, tabs and control characters become spaces in the terminal. History keeps the original formatting. Avoid dictating secrets. Terminal password prompts can look like normal input to Windows.
+
+## New in 2.1
+
+- Practice short phrases and hands-free recording in two steps. The overlay shows the actual stop shortcut, including custom bindings.
+- Filter Home statistics by today, 7 days, 30 days or all saved history.
+- Turn on **Game mode** from the tray or General settings. The overlay updates at up to 15 fps. Flow unloads the model after 30 seconds idle, even in Always ready. The next dictation may take longer.
+- Turn on **Incognito** in the sidebar or tray until you switch it off or quit. It requires an installed local model. Flow keeps these dictations out of cloud processing, history, audio storage and repeat. Text goes directly to the target in one line without using the clipboard. **If no eligible field is focused when you stop, the text cannot be recovered.** Previous history stays available. The destination app can still save text.
 
 ## Make Flow your own
 
@@ -131,7 +138,7 @@ Go to **Settings → Transcription**, choose a local model and click **Download*
 
 ## Automatic updates
 
-**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.0.4](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) once to enable automatic updates.
+**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.1.0](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) once to enable automatic updates.
 
 Starting with 2.0.4, installed copies check GitHub at startup and once a day. Flow verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
 

@@ -4,8 +4,8 @@ from time import perf_counter
 
 import win32api
 import win32gui
-from PySide6.QtCore import QPropertyAnimation, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QFont, QPainter
+from PySide6.QtCore import QPointF, QPropertyAnimation, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QWidget
 
 from visual import ui_family
@@ -42,7 +42,10 @@ class Overlay(QWidget):
         self.dest = 1
         self.monitor = None
         self.message = ""
-        self.locked = False
+        self.stop_key = ""
+        self.font_ui = QFont(ui_family())
+        self.font_ui.setPixelSize(13)
+        self.font_ui.setWeight(QFont.Medium)
         self.envelope = 0.0
         self.started = 0
 
@@ -81,6 +84,8 @@ class Overlay(QWidget):
 
     def display(self, state, cfg, message="", capture=None):
         self.expiry.stop()
+        if cfg.get("game"):
+            cfg = dict(cfg, motion=False)
         self.cfg, self.state, self.message = cfg, state, message
         if state == "listening":
             self.started = perf_counter()
@@ -94,13 +99,18 @@ class Overlay(QWidget):
             self.locate()
         area = self.monitor.availableGeometry()
         scale = cfg["size"] / 100
-        self.locked = bool(getattr(capture, "hands_free", False))
-        self.resize(
-            round(
-                max(264 if self.locked else 172 if capture else 114, len(message) * 8 + 38) * scale
-            ),
-            round(38 * scale),
-        )
+        self.stop_key = getattr(capture, "stop_key", "").replace("+", " + ")
+        metrics = QFontMetricsF(self.font_ui)
+        width = 78
+        if capture:
+            width = 154 + (23 if cfg.get("private") else 0)
+            if self.stop_key:
+                width += 32 + metrics.horizontalAdvance(self.stop_key)
+        elif message:
+            width = max(
+                100, metrics.horizontalAdvance(message) + (58 if state == "success" else 38)
+            )
+        self.resize(min(area.width() - 24, round(width * scale)), round(38 * scale))
         x, y = area.center().x() - self.width() // 2, area.bottom() - self.height() - 16
         if cfg["position"] != "bottom":
             y = area.center().y() - self.height() // 2
@@ -110,7 +120,9 @@ class Overlay(QWidget):
             self.setWindowOpacity(0.01 if cfg["motion"] else 1)
             self.show()
         self.animate(1)
-        self.clock.start(16 if cfg["motion"] else 60)
+        self.clock.stop()
+        if capture or (state == "processing" and cfg["motion"]):
+            self.clock.start(67 if cfg.get("game") else 16 if cfg["motion"] else 60)
         if state not in ("listening", "recording", "processing"):
             self.expiry.start(500 if state in ("success", "cancelled") else 2600)
         self.update()
@@ -135,42 +147,53 @@ class Overlay(QWidget):
         p.setBrush(QColor(20, 20, 20, 248))
         p.drawRoundedRect(QRectF(0, 0, width, 38), 19, 19)
         p.setBrush(QColor("#fafafa"))
+        p.setFont(self.font_ui)
         if self.message:
+            offset = 0
+            if self.state == "success":
+                p.setPen(QPen(QColor("white"), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+                p.drawLine(QPointF(17, 19), QPointF(21, 23))
+                p.drawLine(QPointF(21, 23), QPointF(29, 15))
+                offset = 20
             p.setPen(QColor("white"))
-            f = QFont(ui_family())
-            f.setPixelSize(13)
-            p.setFont(f)
-            p.drawText(QRectF(3, 0, width - 6, 38), Qt.AlignCenter, self.message)
+            message = p.fontMetrics().elidedText(
+                self.message, Qt.ElideRight, int(width - 24 - offset)
+            )
+            p.drawText(QRectF(offset, 0, width - offset, 38), Qt.AlignCenter, message)
         elif self.state == "processing":
             for i in range(3):
                 dy = sin(perf_counter() * 10 - i) * 3 if self.cfg["motion"] else 0
                 p.drawEllipse(QRectF(width / 2 - 13 + i * 10, 16 + dy, 5, 5))
         else:
             seconds = int(max(0, perf_counter() - self.started))
-            f = QFont(ui_family())
-            f.setPixelSize(13)
-            f.setWeight(QFont.Medium)
-            p.setFont(f)
+            if self.cfg.get("private"):
+                p.setPen(QPen(QColor("white"), 1.6))
+                p.setBrush(Qt.NoBrush)
+                p.drawRoundedRect(QRectF(18, 12, 8, 11), 4, 4)
+                p.setPen(Qt.NoPen)
+                p.setBrush(QColor("white"))
+                p.drawRoundedRect(QRectF(16, 18, 12, 9), 2, 2)
+                p.translate(23, 0)
+                width -= 23
             p.setPen(QColor("#f4f4f4"))
             p.drawText(
-                QRectF(103, 0, 60, 38), Qt.AlignCenter, f"{seconds // 60:02}:{seconds % 60:02}"
+                QRectF(93, 0, 54, 38), Qt.AlignCenter, f"{seconds // 60:02}:{seconds % 60:02}"
             )
             p.setPen(Qt.NoPen)
-            if self.locked:
-                p.setBrush(QColor("#ffffff"))
-                p.drawRoundedRect(QRectF(169, 14.5, 9, 9), 2, 2)
+            if self.stop_key:
+                p.setBrush(QColor("#393939"))
+                p.drawRoundedRect(QRectF(152, 6, width - 159, 26), 13, 13)
+                p.setBrush(QColor("#fafafa"))
+                p.drawRoundedRect(QRectF(161, 15, 8, 8), 2, 2)
                 p.setPen(QColor("#fafafa"))
-                f = QFont(ui_family())
-                f.setPixelSize(13)
-                p.setFont(f)
-                p.drawText(QRectF(180, 0, width - 190, 38), Qt.AlignCenter, "Ctrl + Win")
+                p.drawText(QRectF(173, 0, width - 186, 38), Qt.AlignCenter, self.stop_key)
                 p.setPen(Qt.NoPen)
-            center = 56
+            center = 52
             for i, v in enumerate(self.wave):
                 shade = 190 + int(65 * v)
                 p.setBrush(QColor(shade, shade, shade))
                 h = 3 + 20 * v
-                p.drawRoundedRect(QRectF(center - 41 + 4 * i, 19 - h / 2, 2.4, h), 1.2, 1.2)
+                p.drawRoundedRect(QRectF(center - 36 + 3.5 * i, 19 - h / 2, 2.4, h), 1.2, 1.2)
         p.end()
         if self.capture is not None and getattr(self.capture, "painted", None) is None:
             self.capture.painted = perf_counter()

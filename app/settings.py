@@ -401,7 +401,9 @@ class Settings(QDialog):
 
         self.box.addWidget(label("Flow  " + updates.VERSION, "headline"))
         self.field("updates", "Проверять при запуске и раз в сутки", "Check at startup and daily")
-        self.field("auto_apply", "Скачивать и устанавливать при выходе", "Download and install on quit")
+        self.field(
+            "auto_apply", "Скачивать и устанавливать при выходе", "Download and install on quit"
+        )
         self.controls["auto_apply"].setEnabled(updates.INSTALLED and self.cfg["updates"])
         self.controls["updates"].toggled.connect(
             lambda on: self.controls["auto_apply"].setEnabled(on and updates.INSTALLED)
@@ -420,8 +422,12 @@ class Settings(QDialog):
         if field.text() == channel.SOURCE:
             field.clear()
         field.setPlaceholderText(self.t("GitHub · по умолчанию", "GitHub · default"))
-        field.setToolTip(self.t("Оставьте пустым для GitHub. Можно указать папку или HTTPS.",
-                                "Leave blank for GitHub, or specify a folder or HTTPS URL."))
+        field.setToolTip(
+            self.t(
+                "Оставьте пустым для GitHub. Можно указать папку или HTTPS.",
+                "Leave blank for GitHub, or specify a folder or HTTPS URL.",
+            )
+        )
         self.check_update = button(
             self.t("Проверить сейчас", "Check now"),
             lambda: self.owner.check_release(self.release_source(), self),
@@ -475,6 +481,11 @@ class Settings(QDialog):
     def general(self):
         self.field("startup", "Запускать при входе в Windows", "Start at sign-in")
         self.field("background", "При закрытии оставаться в трее", "Keep running in tray")
+        self.field("game", "Игровой режим", "Game mode")
+        self.note(
+            "Виджет до 15 кадров/с, без анимаций перехода. Модель выгружается через 30 секунд простоя даже в режиме «Всегда готов». Следующая диктовка может занять больше времени.",
+            "Up to 15 fps, no overlay transitions. Unload the model after 30 seconds idle even in Always ready. The next dictation may take longer.",
+        )
         self.group("Интерфейс", "Interface")
         self.field(
             "ui", "Язык интерфейса", "Interface language", {"ru": "Русский", "en": "English"}
@@ -925,6 +936,10 @@ class Settings(QDialog):
         self.field("history", "Сохранять историю", "Keep history")
         self.field("days", "Срок в днях · 0 без ограничения", "Days · 0 unlimited", (0, 3650))
         self.field("audio", "Сохранять аудио в истории", "Save audio with history")
+        self.note(
+            "Инкогнито включается в трее до выхода из Flow. Диктовка локальная, без истории, аудиофайлов и повтора. Вставка в одну строку без буфера обмена. При отсутствии поля текст пропадёт.",
+            "Enable Incognito in the tray until you quit Flow. Local dictation only, no history, audio files or repeat. Single-line input bypasses the clipboard. Without a target, text is discarded.",
+        )
         self.group("OpenAI", "OpenAI")
         self.note(
             "Ключ хранится в диспетчере учётных данных Windows. Пустое поле оставляет ключ без изменений.",

@@ -244,11 +244,12 @@ class Paste:
                 else:
                     clip.clear()
 
-    def insert(self, expected, text):
+    def insert(self, expected, text, *, private=False):
         if not text or not still_safe(expected) or modifiers():
             return False
         self.restore()
-        if expected.console:
+        if expected.console or private:
+            # Private sessions also use single-line input to avoid clipboard history.
             # Line breaks can execute a command. Tabs and escape/control
             # characters can also trigger actions in interactive shells.
             line = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", text).strip()
