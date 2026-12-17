@@ -492,7 +492,17 @@ KEYS = {name.lower(): vk for vk, name in KEY_NAMES.items()}
 KEYS["escape"] = 27
 MOD = {"ctrl": 2, "alt": 1, "shift": 4, "win": 8}
 CTRL_WIN = (10, 0)
+MENU_MASK = 0xE8  # Unassigned Win32 virtual key.
 STANDALONE = {19, 27, 35, 36, 45, *range(112, 136)}
+
+
+def mask_start_menu():
+    """Mark Win as used in a chord without releasing any physical modifiers."""
+    try:
+        send([Input(kind=1, vk=MENU_MASK, flags=flag) for flag in (0, wc.KEYEVENTF_KEYUP)])
+    except OSError:
+        # Windows can refuse synthetic input into an elevated application.
+        pass
 
 
 def shortcut_name(mask: int, vk: int = 0) -> str:
@@ -622,6 +632,7 @@ class Hotkeys(QAbstractNativeEventFilter):
             return
         if not self.pair_down:
             self.pair_down = True
+            mask_start_menu()
             self.callback("pair_down")
 
     def remove(self, name):
@@ -672,6 +683,8 @@ class Hotkeys(QAbstractNativeEventFilter):
             if ((msg.lParam >> 16) & 65535) != vk or (msg.lParam & 15) != mask:
                 return False, 0
             if name == "hold" and (mask, vk) == CTRL_WIN:
+                # Take the earliest opportunity to mask Win, including quick double taps.
+                self.poll_pair()
                 return True, 0
             if name == "hold":
                 self.watch.start()

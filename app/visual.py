@@ -54,6 +54,7 @@ PATHS = {
     "keys": "M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z M6 9h.1 M10 9h.1 M14 9h.1 M18 9h.1 M6 12h.1 M10 12h.1 M14 12h.1 M18 12h.1 M8 15.5h8",
     "appearance": "M12 3a9 9 0 1 1 0 18 9 9 0 1 1 0-18Z M12 3v18 M15 7v10 M18 10v4",
     "privacy": "M12 2.5 20 6v5c0 5-4 8.5-8 10.5C8 19.5 4 16 4 11V6Z M9 12l2 2 4-4",
+    "close": "M6 6l12 12M18 6L6 18",
     "updates": "M20 5v5h-5 M4 19v-5h5 M20 10a8.3 8.3 0 0 0-15-3 M4 14a8.3 8.3 0 0 0 15 3",
     "copy": "M9 8h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2Z M3 15V5a2 2 0 0 1 2-2h10",
 }
@@ -211,6 +212,15 @@ def theme(dark):
     QFrame#rail {{background:{sheet};border-right:1px solid {edge}}}
     QFrame#footer {{background:{sheet};border-top:1px solid {edge}}}
     QLabel#group {{font:600 13px "{ui_family()}";color:{muted};padding-left:4px;padding-top:4px}}
+    QFrame#updateCard {{background:{sheet};border:1px solid {edge};border-radius:13px}}
+    QLabel#offerTitle {{font:600 14px "{ui_family()}"}}
+    QLabel#offerStatus {{font:500 12px "{ui_family()}";color:{muted}}}
+    QPushButton#dismissOffer {{border:0;background:transparent;padding:0;border-radius:6px}}
+    QPushButton#dismissOffer:hover {{background:{hover}}}
+    QPushButton#installOffer {{border:none;background:{ink};color:{sheet};padding:6px;font-size:13px;font-weight:600;border-radius:8px}}
+    QPushButton#installOffer:hover {{background:{"#dedede" if dark else "#393939"}}}
+    QPushButton#installOffer:disabled {{background:{hover};color:{muted}}}
+    QPushButton#installOffer:focus,QPushButton#dismissOffer:focus {{border:1px solid #888888}}
     QLabel#metric {{font:500 12px "{ui_family()}"; color:{muted}}}
     QPushButton#link {{color:{ink};border:0;background:transparent}}
     QLineEdit,QComboBox,QSpinBox {{background:{shell};border-radius:8px}}

@@ -55,6 +55,9 @@ class Hub(QMainWindow):
         self.setMinimumSize(940, 600)
         self.private = False
         self.stats_days = 0
+        self.offer = None
+        self.offer_state = ""
+        self.dismissed_version = None
         self.home_dirty = False
         self.current = 0
         self.practice = None
@@ -250,6 +253,7 @@ class Hub(QMainWindow):
         for i, code in enumerate(["home", "history", "book", "snippets", "general"]):
             if i == 4:
                 left.addStretch()
+                left.addWidget(self.build_update_card())
                 self.private_button = button(
                     self.t("Инкогнито", "Incognito"),
                     self.toggle_private,
@@ -298,6 +302,59 @@ class Hub(QMainWindow):
         self.menu.addAction(self.t("Выйти", "Quit"), self.shutdown)
         self.tray.setContextMenu(self.menu)
         self.navigate(self.current)
+
+    def build_update_card(self):
+        self.update_card = panel("updateCard")
+        box = layout(self.update_card, pad=12, gap=4)
+        icon = label("")
+        icon.setPixmap(glyph("updates", self.dark).pixmap(17, 17))
+        self.offer_title = label("", "offerTitle")
+        self.dismiss_offer = button("", self.dismiss_update, "dismissOffer",
+                                    self.t("Скрыть обновление", "Hide update"))
+        self.dismiss_offer.setIcon(glyph("close", self.dark))
+        self.dismiss_offer.setIconSize(QSize(14, 14))
+        self.dismiss_offer.setFixedSize(21, 21)
+        box.addLayout(row(icon, (self.offer_title, 1), self.dismiss_offer, gap=7))
+        self.offer_status = label("", "offerStatus", True)
+        box.addWidget(self.offer_status)
+        box.addSpacing(3)
+        self.update_button = button("", lambda: self.install_offer(), "installOffer")
+        box.addWidget(self.update_button)
+        self.show_offer(self.offer, self.offer_state)
+        return self.update_card
+
+    def dismiss_update(self):
+        if self.offer:
+            self.dismissed_version = self.offer["version"]
+        self.update_card.hide()
+
+    def show_offer(self, data, state="available"):
+        self.offer, self.offer_state = data, state
+        if not data or data["version"] == self.dismissed_version:
+            self.update_card.hide()
+            return
+        version = "Flow " + data["version"]
+        title = self.offer_title
+        title.setText(title.fontMetrics().elidedText(version, Qt.ElideRight, 112))
+        title.setToolTip(version)
+        title.setAccessibleName(version)
+        detail, action = {
+            "available": (("Доступно обновление", "Update available"), ("Обновить сейчас", "Update now")),
+            "downloading": (("Доступно обновление", "Update available"), ("Загрузка…", "Downloading…")),
+            "ready": (("Готово к установке", "Ready to install"), ("Обновить сейчас", "Update now")),
+            "busy": (("Завершите диктовку", "Finish dictating first"), ("Обновить сейчас", "Update now")),
+            "error": (("Не удалось обновить", "Update failed"), ("Повторить", "Retry")),
+            "developer": (("Доступно обновление", "Update available"), ("Открыть GitHub", "Open GitHub")),
+        }[state]
+        self.offer_status.setText(self.t(*detail))
+        self.update_button.setText(self.t(*action))
+        self.update_button.setAccessibleName(self.t(*action) + " · " + version)
+        self.update_button.setEnabled(state != "downloading")
+        self.update_button.setToolTip(
+            self.t("Открыть страницу проекта", "Open project page") if state == "developer"
+            else self.t("Установить обновление и перезапустить Flow", "Install the update and restart Flow")
+        )
+        self.update_card.show()
 
     def open_window(self):
         self.showNormal()

@@ -522,6 +522,44 @@ class LocalRepairs(unittest.TestCase):
         self.assertIn("10:30", editing.cleanup("не в 10:30, точнее в 12:30", "natural"))
 
 
+class WindowsChord(unittest.TestCase):
+    def simulate(self, states, *, denied=False):
+        from types import SimpleNamespace
+
+        calls = []
+        keys = SimpleNamespace(
+            suspended=False, pair_down=False, pair_blocked=False,
+            pair_pressed=native.Hotkeys.pair_pressed,
+            bindings={"hold": native.CTRL_WIN, "repeat": (10, 70)},
+            callback=calls.append,
+        )
+        with patch.object(native, "send", side_effect=OSError() if denied else None) as send:
+            for down in states:
+                with patch.object(native.u, "GetAsyncKeyState",
+                                  lambda vk: 0x8000 if vk in down else 0):
+                    native.Hotkeys.poll_pair(keys)
+        for args in send.call_args_list:
+            self.assertEqual([(i.vk, i.flags) for i in args.args[0]], [(0xE8, 0), (0xE8, 2)])
+        return calls, send.call_count
+
+    def test_mask_once_per_chord_with_either_windows_key_and_release_order(self):
+        for win in (91, 92):
+            for first in (17, win):
+                for last in (17, win):
+                    with self.subTest(win=win, first=first, last=last):
+                        states = [(first,), (17, win), (17, win), (last,), ()]
+                        self.assertEqual(self.simulate(states * 2), (["pair_down", "pair_up"] * 2, 2))
+
+    def test_leave_start_and_other_shortcuts_alone(self):
+        self.assertEqual(self.simulate([(91,), (), (92,), (), (17,), ()]), ([], 0))
+        for key in (37, 39, 68, 70, 115):
+            self.assertEqual(self.simulate([(17, 91, key), (17, 91), ()]), ([], 0))
+
+    def test_denied_mask_does_not_break_dictation_or_repeat_it(self):
+        self.assertEqual(self.simulate([(17, 92), (17, 92), ()], denied=True),
+                         (["pair_down", "pair_up"], 1))
+
+
 class ServiceMessages(unittest.TestCase):
     def test_shortcut_conflict_in_ui_language(self):
         from unittest.mock import Mock

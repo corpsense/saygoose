@@ -38,6 +38,7 @@ class Flow(Hub):
         self.shutting = False
         self.updating = False
         self.pending_update = None
+        self.restart_after_update = False
         self.update_notice = ""
         self.cancel_update = threading.Event()
         self.delivery_id = 0
@@ -84,6 +85,7 @@ class Flow(Hub):
         cfg = self.store.cfg
         if any(before[k] != cfg[k] for k in ("updates", "auto_apply", "update_source")):
             self.pending_update = None
+            self.show_offer(None)
             self.update_notice = ""
             self.cancel_update.set()
             self.cancel_update = threading.Event()
@@ -143,16 +145,19 @@ class Flow(Hub):
                 dialog.update_status.setText(self.t(ru, en))
             else:
                 self.update_notice = self.t(ru, en)
-                self.notify(self.update_notice)
+                if not self.isVisible() or not self.offer:
+                    self.notify(self.update_notice)
 
-        if event == "error":
+        if event in ("error", "stage_error"):
+            if event == "stage_error" and not dialog and self.offer:
+                self.show_offer(self.offer, "error")
             if dialog:
                 status(
                     "Проверьте источник, соединение и подпись выпуска.",
                     "Check the source, connection and signature.",
                 )
             return
-        if event == "downloaded":
+        if event in ("downloaded", "install_now"):
             if dialog is not None:
                 if self.active:
                     status(
@@ -163,8 +168,12 @@ class Flow(Hub):
                 self.pending_update = (*data, False)
                 dialog.reject()
                 QTimer.singleShot(0, self.shutdown)
+            elif event == "install_now":
+                self.apply_offer(*data)
             elif self.store.cfg["auto_apply"]:
                 self.pending_update = (*data, True)
+                if "format" in data[1]:
+                    self.show_offer(data[1], "ready")
                 version = data[1]["version"]
                 status(
                     f"Доступно обновление {version}. Установка при выходе из Flow.",
@@ -174,8 +183,15 @@ class Flow(Hub):
         if not data:
             if dialog:
                 status("Установлена последняя версия.", "Flow is up to date.")
+            elif not self.pending_update:
+                self.show_offer(None)
             return
         version = data["version"]
+        if "format" in data and self.store.cfg["updates"] and source == self.store.cfg["update_source"]:
+            state = "available" if updates.INSTALLED else "developer"
+            if self.pending_update and self.pending_update[1] == data:
+                state = "ready"
+            self.show_offer(data, state)
         if "format" in data and not updates.INSTALLED:
             status(
                 f"Доступна версия {version}. Для обновления используйте установщик с GitHub.",
@@ -205,18 +221,75 @@ class Flow(Hub):
                 return
             dialog.check_update.setEnabled(False)
             status("Загрузка и проверка файла…", "Downloading and verifying…")
+        self.stage_release(source, data, stop, dialog)
+
+    def stage_release(self, source, data, stop, dialog=None, *, install=False):
         self.updating = True
+        if not dialog and "format" in data:
+            self.show_offer(data, "downloading")
 
         def download():
             try:
                 path = updates.stage(source, data, stop)
-                answer = ("downloaded", (path, data))
+                answer = ("install_now" if install else "downloaded", (path, data))
             except Exception:
-                answer = ("error", None)
+                answer = ("stage_error", None)
             if not self.shutting:
                 self.release_result.emit((source, dialog, stop, *answer))
 
         threading.Thread(target=download, daemon=True).start()
+
+    def can_install(self):
+        if self.shutting or self.updating or self.suspended or QApplication.activeModalWidget():
+            return False
+        if self.active or self.click or self.practice:
+            return False
+        return True
+
+    def offer_busy(self):
+        if self.shutting or self.updating:
+            return
+        previous = self.offer_state
+        if previous in ("busy", "downloading"):
+            previous = "available"
+        self.show_offer(self.offer, "busy")
+        QTimer.singleShot(2400, self, lambda: self.show_offer(self.offer, previous)
+                          if self.offer_state == "busy" else None)
+
+    def install_offer(self):
+        cfg = self.store.cfg
+        if not self.offer or not cfg["updates"]:
+            return
+        if not self.can_install():
+            self.offer_busy()
+            return
+        if not updates.INSTALLED:
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+
+            QDesktopServices.openUrl(QUrl("https://github.com/corpsense/whisper_local"))
+            return
+        if self.pending_update and self.pending_update[1] == self.offer:
+            self.apply_offer(*self.pending_update[:2])
+        else:
+            self.stage_release(cfg["update_source"], self.offer, self.cancel_update, install=True)
+
+    def apply_offer(self, path, data):
+        if not updates.INSTALLED or "format" not in data or data != self.offer:
+            return
+        if not self.can_install():
+            self.offer_busy()
+            return
+        try:
+            # Recheck the signature and staged files before closing the running copy.
+            updates.launch(path, data, False)
+        except Exception:
+            self.pending_update = None
+            self.show_offer(data, "error")
+            return
+        self.pending_update = None
+        self.restart_after_update = True
+        self.shutdown()
 
     def restore_previous(self, dialog, version):
         if self.active or self.updating or self.shutting:
@@ -829,6 +902,14 @@ def main():
     code = app.exec()
     store.db.close()
     lock.unlock()
+    if window.restart_after_update:
+        try:
+            updates.restart()
+        except OSError:
+            QMessageBox.warning(
+                None, "Flow", window.t("Обновление установлено. Откройте Flow снова.",
+                                       "Update installed. Open Flow again.")
+            )
     return code
 
 

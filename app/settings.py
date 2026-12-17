@@ -201,6 +201,8 @@ class ShortcutField(QPushButton):
         return super().event(event)
 
     def record(self, event):
+        if event.nativeVirtualKey() == native.MENU_MASK:
+            return
         mask = sum(bit for flag, bit in self.FLAGS.items() if event.modifiers() & flag)
         modifier = self.MODIFIERS.get(event.key(), 0)
         if event.type() == QEvent.KeyRelease:
@@ -224,6 +226,8 @@ class ShortcutField(QPushButton):
             # Wait for a release so a third key can still complete a longer shortcut.
             self.pair_candidate = self.action == "hold" and (mask, 0) == native.CTRL_WIN
             if self.pair_candidate:
+                if event.nativeVirtualKey() and native.Hotkeys.pair_pressed():
+                    native.mask_start_menu()
                 self.setText("Ctrl + Win")
             else:
                 self.preview(mask)
@@ -417,8 +421,8 @@ class Settings(QDialog):
             lambda on: self.controls["auto_apply"].setEnabled(on and updates.INSTALLED)
         )
         self.note(
-            "По умолчанию Flow проверяет обновления на GitHub. Диктовки не отправляются. Для установки выберите «Выйти» в меню трея. Модели и история сохранятся.",
-            "Flow checks GitHub by default without sending dictations. Quit from the tray to apply the update. Models and history stay on this PC.",
+            "Flow проверяет обновления на GitHub без отправки диктовок. Кнопка в боковой панели установит обновление и перезапустит Flow. При автоустановке можно просто выйти через трей. Модели и история сохранятся.",
+            "Flow checks GitHub without sending dictations. Update from the sidebar to restart Flow, or quit from the tray with automatic installation enabled. Models and history stay on this PC.",
         )
         if not updates.INSTALLED:
             self.note(
