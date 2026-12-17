@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>v2.3.7</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.4.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
 </p>
 
@@ -53,10 +53,10 @@ The installer is unsigned. Open PowerShell in your download folder and run
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 2.3.7 is
+The expected SHA-256 digest for version 2.4.0 is
 
 ```text
-491513442DB15DF97C153DCD732B14ACD69C64BFF60D00D01AF7920803192598
+55644ADB85E844098FF9D08DCEBD3AA43467446BE24ADA1DA84F150FBE2C44A1
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -84,13 +84,19 @@ If the digest differs, do not run the file. Download a fresh copy from this repo
   <img src="docs/images/hands-free.png" width="264" alt="Hands-free recording indicator with timer and shortcut hint">
 </p>
 
-**Choose the field when you finish.** Start dictating while reading an email, switch to a chat, click the message field and stop recording. If Flow can't find an editable field, it skips the paste. With history enabled, you can still find the text in **History**.
+**Choose the field when you finish.** Start dictating while reading an email, switch to a chat, click the message field and stop recording. If there’s no field, click the one you want within 30 seconds of the prompt. Press <kbd>Esc</kbd> to cancel. With history enabled, you can still find the text in **History**.
 
 ## Dictate into a terminal
 
 In **Windows Terminal** or the **classic Windows console**, focus the input pane before you stop recording. Flow types a single line without pressing Enter or changing the clipboard. Review the text before running a command.
 
 Line breaks, tabs and control characters become spaces in the terminal. History keeps the original formatting. Avoid dictating secrets. Terminal password prompts can look like normal input to Windows.
+
+## New in 2.4.0
+
+- If no field is selected when you stop, you can click a field during transcription. If insertion fails, Flow waits up to 30 seconds for a click in an editable field. Switching windows alone won’t insert text.
+- A successful insertion, Esc or a new dictation ends the wait. History follows your settings. Incognito and practice sessions never queue text. Before entering secrets in a terminal, cancel the prompt with Esc. Terminals may not report password prompts to Windows.
+- Flow retries temporary Windows accessibility failures and allows up to three seconds for shortcut keys to be released.
 
 ## New in 2.3.7
 
@@ -192,7 +198,7 @@ Go to **Settings → Transcription**, choose a local model and click **Download*
 
 ## Automatic updates
 
-**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.3.7](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) once to enable automatic updates.
+**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.4.0](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) once to enable automatic updates.
 
 Starting with 2.0.4, installed copies check GitHub at startup and once a day. Flow verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
 
@@ -218,7 +224,7 @@ Cloud transcription and editing are optional. If you enable cloud processing and
 <details>
 <summary>What if my text doesn't appear?</summary>
 
-Check **History** and make sure the selected field is editable. Flow restricts pasting into password fields and unsupported controls. If focus moved to another window during transcription, select the intended field again and press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F8</kbd>.
+Check **History** and make sure the selected field is editable. Flow restricts pasting into password fields and unsupported controls. If the click prompt is visible, click in the intended field. Once the prompt disappears, you can repeat the last dictation with <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F8</kbd>.
 
 </details>
 

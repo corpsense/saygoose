@@ -15,6 +15,111 @@ from speech import reviewed_text, split_at_pause
 from storage import DEFAULTS, Store
 
 
+class DeliverySafety(unittest.TestCase):
+    def test_temporary_uia_failure_does_not_disarm_same_field(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from main import Flow
+
+        field = native.Target((100, 101, 90), (42, 101, 4), "chrome")
+        session = SimpleNamespace(target=field, focus_lost=False)
+        owner = SimpleNamespace(active=session, focus_guard=Mock())
+        with (
+            patch.object(native, "focus", return_value=field.identity),
+            patch.object(native, "target", side_effect=[OSError(), field]),
+        ):
+            Flow.check_window(owner)
+            Flow.check_window(owner)
+            self.assertFalse(session.focus_lost)
+            owner.focus_guard.stop.assert_not_called()
+
+    def test_empty_provider_snapshot_is_distinct_from_a_protected_control(self):
+        from unittest.mock import Mock
+
+        auto = Mock()
+        node = auto.GetFocusedElement.return_value
+        node.GetRuntimeId.return_value = (42, 102, 4)
+        node.CurrentHasKeyboardFocus = False
+        with (
+            patch.object(native, "automation", auto),
+            patch.object(native, "focus", return_value=(101, 102, 90)),
+            patch.object(native.win32gui, "GetClassName", return_value="Chrome_WidgetWin_1"),
+        ):
+            with self.assertRaises(native.FocusUnavailable):
+                native.target(probe=True)
+            node.CurrentHasKeyboardFocus = True
+            node.CurrentIsPassword = True
+            self.assertIsNone(native.target(probe=True))
+
+    def test_delayed_lookup_is_bound_to_original_window_and_session(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from main import Flow
+
+        ids = (100, 101, 90)
+        session = SimpleNamespace(practice=False, cfg={"context": False}, target=None,
+                                  destination_ready=Mock())
+        owner = SimpleNamespace(active=session, watch_click=Mock())
+        with (
+            patch.object(native, "focus", return_value=(102, 105, 91)),
+            patch.object(native, "target") as lookup,
+        ):
+            Flow.resolve_field(owner, session, ids, 1)
+            owner.watch_click.assert_called_once()
+            owner.active = None
+            Flow.resolve_field(owner, session, ids, 1)
+            lookup.assert_not_called()
+            session.destination_ready.set.assert_called_once()
+
+    def test_context_alias_is_not_field_identity(self):
+        field = native.Target((100, 101, 90), (42, 101, 4), "chatgpt")
+        same = native.Target(field.identity, field.runtime, "chrome")
+        with patch.object(native, "target", return_value=same):
+            self.assertTrue(native.still_safe(field))
+
+    def test_hit_test_requires_clicked_field_or_its_text_child(self):
+        from unittest.mock import Mock
+
+        field = native.Target((100, 101, 90), (42, 101, 4), "")
+        auto = Mock()
+        node = auto.ElementFromPoint.return_value
+        node.GetRuntimeId.return_value = (42, 101, 7)
+        node.CurrentIsPassword = False
+        node.CurrentControlType = native.uia.UIA_TextControlTypeId
+        parent = auto.RawViewWalker.GetParentElement.return_value
+        parent.CurrentIsPassword = False
+        parent.GetRuntimeId.return_value = field.runtime
+        with (
+            patch.object(native, "target", return_value=field),
+            patch.object(native, "automation", auto),
+            patch.object(native, "point_window", return_value=100),
+        ):
+            self.assertEqual(native.clicked_target((50, 50), 100), field)
+            node.CurrentIsPassword = True
+            self.assertIsNone(native.clicked_target((50, 50), 100))
+            node.CurrentIsPassword = False
+            node.CurrentControlType = native.uia.UIA_ButtonControlTypeId
+            self.assertIsNone(native.clicked_target((50, 50), 100))
+            self.assertIsNone(native.clicked_target((50, 50), 999))
+
+    def test_only_a_fresh_click_triggers_selection(self):
+        with (
+            patch.object(native, "primary_press", side_effect=[
+                (1, 1), None, (2, 2), (25, 30), None, (5, 6), None, None, None,
+            ]),
+            patch.object(native, "point_window", return_value=100),
+            patch.object(native, "modifiers", return_value=False),
+            patch.object(native, "clicked_target", return_value="selected") as hit,
+        ):
+            click = native.FieldClick()
+            for now in range(6):
+                self.assertIsNone(click.poll(now))
+            hit.assert_not_called()
+            self.assertEqual(click.poll(5.06), "selected")
+            self.assertIsNone(click.poll(7))
+            hit.assert_called_once_with((5, 6), 100)
+
+
 class FieldSelection(unittest.TestCase):
     def test_windows_controls(self):
         # Query only hidden test controls owned by this thread. They never take

@@ -6,7 +6,7 @@ import re
 import sys
 import winreg
 from ctypes import wintypes as w
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import win32api
@@ -59,7 +59,7 @@ def focus():
 class Target:
     identity: tuple
     runtime: tuple
-    app: str
+    app: str = field(compare=False)  # Optional editing context, never a focus identifier.
     console: bool = False
 
 
@@ -136,46 +136,19 @@ def console_surface(element, ids: tuple, runtime: tuple) -> bool:
     )
 
 
-def target(context=False):
-    global automation
-    ids = focus()
-    if not ids or ids[2] == os.getpid():
-        return None
-    field = ids[1]
-    if "edit" in win32gui.GetClassName(field).casefold() and win32gui.GetWindowLong(field, -16) & (
-        0x20 | 0x800
-    ):
-        return None
-    if automation is None:
-        automation = CreateObject(uia.CUIAutomation, interface=uia.IUIAutomation)
-    element = automation.GetFocusedElement()
-    if not element:
-        return None
-    runtime = tuple(element.GetRuntimeId() or ())
-    if not runtime:
-        return None
-    console = console_surface(element, ids, runtime)
-    if not console:
-        if win32gui.GetClassName(ids[0]) == "ConsoleWindowClass" or not editable(element):
-            return None
-        if element.CurrentProcessId != ids[2] and element.CurrentControlType not in (
-            uia.UIA_EditControlTypeId,
-            uia.UIA_DocumentControlTypeId,
-        ):
-            return None
+def application(ids: tuple) -> str:
     app = ""
-    if context:
-        handle = win32api.OpenProcess(0x1000, False, ids[2])
-        try:
-            buf = ct.create_unicode_buffer(32768)
-            size = w.DWORD(len(buf))
-            if ct.windll.kernel32.QueryFullProcessImageNameW(
-                w.HANDLE(int(handle)), 0, buf, ct.byref(size)
-            ):
-                app = Path(buf.value).stem.casefold()
-        finally:
-            handle.Close()
-    if context and app in {"chrome", "firefox", "msedge", "brave", "opera"}:
+    handle = win32api.OpenProcess(0x1000, False, ids[2])
+    try:
+        buf = ct.create_unicode_buffer(32768)
+        size = w.DWORD(len(buf))
+        if ct.windll.kernel32.QueryFullProcessImageNameW(
+            w.HANDLE(int(handle)), 0, buf, ct.byref(size)
+        ):
+            app = Path(buf.value).stem.casefold()
+    finally:
+        handle.Close()
+    if app in {"chrome", "firefox", "msedge", "brave", "opera"}:
         # Keep the window title local. Only a predefined app name may leave this adapter.
         title = win32gui.GetWindowText(ids[0]).casefold()
         for marker, alias in (
@@ -194,13 +167,127 @@ def target(context=False):
             if marker in title:
                 app = alias
                 break
+    return app
+
+
+class FocusUnavailable(Exception):
+    """The provider did not return a usable snapshot. Never authorizes input."""
+
+
+def target(context=False, *, probe=False):
+    global automation
+    ids = focus()
+    if not ids or ids[2] == os.getpid():
+        return None
+    field = ids[1]
+    if "edit" in win32gui.GetClassName(field).casefold() and win32gui.GetWindowLong(field, -16) & (
+        0x20 | 0x800
+    ):
+        return None
+    if automation is None:
+        automation = CreateObject(uia.CUIAutomation, interface=uia.IUIAutomation)
+    element = automation.GetFocusedElement()
+    runtime = tuple(element.GetRuntimeId() or ()) if element else ()
+    if not runtime or not element.CurrentHasKeyboardFocus:
+        if probe:
+            raise FocusUnavailable()
+        return None
+    console = console_surface(element, ids, runtime)
+    if not console:
+        if win32gui.GetClassName(ids[0]) == "ConsoleWindowClass" or not editable(element):
+            return None
+        if element.CurrentProcessId != ids[2] and element.CurrentControlType not in (
+            uia.UIA_EditControlTypeId,
+            uia.UIA_DocumentControlTypeId,
+        ):
+            return None
+    app = ""
+    if context:
+        try:
+            app = application(ids)
+        except (OSError, win32api.error):
+            pass  # Failure to resolve an optional profile must not discard the target.
     if ids != focus():
         return None
     return Target(ids, runtime, app, console)
 
 
 def still_safe(expected):
-    return expected is not None and target(bool(expected.app)) == expected
+    return expected is not None and target() == expected
+
+
+def primary_press():
+    button = wc.VK_RBUTTON if u.GetSystemMetrics(23) else wc.VK_LBUTTON
+    if u.GetAsyncKeyState(button) & 0x8000:
+        return win32gui.GetCursorPos()
+    return None
+
+
+def point_window(point: tuple) -> int:
+    return win32gui.GetAncestor(win32gui.WindowFromPoint(point), 2)  # GA_ROOT
+
+
+def clicked_target(point: tuple, hwnd: int) -> Target | None:
+    """A click elsewhere in the window must not feed an already focused editor."""
+    if not hwnd or point_window(point) != hwnd:
+        return None
+    dest = target()
+    if not dest or dest.identity[0] != hwnd:
+        return None
+    node = automation.ElementFromPoint(uia.tagPOINT(*point))
+    for _ in range(12):
+        if not node or node.CurrentIsPassword:
+            return None
+        if tuple(node.GetRuntimeId() or ()) == dest.runtime:
+            return dest
+        # A rich editor may expose individual paragraphs or text at the hit point.
+        if node.CurrentControlType not in (
+            uia.UIA_TextControlTypeId, uia.UIA_GroupControlTypeId,
+            uia.UIA_PaneControlTypeId, uia.UIA_CustomControlTypeId,
+        ):
+            return None
+        node = automation.RawViewWalker.GetParentElement(node)
+    return None
+
+
+class FieldClick:
+    """Short-lived polling only while awaiting a destination. Ignore drags and held buttons."""
+
+    def __init__(self):
+        try:
+            self.down = primary_press() is not None
+        except win32gui.error:
+            self.down = True  # Do not accept an unobserved press.
+        self.point = None
+        self.hwnd = 0
+        self.ready = self.until = 0.0
+
+    def poll(self, now: float) -> Target | None:
+        point = primary_press()
+        if point is not None:
+            if not self.down:
+                self.down = True
+                self.point = None
+                if not modifiers():
+                    self.hwnd = point_window(point)
+                    self.point = point
+            elif self.point and any(abs(a - b) > 6 for a, b in zip(self.point, point)):
+                self.point = None
+            return None
+        if self.down:
+            self.down = False
+            self.ready = now + 0.035
+            self.until = now + 0.35
+        if self.point is None or now < self.ready:
+            return None
+        if now > self.until:
+            self.point = None
+            return None
+        self.ready = now + 0.055
+        dest = clicked_target(self.point, self.hwnd)
+        if dest:
+            self.point = None
+        return dest
 
 
 class Input(ct.Structure):

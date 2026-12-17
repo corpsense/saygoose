@@ -123,7 +123,7 @@ class Overlay(QWidget):
         self.clock.stop()
         if capture or (state == "processing" and cfg["motion"]):
             self.clock.start(67 if cfg.get("game") else 16 if cfg["motion"] else 60)
-        if state not in ("listening", "recording", "processing"):
+        if state not in ("listening", "recording", "processing", "waiting"):
             self.expiry.start(500 if state in ("success", "cancelled") else 2600)
         self.update()
 

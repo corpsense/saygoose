@@ -8,7 +8,7 @@ if __name__ == "__main__":
 
     channel.boot()
 
-from PySide6.QtCore import QLockFile, QTimer, Signal
+from PySide6.QtCore import QLockFile, Qt, QTimer, Signal
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 import models
@@ -27,6 +27,7 @@ class Flow(Hub):
     suspending = Signal()
     TAP_SECONDS = 0.24
     DOUBLE_GAP = 0.40
+    CLICK_SECONDS = 30.0
 
     def __init__(self, store):
         self.active = None
@@ -55,6 +56,12 @@ class Flow(Hub):
             self.keys.bind(self.store.cfg)
         except ValueError as e:
             self.notify(str(e))
+        self.click_timer = QTimer(self)
+        self.click_timer.setTimerType(Qt.PreciseTimer)
+        self.click_timer.setInterval(12)
+        self.click_timer.timeout.connect(self.poll_click)
+        self.click = None
+        self.click_until = 0.0
         self.focus_guard = QTimer(self)
         self.focus_guard.setInterval(80)
         self.focus_guard.timeout.connect(self.check_window)
@@ -383,6 +390,11 @@ class Flow(Hub):
             ):
                 self.stop_dictation(s)
             return
+        if self.click and action != "release":
+            self.stop_wait()
+            if action == "cancel":
+                self.overlay.display("cancelled", cfg, self.t("Отменено", "Cancelled"))
+                return
         if action in ("cancel", "release") or QApplication.activeModalWidget():
             return
         self.delivery_id += 1
@@ -432,19 +444,86 @@ class Flow(Hub):
         s.destination_ready.clear()
         s.capture.finish()
         self.restore_volume()
+        self.overlay.display("processing", s.cfg)
+        self.resolve_field(s)
+
+    def resolve_field(self, s, initial=None, attempt=0):
+        if self.active is not s:
+            return
+        ids = None
         try:
             if not s.practice:
-                s.target = native.target(s.cfg["context"])
+                ids = native.focus()
+                if ids and (not attempt or ids == initial):
+                    candidate = native.target(s.cfg["context"], probe=True)
+                    if candidate and candidate.identity == ids:
+                        s.target = candidate
         except Exception:
-            # An inaccessible, missing or closing field must never discard speech.
-            s.target = None
-        finally:
-            s.destination_ready.set()
+            # A busy UIA provider can miss the first query. Never retry into a new window.
+            if ids and attempt < 3:
+                QTimer.singleShot(40, lambda: self.resolve_field(s, ids, attempt + 1))
+                return
+        s.destination_ready.set()
         if self.active is not s:
             return
         if s.target:
             self.focus_guard.start()
-        self.overlay.display("processing", s.cfg)
+        elif not s.practice and not s.cfg.get("private"):
+            self.watch_click()
+
+    def watch_click(self):
+        if not self.click:
+            self.click = native.FieldClick()
+            self.click_timer.start()
+
+    def stop_wait(self):
+        self.click_timer.stop()
+        self.click = None
+        self.click_until = 0.0
+        if not self.active:
+            self.keys.remove("cancel")
+        if self.overlay.state == "waiting":
+            self.overlay.animate(0)
+
+    def await_field(self):
+        if self.private or not self.last or self.suspended or self.shutting:
+            return False
+        try:
+            self.keys.register("cancel")
+            self.watch_click()
+        except Exception:
+            self.stop_wait()
+            return False
+        self.click_until = time.monotonic() + self.CLICK_SECONDS
+        self.overlay.display(
+            "waiting", self.store.cfg,
+            self.t("Нажмите в поле ввода · Esc для отмены", "Click a text field · Esc to cancel"),
+        )
+        return True
+
+    def poll_click(self):
+        now = time.monotonic()
+        session = self.active
+        if not self.click:
+            return
+        if (self.shutting or self.suspended or self.private or self.practice
+                or QApplication.activeModalWidget()
+                or (not session and (not self.last or now >= self.click_until))):
+            self.stop_wait()
+            return
+        try:
+            dest = self.click.poll(now)
+        except Exception:
+            return  # Closed, inaccessible or still updating.
+        if not dest or native.modifiers():
+            return
+        if session:
+            # Keep the release-time editing context unchanged while recognition runs.
+            self.stop_wait()
+            session.clicked = dest
+            self.focus_guard.start()
+        elif time.monotonic() < self.click_until:
+            self.deliver(dest, self.last, clicked=True)
 
     def restore_volume(self):
         if self.ducked:
@@ -461,19 +540,23 @@ class Flow(Hub):
 
     def check_window(self):
         session = self.active
-        if session is None or session.target is None:
-            self.focus_guard.stop()
-            return
+        dest = (session.target or session.clicked) if session else None
+        if not dest or session.focus_lost:
+            return False
         try:
-            # Browser fields, tabs and terminal panes can share both HWNDs.
-            if native.focus() == session.target.identity and native.still_safe(session.target):
-                return
+            ids = native.focus()
+            if ids is None:
+                return None
+            if ids == dest.identity:
+                field = native.target(probe=True)
+                if field == dest:
+                    return True
         except Exception:
-            pass
-        # A later focus change only disarms insertion. Keep the original app
-        # context for editing and let recognition finish for history.
+            # Unknown is not a switch. Final delivery still requires a positive match.
+            return None
         session.focus_lost = True
         self.focus_guard.stop()
+        return False
 
     def preview(self, s, result):
         if s is self.active:
@@ -482,6 +565,7 @@ class Flow(Hub):
                 self.practice_metrics.setText("… " + result[-100:])
 
     def abort(self):
+        self.stop_wait()
         self.last_tap = None
         self.delivery_id += 1
         self.focus_guard.stop()
@@ -505,12 +589,18 @@ class Flow(Hub):
     def done(self, s, data):
         if self.active is not s or s.capture.cancel.is_set():
             return
-        if not s.practice and s.target and not s.focus_lost and native.modifiers():
-            # Keep cancellation and focus tracking alive until shortcut keys are up.
-            released = time.perf_counter() - s.capture.released
-            if released < (3.0 if s.capture.hands_free else 0.6):
-                QTimer.singleShot(20, lambda: self.done(s, data))
+        dest = s.target or s.clicked
+        if dest and not s.focus_lost:
+            if native.modifiers() and time.perf_counter() - s.capture.released < 3.0:
+                QTimer.singleShot(25, lambda: self.done(s, data))
                 return
+            confirmed = self.check_window()
+            if confirmed is None and s.focus_retries < 4:
+                s.focus_retries += 1
+                QTimer.singleShot(40, lambda: self.done(s, data))
+                return
+            if not confirmed:
+                dest = None
         self.focus_guard.stop()
         self.active = None
         self.keys.remove("cancel")
@@ -542,7 +632,7 @@ class Flow(Hub):
                 saved = True
             except Exception:
                 self.notify(self.t("Не удалось сохранить историю", "Could not save history"))
-        self.deliver(None if s.focus_lost else s.target, data["text"], s, saved=saved)
+        self.deliver(None if s.focus_lost else dest, data["text"], s, saved=saved)
         if saved and self.current == 0:
             if self.isVisible():
                 self.navigate(0)
@@ -552,12 +642,12 @@ class Flow(Hub):
             self.render_records()
         self.signal()
 
-    def deliver(self, target, text, s=None, attempt=0, token=None, saved=False):
+    def deliver(self, target, text, s=None, attempt=0, token=None, saved=False, *, clicked=False):
         if token is None:
             token = self.delivery_id
         if self.active or self.shutting or token != self.delivery_id:
             return
-        if s is None and native.modifiers() and attempt < 25:
+        if s is None and not clicked and native.modifiers() and attempt < 25:
             QTimer.singleShot(20, lambda: self.deliver(target, text, s, attempt + 1, token))
             return
         private = bool(s and s.cfg.get("private"))
@@ -569,6 +659,8 @@ class Flow(Hub):
         except Exception:
             sent = False
         if sent:
+            if self.click:
+                self.stop_wait()
             self.overlay.display("success", self.store.cfg, self.t("Готово", "Done"))
             if s:
                 s.stamp("insert")
@@ -578,6 +670,8 @@ class Flow(Hub):
                 s.cfg,
                 self.t("Не вставлено · без сохранения", "Not inserted · discarded"),
             )
+        elif clicked or (s and self.await_field()):
+            return
         elif saved:
             self.overlay.display(
                 "saved", self.store.cfg, self.t("Сохранено в истории", "Saved to history")

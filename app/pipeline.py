@@ -20,6 +20,8 @@ class Session:
         self.terms = terms
         self.snippets = snippets
         self.target = None
+        self.clicked = None
+        self.focus_retries = 0
         self.destination_ready = threading.Event()
         self.destination_ready.set()
         self.focus_lost = False
