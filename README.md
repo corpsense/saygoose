@@ -17,7 +17,7 @@
 </p>
 
 <p align="center">
-  <b>v2.5.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.6.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
 </p>
 
@@ -53,10 +53,10 @@ The installer is unsigned. Open PowerShell in your download folder and run
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 2.5.0 is
+The expected SHA-256 digest for version 2.6.0 is
 
 ```text
-DE6B13649C5AC998D6E6F02AAB30130B122897E538D09780DD2BE0BEF31A6FE1
+052BB711A3C9B5771EA5455E1DFD3B9D30AE00E156BB291476456A4897E46477
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -91,6 +91,12 @@ If the digest differs, do not run the file. Download a fresh copy from this repo
 In **Windows Terminal** or the **classic Windows console**, focus the input pane before you stop recording. Flow types a single line without pressing Enter or changing the clipboard. Review the text before running a command.
 
 Line breaks, tabs and control characters become spaces in the terminal. History keeps the original formatting. Avoid dictating secrets. Terminal password prompts can look like normal input to Windows.
+
+## New in 2.6.0
+
+- Choose a single key or a combination in **Settings → Shortcuts**. Letters, digits, Space, arrows, function keys and individual modifiers are supported. Windows may reserve some keys. A global shortcut can prevent typing that key in other apps.
+- Click **×** beside any action and save to disable it. You can clear all four shortcuts. Clearing Cancel also disables Esc during recording and while waiting to paste.
+- Hold a lone Ctrl, Shift, Alt or Win for about 160 ms without further input to dictate. Other actions fire on release. The original Ctrl + Win hold and double-tap gestures still work.
 
 ## New in 2.5.0
 
@@ -203,7 +209,7 @@ Go to **Settings → Transcription**, choose a local model and click **Download*
 
 ## Automatic updates
 
-**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.5.0](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) once to enable automatic updates.
+**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.6.0](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) once to enable automatic updates.
 
 Starting with 2.0.4, installed copies check GitHub at startup and once a day. Flow verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
 

@@ -1,0 +1,70 @@
+name: Publish Flow release
+on:
+  push:
+    branches: [main]
+    paths:
+      - app/release.json
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: flow-release-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'corpsense/whisper_local' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publish the verified installer from this commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          fetch() {
+            gh api --method GET "repos/$GITHUB_REPOSITORY/contents/$1" -f ref="$GITHUB_SHA" \
+              -H 'Accept: application/vnd.github.raw+json' > "$2"
+          }
+          fetch app/release.json release.json
+          version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' release.json)
+          tag="v$version"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists"
+            exit 0
+          fi
+          fetch download/FlowSetup.exe FlowSetup.exe
+          fetch README.md README.md
+          fetch README.ru.md README.ru.md
+          sha256sum FlowSetup.exe > SHA256SUMS.txt
+          digest=$(cut -d' ' -f1 SHA256SUMS.txt)
+          for file in README.md README.ru.md; do
+            tr -d '\r' < "$file" | grep -Fxi "$digest"
+          done
+          notes() {
+            awk -v heading="$1" '
+              { sub(/\r$/, "") }
+              $0 == heading { section = 1; next }
+              section && /^## / { exit }
+              section && NF { print; found = 1 }
+              END { if (!found) exit 1 }
+            ' "$2"
+          }
+          {
+            echo 'Windows 10 / 11 x64 · Download **FlowSetup.exe** below · Для установки скачайте **FlowSetup.exe**.'
+            echo
+            echo '## Что изменилось'
+            echo
+            notes "## Новое в $version" README.ru.md
+            echo
+            echo "## What's new"
+            echo
+            notes "## New in $version" README.md
+          } > notes.md
+          gh release create "$tag" FlowSetup.exe SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Flow $version" --notes-file notes.md

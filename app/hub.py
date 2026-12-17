@@ -482,7 +482,17 @@ class Hub(QMainWindow):
                 "Выберите поле до конца диктовки и отпустите клавиши для вставки.",
                 "Choose a text field while dictating. Release to insert.",
             )
-            if cfg["hold"] == "Ctrl+Win":
+            if not cfg["hold"]:
+                toggle = cfg["toggle"]
+                if toggle:
+                    title = self.t(f"Нажмите {toggle} и говорите", f"Press {toggle} to dictate")
+                    desc = self.t("Выберите поле и нажмите ещё раз для вставки.",
+                                  "Choose a field and press again to insert.")
+                else:
+                    title = self.t("Назначьте клавишу для записи", "Set a recording shortcut")
+                    desc = self.t("Выберите удержание или старт и стоп.",
+                                  "Choose hold to talk or hands-free.")
+            elif cfg["hold"] == "Ctrl+Win":
                 desc = self.t(
                     "Выберите поле и отпустите для вставки. Для записи без удержания нажмите Ctrl + Win дважды, затем один раз для остановки.",
                     "Choose a field and release to insert. Double-tap Ctrl + Win for hands-free. Press once more to finish.",
@@ -584,13 +594,17 @@ class Hub(QMainWindow):
         if completed:
             self.practiced.add(completed)
         hold, toggle, cancel = (cfg[k] for k in ("hold", "toggle", "cancel"))
-        if "hold" not in self.practiced:
+        if not hold and not toggle:
+            title = self.t("Нет клавиши для записи", "No recording shortcut")
+            hint = self.t("Назначьте её в настройках в разделе «Клавиши».",
+                          "Open Settings and choose a recording shortcut under Shortcuts.")
+        elif hold and "hold" not in self.practiced:
             title = self.t("Короткая фраза", "Short phrase")
             hint = self.t(
-                f"Зажмите {hold}, скажите «Привет, Flow» и отпустите. Для отмены нажмите {cancel}.",
-                f"Hold {hold}, say “Hello, Flow” and release. Press {cancel} to cancel.",
+                f"Зажмите {hold}, скажите «Привет, Flow» и отпустите.",
+                f"Hold {hold}, say “Hello, Flow” and release.",
             )
-        elif "toggle" not in self.practiced:
+        elif (toggle or hold == "Ctrl+Win") and "toggle" not in self.practiced:
             title = self.t("Без удержания", "Hands-free")
             hint = self.t(
                 f"Нажмите {toggle}, скажите ещё одну фразу и снова нажмите {toggle}.",
@@ -598,15 +612,19 @@ class Hub(QMainWindow):
             )
             if hold == "Ctrl+Win":
                 hint = self.t(
-                    f"Дважды быстро нажмите Ctrl + Win и говорите. Для остановки нажмите один раз. Также работает {toggle}.",
-                    f"Double-tap Ctrl + Win and speak. Press it once to finish. {toggle} works too.",
+                    f"Дважды быстро нажмите Ctrl + Win и говорите. Для остановки нажмите один раз.",
+                    f"Double-tap Ctrl + Win and speak. Press it once to finish.",
                 )
         else:
-            title = self.t("Оба режима освоены", "Both modes complete")
+            title = (self.t("Оба режима освоены", "Both modes complete")
+                     if hold and (toggle or hold == "Ctrl+Win")
+                     else self.t("Проба завершена", "Practice complete"))
             hint = self.t(
                 "Теперь попробуйте в другом приложении. Выберите поле до конца диктовки.",
                 "Try another app next. Choose a text field before you stop dictating.",
             )
+        if cancel and (hold or toggle):
+            hint += self.t(f" Для отмены нажмите {cancel}.", f" Press {cancel} to cancel.")
         self.practice_title.setText(title)
         self.practice_hint.setText(hint)
 

@@ -1423,7 +1423,12 @@ class SoundTest(unittest.TestCase):
 
     def test_shortcuts(self):
         self.assertEqual(native.parse("Ctrl+Shift+F8"), (6, 119))
-        for invalid in ("X", "Ctrl+Ctrl+F8", "Ctrl+None", "Space"):
+        self.assertEqual(native.parse(""), (0, 0))
+        self.assertEqual(native.parse("X"), (0, 88))
+        self.assertEqual(native.parse("Space"), (0, 32))
+        self.assertEqual(native.parse("Num0"), (0, 96))
+        self.assertEqual(native.parse("CapsLock"), (0, 20))
+        for invalid in ("Ctrl+Ctrl+F8", "Ctrl+None", "Ctrl+", "NotAKey"):
             with self.assertRaises(ValueError):
                 native.parse(invalid)
 
@@ -1431,20 +1436,60 @@ class SoundTest(unittest.TestCase):
         for chord in ("Ctrl+Win", "Win + Ctrl"):
             self.assertEqual(native.parse(chord), native.CTRL_WIN)
         self.assertEqual(native.shortcut_name(*native.CTRL_WIN), "Ctrl+Win")
-        for single in ("Ctrl", "Win", "Ctrl+Ctrl"):
-            with self.assertRaises(ValueError):
-                native.parse(single)
+        for name, mask in native.MOD.items():
+            self.assertEqual(native.parse(name), (mask, 0))
+        with self.assertRaises(ValueError):
+            native.parse("Ctrl+Ctrl")
 
     def test_key_name_roundtrip(self):
         for vk in native.KEY_NAMES:
             for mask in range(16):
-                if not mask and vk not in native.STANDALONE:
-                    continue
                 chord = native.shortcut_name(mask, vk)
                 self.assertEqual(native.parse(chord), (mask, vk))
         self.assertEqual(native.parse("Ctrl + Shift + Space"), (6, 32))
         self.assertEqual(native.parse("Win+Alt+F9"), (9, 120))
         self.assertEqual(native.parse("Ctrl+Num8"), (2, 104))
+
+    def test_solo_modifier_gestures(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        calls = []
+        watcher = SimpleNamespace(
+            bindings={"hold": (4, 0)}, solo={2: "toggle", 4: "hold", 8: "repeat"},
+            solo_state=None, suspended=False, callback=calls.append, watch=Mock(),
+            modifier_mask=Mock(),
+        )
+
+        def poll(mask):
+            watcher.modifier_mask.return_value = mask
+            native.Hotkeys.poll_solo(watcher)
+
+        with patch.object(native.win32api, "GetLastInputInfo", return_value=8) as stamp, \
+                patch.object(native, "mask_start_menu") as suppress, \
+                patch.object(native.time, "monotonic", return_value=1) as now:
+            for mask in (2, 10, 8, 0, 8, 10, 2, 0):
+                poll(mask)
+            poll(2)
+            stamp.return_value = 10
+            poll(2)
+            poll(0)
+            poll(4)
+            poll(0)
+            self.assertFalse(calls)
+            for mask in (2, 2, 0, 0, 8, 0):
+                poll(mask)
+            self.assertEqual(calls, ["toggle", "repeat"])
+            self.assertTrue(suppress.called)
+            poll(4)
+            now.return_value = 1.2
+            poll(4)
+            poll(4)
+            poll(0)
+            watcher.watch.start.assert_called_once()
+            with patch.object(native.u, "GetAsyncKeyState", return_value=0):
+                native.Hotkeys.poll(watcher)
+            self.assertEqual(calls, ["toggle", "repeat", "hold", "release"])
 
     def test_modifier_release(self):
         from types import SimpleNamespace

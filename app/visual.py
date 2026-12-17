@@ -215,12 +215,12 @@ def theme(dark):
     QFrame#updateCard {{background:{sheet};border:1px solid {edge};border-radius:13px}}
     QLabel#offerTitle {{font:600 14px "{ui_family()}"}}
     QLabel#offerStatus {{font:500 12px "{ui_family()}";color:{muted}}}
-    QPushButton#dismissOffer {{border:0;background:transparent;padding:0;border-radius:6px}}
-    QPushButton#dismissOffer:hover {{background:{hover}}}
+    QPushButton#clearBinding,QPushButton#dismissOffer {{border:0;background:transparent;padding:0;border-radius:6px}}
+    QPushButton#clearBinding:hover,QPushButton#dismissOffer:hover {{background:{hover}}}
     QPushButton#installOffer {{border:none;background:{ink};color:{sheet};padding:6px;font-size:13px;font-weight:600;border-radius:8px}}
     QPushButton#installOffer:hover {{background:{"#dedede" if dark else "#393939"}}}
     QPushButton#installOffer:disabled {{background:{hover};color:{muted}}}
-    QPushButton#installOffer:focus,QPushButton#dismissOffer:focus {{border:1px solid #888888}}
+    QPushButton#installOffer:focus,QPushButton#clearBinding:focus,QPushButton#dismissOffer:focus {{border:1px solid #888888}}
     QLabel#metric {{font:500 12px "{ui_family()}"; color:{muted}}}
     QPushButton#link {{color:{ink};border:0;background:transparent}}
     QLineEdit,QComboBox,QSpinBox {{background:{shell};border-radius:8px}}

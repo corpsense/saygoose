@@ -4,6 +4,7 @@ import ctypes as ct
 import os
 import re
 import sys
+import time
 import winreg
 from ctypes import wintypes as w
 from dataclasses import dataclass, field
@@ -456,6 +457,32 @@ KEY_NAMES = {
     9: "Tab",
     13: "Enter",
     19: "Pause",
+    20: "CapsLock",
+    12: "Clear",
+    44: "PrintScreen",
+    93: "Menu",
+    108: "NumSeparator",
+    144: "NumLock",
+    145: "ScrollLock",
+    166: "BrowserBack",
+    167: "BrowserForward",
+    168: "BrowserRefresh",
+    169: "BrowserStop",
+    170: "BrowserSearch",
+    171: "BrowserFavorites",
+    172: "BrowserHome",
+    173: "VolumeMute",
+    174: "VolumeDown",
+    175: "VolumeUp",
+    176: "MediaNext",
+    177: "MediaPrevious",
+    178: "MediaStop",
+    179: "MediaPlayPause",
+    180: "LaunchMail",
+    181: "LaunchMedia",
+    182: "LaunchApp1",
+    183: "LaunchApp2",
+    226: "OEM102",
     27: "Esc",
     32: "Space",
     33: "PageUp",
@@ -493,7 +520,7 @@ KEYS["escape"] = 27
 MOD = {"ctrl": 2, "alt": 1, "shift": 4, "win": 8}
 CTRL_WIN = (10, 0)
 MENU_MASK = 0xE8  # Unassigned Win32 virtual key.
-STANDALONE = {19, 27, 35, 36, 45, *range(112, 136)}
+UNBOUND = (0, 0)
 
 
 def mask_start_menu():
@@ -514,6 +541,10 @@ def shortcut_name(mask: int, vk: int = 0) -> str:
 
 def parse(value):
     keys = value.lower().replace(" ", "").split("+")
+    if keys == [""]:
+        return UNBOUND
+    if len(keys) == 1 and keys[0] in MOD:
+        return MOD[keys[0]], 0
     if keys in (["ctrl", "win"], ["win", "ctrl"]):
         return CTRL_WIN
     if len(set(keys)) != len(keys):
@@ -522,8 +553,6 @@ def parse(value):
         mask = sum(MOD[k] for k in keys[:-1])
         code = KEYS[keys[-1]]
     except KeyError:
-        raise ValueError(value)
-    if not mask and code not in STANDALONE:
         raise ValueError(value)
     return mask, code
 
@@ -546,9 +575,11 @@ class Hotkeys(QAbstractNativeEventFilter):
         self.watch = QTimer()
         self.watch.setInterval(10)
         self.watch.timeout.connect(self.poll)
-        self.escape = QTimer()
-        self.escape.setInterval(15)
-        self.escape.timeout.connect(self.escape_poll)
+        self.solo = {}
+        self.solo_timer = QTimer()
+        self.solo_timer.setInterval(12)
+        self.solo_timer.timeout.connect(self.poll_solo)
+        self.solo_state = None
         QGuiApplication.instance().installNativeEventFilter(self)
 
     def bind(self, cfg, *, check_cancel=False):
@@ -558,10 +589,9 @@ class Hotkeys(QAbstractNativeEventFilter):
             raise ValueError(
                 "Assign Ctrl + Win to Hold" if english else "Ctrl + Win назначается в поле удержания"
             )
-        if len(set(bindings.values())) != len(bindings):
+        assigned = [v for v in bindings.values() if v != UNBOUND]
+        if len(set(assigned)) != len(assigned):
             raise ValueError("Two actions use the same shortcut" if english else "Комбинации совпадают")
-        if any(bindings[k] == (0, 27) for k in self.names[:3]):
-            raise ValueError("Esc is reserved for Cancel" if english else "Esc зарезервирована для отмены")
         self.clear()
         self.english = english
         self.bindings = bindings
@@ -575,14 +605,54 @@ class Hotkeys(QAbstractNativeEventFilter):
             self.clear()
             raise
 
-    def escape_poll(self):
-        if u.GetAsyncKeyState(27) & 0x8000:
-            self.callback("cancel")
+    @staticmethod
+    def modifier_mask():
+        mask = 0
+        for bit, key in ((1, 18), (2, 17), (4, 16), (8, 91), (8, 92)):
+            if u.GetAsyncKeyState(key) & 0x8000:
+                mask |= bit
+        return mask
+
+    def poll_solo(self):
+        # Only installed for explicit single modifiers. Do not intercept normal
+        # shortcuts. Last-input time detects intervening input without reading keys.
+        if self.suspended:
+            return
+        mask = self.modifier_mask()
+        if self.solo_state is None:
+            if not mask:
+                return
+            name = self.solo.get(mask)
+            self.solo_state = name, mask, win32api.GetLastInputInfo(), time.monotonic()
+            if name and mask == 8:
+                mask_start_menu()
+                self.solo_state = name, mask, win32api.GetLastInputInfo(), time.monotonic()
+            return
+        name, initial, stamp, start = self.solo_state
+        if not mask:
+            self.solo_state = None
+            if name and name != "hold" and self.solo.get(initial) == name:
+                self.callback(name)
+        elif name and (mask != initial or stamp != win32api.GetLastInputInfo()):
+            self.solo_state = None, 0, 0, 0  # Wait for all modifiers to be up.
+        elif name == "hold" and time.monotonic() - start >= 0.16:
+            self.solo_state = None, 0, 0, 0
+            self.watch.start()
+            self.callback("hold")
 
     def register(self, name):
         if name in self.registered:
             return
         mask, vk = self.bindings[name]
+        if (mask, vk) == UNBOUND:
+            return
+        if not vk and mask in MOD.values():
+            if not self.solo:
+                self.solo_state = (None, 0, 0, 0) if self.modifier_mask() else None
+                self.solo_timer.start()
+            self.solo[mask] = name
+            self.registered[name] = None
+            return
         num = 3000 + self.names.index(name)
         if not u.RegisterHotKey(None, num, mask | 0x4000, vk):
             raise ValueError(
@@ -595,8 +665,6 @@ class Hotkeys(QAbstractNativeEventFilter):
             self.pair_down = False
             self.pair_blocked = self.pair_pressed()
             self.pair_timer.start()
-        if name == "cancel" and (vk != 27 or mask):
-            self.escape.start()
 
     @staticmethod
     def pair_pressed():
@@ -639,10 +707,15 @@ class Hotkeys(QAbstractNativeEventFilter):
         if name == "hold":
             self.pair_timer.stop()
             self.pair_down = False
-        if name == "cancel":
-            self.escape.stop()
         if name in self.registered:
-            u.UnregisterHotKey(None, self.registered.pop(name))
+            num = self.registered.pop(name)
+            if num is not None:
+                u.UnregisterHotKey(None, num)
+            else:
+                del self.solo[self.bindings[name][0]]
+                if not self.solo:
+                    self.solo_timer.stop()
+                    self.solo_state = None
 
     def clear(self):
         self.watch.stop()
@@ -654,7 +727,7 @@ class Hotkeys(QAbstractNativeEventFilter):
         win_released = mask & 8 and not any(u.GetAsyncKeyState(k) & 0x8000 for k in (91, 92))
         if (
             win_released
-            or not u.GetAsyncKeyState(vk) & 0x8000
+            or (vk and not u.GetAsyncKeyState(vk) & 0x8000)
             or any(
                 mask & flag and not u.GetAsyncKeyState(key) & 0x8000
                 for flag, key in [(1, 18), (2, 17), (4, 16)]
@@ -673,6 +746,7 @@ class Hotkeys(QAbstractNativeEventFilter):
                 self.watch.stop()
                 self.pair_down = False
                 self.pair_blocked = asleep or self.pair_pressed()
+                self.solo_state = (None, 0, 0, 0) if asleep or self.modifier_mask() else None
                 if self.power_changed:
                     self.power_changed(asleep)
             return False, 0

@@ -93,6 +93,11 @@ class ShortcutField(QPushButton):
         Qt.Key_Backtab: 9,
         Qt.Key_Backspace: 8,
         Qt.Key_Pause: 19,
+        Qt.Key_CapsLock: 20,
+        Qt.Key_NumLock: 144,
+        Qt.Key_ScrollLock: 145,
+        Qt.Key_Print: 44,
+        Qt.Key_Menu: 93,
         Qt.Key_Insert: 45,
         Qt.Key_Delete: 46,
         Qt.Key_Home: 36,
@@ -113,7 +118,16 @@ class ShortcutField(QPushButton):
         self.pending = ""
         self.setAutoDefault(False)
         self.setCursor(Qt.PointingHandCursor)
-        self.setFixedSize(245, 40)
+        self.setFixedSize(207, 40)
+        self.clear_button = button("", self.clear_binding, "clearBinding",
+                                   dialog.t("Очистить · ", "Clear · ") + title)
+        self.clear_button.setAutoDefault(False)
+        self.clear_button.setFixedSize(32, 32)
+        self.clear_button.setIcon(glyph("close", getattr(dialog.owner, "dark", False)))
+        self.clear_button.setIconSize(QSize(16, 16))
+        policy = self.clear_button.sizePolicy()
+        policy.setRetainSizeWhenHidden(True)
+        self.clear_button.setSizePolicy(policy)
         self.setAccessibleName(title)
         self.setToolTip(dialog.t("Нажмите, чтобы изменить сочетание", "Click to record a shortcut"))
         self.set_binding(dialog.cfg[action])
@@ -122,7 +136,13 @@ class ShortcutField(QPushButton):
     def set_binding(self, value: str):
         self.value = value
         self.setText(value.replace("+", " + "))
-        self.setAccessibleDescription(self.text())
+        self.setAccessibleDescription(self.text() or self.dialog.t("Не назначено", "Unassigned"))
+        self.clear_button.setVisible(bool(value))
+
+    def clear_binding(self):
+        self.dialog.stop_recording()
+        self.set_binding("")
+        self.dialog.show_key_hint()
 
     def begin(self):
         if self.recording:
@@ -134,6 +154,7 @@ class ShortcutField(QPushButton):
         self.dialog.recorder = self
         self.held_mask = 0
         self.pair_candidate = False
+        self.single_candidate = 0
         self.recording = True
         QApplication.instance().installEventFilter(self)
         self.setObjectName("listening")
@@ -210,6 +231,9 @@ class ShortcutField(QPushButton):
             if self.pair_candidate and modifier in (2, 8):
                 self.pending = "Ctrl+Win"
                 self.finish(True)
+            elif modifier and self.single_candidate == modifier:
+                self.pending = native.shortcut_name(modifier)
+                self.finish(True)
             elif self.pending and not modifier:
                 self.finish(True)
             elif not self.pending and modifier:
@@ -220,9 +244,14 @@ class ShortcutField(QPushButton):
         if self.pending:
             return
         self.pair_candidate = False
+        self.single_candidate = 0
         if modifier:
             self.held_mask |= modifier
             mask |= self.held_mask
+            if mask == modifier and modifier in native.MOD.values():
+                self.single_candidate = modifier
+                if modifier == 8 and event.nativeVirtualKey():
+                    native.mask_start_menu()
             # Wait for a release so a third key can still complete a longer shortcut.
             self.pair_candidate = self.action == "hold" and (mask, 0) == native.CTRL_WIN
             if self.pair_candidate:
@@ -233,16 +262,8 @@ class ShortcutField(QPushButton):
                 self.preview(mask)
             return
         vk = self.vk(event)
-        if vk == 27 and not mask and self.action != "cancel":
-            self.finish()
-            return
         if vk not in native.KEY_NAMES:
             self.setText(self.dialog.t("Другая клавиша…", "Try another key…"))
-            return
-        if not mask and vk not in native.STANDALONE:
-            self.setText(
-                self.dialog.t("Добавьте Ctrl, Alt, Shift или Win", "Add Ctrl, Alt, Shift or Win")
-            )
             return
         self.pending = native.shortcut_name(mask, vk)
         self.setText(self.pending.replace("+", " + "))
@@ -398,6 +419,8 @@ class Settings(QDialog):
                 adjust.addWidget(control)
             adjust.insertWidget(1, w)
             box.addLayout(adjust)
+        elif isinstance(w, ShortcutField):
+            box.addLayout(row(w, w.clear_button, gap=6))
         else:
             box.addWidget(w, 0, Qt.AlignRight | Qt.AlignVCenter)
         self.box.addWidget(item)
@@ -1151,6 +1174,8 @@ class Settings(QDialog):
         seen = {}
         for action, title in self.key_titles.items():
             current = self.controls[action].value
+            if not current:
+                continue
             combo = native.parse(current)
             if combo in seen:
                 self.key_hint.setText(
@@ -1161,12 +1186,22 @@ class Settings(QDialog):
                 )
                 return
             seen[combo] = title
-        self.key_hint.setText(
-            self.t(
-                "Нажмите на поле справа, зажмите нужные клавиши и отпустите. Для Ctrl + Win достаточно двух клавиш.",
-                "Click a field, then press and release your shortcut. Ctrl + Win works with just two keys.",
+        if any(not mask and vk not in (19, 27, *range(112, 136)) for mask, vk in seen):
+            hint = self.t(
+                "Одиночная клавиша может стать недоступна при наборе в других приложениях. Чтобы убрать её, нажмите ×.",
+                "A single key may stop working for typing in other apps. Click × to clear it.",
             )
-        )
+        elif any(not vk and mask in native.MOD.values() for mask, vk in seen):
+            hint = self.t(
+                "Для удержания зажмите клавишу отдельно на мгновение. Остальные действия сработают при отпускании. × убирает назначение.",
+                "Hold a modifier alone briefly to dictate. Other actions fire on release. Click × to clear.",
+            )
+        else:
+            hint = self.t(
+                "Выберите поле и нажмите клавишу или сочетание. Крестик убирает назначение.",
+                "Select a field, then press a key or a combination. Click × to clear the shortcut.",
+            )
+        self.key_hint.setText(hint)
 
     def look(self):
         self.field(

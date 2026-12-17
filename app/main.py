@@ -568,10 +568,11 @@ class Flow(Hub):
             self.stop_wait()
             return False
         self.click_until = time.monotonic() + self.CLICK_SECONDS
-        self.overlay.display(
-            "waiting", self.store.cfg,
-            self.t("Нажмите в поле ввода · Esc для отмены", "Click a text field · Esc to cancel"),
-        )
+        cancel = self.store.cfg["cancel"]
+        hint = self.t("Нажмите в поле ввода", "Click a text field")
+        if cancel:
+            hint += self.t(f" · {cancel} для отмены", f" · {cancel} to cancel")
+        self.overlay.display("waiting", self.store.cfg, hint)
         return True
 
     def poll_click(self):
@@ -753,10 +754,11 @@ class Flow(Hub):
             self.overlay.display(
                 "error", self.store.cfg, self.t("Текст не вставлен", "Paste blocked")
             )
-            self.notify(
-                self.t("Проверьте поле ввода и нажмите ", "Choose an input field and press ")
-                + self.store.cfg["repeat"]
-            )
+            if self.store.cfg["repeat"]:
+                self.notify(
+                    self.t("Проверьте поле ввода и нажмите ", "Choose an input field and press ")
+                    + self.store.cfg["repeat"]
+                )
         if s:
             self.measure(s)
 
