@@ -16,6 +16,34 @@
   <a href="https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe"><img width="292" src="docs/images/download.svg" alt="Скачать Flow для Windows x64"></a>
 </p>
 
+<details>
+<summary><strong>Установить через PowerShell</strong></summary>
+
+Если Flow уже работает, выйдите через трей. Скопируйте блок целиком в PowerShell. Он скачает установщик из GitHub Releases, проверит SHA-256 и установит Flow для текущего пользователя без диалоговых окон.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $url = 'https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe'
+    $sha = '2C5EB7B38DFE72A0CA172382CE03C04E9AFF286AD692ABB8F7679FE857F4CAF2'
+    $file = Join-Path $env:TEMP ("FlowSetup-" + [guid]::NewGuid() + ".exe")
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $file
+        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $sha) {
+            throw 'FlowSetup.exe SHA-256 mismatch'
+        }
+        $setup = Start-Process -FilePath $file -ArgumentList '--silent' -Wait -PassThru
+        if ($setup.ExitCode -ne 0) { throw "FlowSetup.exe exited with code $($setup.ExitCode)" }
+    } finally {
+        Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+    }
+}
+```
+
+При первой установке загрузится режим **Смешанная речь** (около 691 МБ, CPU). Откройте Flow через меню «Пуск». Для выбора языка установщика, быстрого режима или CUDA используйте кнопку скачивания выше.
+
+</details>
+
 <p align="center">
   <b>v2.8.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe">FlowSetup.exe</a> · 2 МБ &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Интернет нужен для установки и загрузки моделей. Локальная диктовка работает офлайн, без аккаунта и API-ключа.</sub>

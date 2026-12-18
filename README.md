@@ -16,6 +16,34 @@
   <a href="https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe"><img width="292" src="docs/images/download-en.svg" alt="Download Flow for Windows x64"></a>
 </p>
 
+<details>
+<summary><strong>Install with PowerShell</strong></summary>
+
+If Flow is running, quit it from the system tray. Paste the entire block into PowerShell. It downloads the installer from GitHub Releases, verifies its SHA-256 hash and installs Flow silently for the current user.
+
+```powershell
+& {
+    $ErrorActionPreference = 'Stop'
+    $url = 'https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe'
+    $sha = '2C5EB7B38DFE72A0CA172382CE03C04E9AFF286AD692ABB8F7679FE857F4CAF2'
+    $file = Join-Path $env:TEMP ("FlowSetup-" + [guid]::NewGuid() + ".exe")
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $file
+        if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $sha) {
+            throw 'FlowSetup.exe SHA-256 mismatch'
+        }
+        $setup = Start-Process -FilePath $file -ArgumentList '--silent' -Wait -PassThru
+        if ($setup.ExitCode -ne 0) { throw "FlowSetup.exe exited with code $($setup.ExitCode)" }
+    } finally {
+        Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue
+    }
+}
+```
+
+A fresh install uses **Mixed languages** (about 691 MB, CPU). Open Flow from the Start menu. To choose a setup language, Fast mode or CUDA, use the download button above.
+
+</details>
+
 <p align="center">
   <b>v2.8.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
