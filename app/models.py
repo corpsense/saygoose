@@ -22,7 +22,7 @@ REPOS = {
     GIGA: "istupakov/gigaam-v4-onnx",
     "tiny": "Systran/faster-whisper-tiny",
     "small": "Systran/faster-whisper-small",
-    "turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+    "turbo": "dropbox-dash/faster-whisper-large-v3-turbo",
     "large-v3": "Systran/faster-whisper-large-v3",
 }
 FILES = {
@@ -61,10 +61,36 @@ def cuda_installed() -> bool:
     ))
 
 
-def cpu_fallback(name: str, device: str) -> bool:
-    """An explicit CPU selection keeps the requested model, even if it is slow."""
-    return (device in ("auto", "cuda") and name in ("turbo", "large-v3")
-            and not cuda_installed() and ready("tiny"))
+def cpu_fallback(name: str, device: str) -> str | None:
+    """Honor explicit CPU choices. Otherwise prefer the best installed CPU preset."""
+    if device in ("auto", "cuda") and name in ("turbo", "large-v3") and not cuda_installed():
+        return next((candidate for candidate in ("small", "tiny") if ready(candidate)), None)
+    return None
+
+
+PRESETS = {"mixed": "small", "fast": "tiny"}
+
+
+def preset(name: str) -> dict:
+    return dict(model=PRESETS[name], language="auto", mixed=True, review=False,
+                device="auto", engine="local", power="balanced", profile="balanced")
+
+
+def apply_setup(store, folder: Path, new_profile: bool) -> bool:
+    """Apply an installer selection once, without overriding later settings changes."""
+    marker = folder / "setup-mode"
+    try:
+        mode, setup_id, scope = marker.read_text(encoding="ascii").strip().split(":")
+    except (OSError, ValueError):
+        return False
+    if mode not in PRESETS or not setup_id or scope not in ("new", "apply"):
+        return False
+    if not new_profile and scope != "apply":
+        return False
+    if store.cfg.get("setup_id") == setup_id or not ready(PRESETS[mode]):
+        return False
+    store.save(dict(preset(mode), setup_id=setup_id))
+    return True
 
 
 def available_memory() -> tuple[int, int]:
@@ -166,6 +192,8 @@ def _download(client, name, progress, cancelled):
     revisions = {
         GIGA: "fd46e027c4be9f94f56d2aa53443aacf7dad340d",
         "tiny": "d90ca5fe260221311c53c58e660288d3deb8d356",
+        "small": "536b0662742c02347bc0e980a01041f333bce120",
+        "turbo": "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf",
     }
     revision = "/revision/" + revisions[name] if name in revisions else ""
     meta = json.loads(

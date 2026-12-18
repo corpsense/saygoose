@@ -16,6 +16,8 @@ class Installer
     const string Digest = "4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3";
 
     static bool russian;
+    static bool fast;
+    static bool applyMode;
     static string T(string en, string ru) { return russian ? ru : en; }
 
     static void Prepare(string stage, bool gpu, Action<string> status) {
@@ -45,6 +47,7 @@ class Installer
         };
         info.EnvironmentVariables["FLOW_HOME"] = data;
         info.EnvironmentVariables["FLOW_SETUP_LANGUAGE"] = russian ? "ru" : "en";
+        info.EnvironmentVariables["FLOW_SETUP_MODE"] = fast ? "fast" : "mixed";
         info.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
         status(T("Downloading Flow components…", "Загружаем компоненты Flow…"));
         using (var child = Process.Start(info)) {
@@ -80,6 +83,8 @@ class Installer
         try {
             Prepare(stage, gpu, status);
             if (russian) File.WriteAllText(Path.Combine(stage, "setup-ru"), "");
+            File.WriteAllText(Path.Combine(stage, "setup-mode"), (fast ? "fast:" : "mixed:") +
+                Guid.NewGuid().ToString("N") + (applyMode ? ":apply" : ":new"));
             Maintenance.Prepare(stage);
             if (Directory.Exists(root)) {
                 if (!File.Exists(Path.Combine(root, "Flow.exe")) || File.Exists(Path.Combine(data, "flow.lock")))
@@ -123,7 +128,8 @@ class Installer
     static int Main(string[] args) {
         bool silent = args.Length == 1 && args[0] == "--silent";
         bool verifyGpu = args.Length == 2 && args[0] == "--verify-gpu";
-        if (verifyGpu || (args.Length == 1 && args[0] == "--verify")) {
+        fast = verifyGpu || (args.Length == 1 && args[0] == "--verify-fast");
+        if (fast || (args.Length == 1 && args[0] == "--verify")) {
             string folder = Path.Combine(Path.GetTempPath(), "Flow-" + Guid.NewGuid().ToString("N"));
             root = Path.Combine(folder, "app");
             data = Path.Combine(folder, "data");
@@ -157,7 +163,7 @@ class Installer
                     if (child.ExitCode != 0) return child.ExitCode;
                     string result = File.ReadAllText(Path.Combine(data, "verified.txt"));
                     Console.WriteLine(result);
-                    if (!result.Contains("\"tiny\"")) return 5;
+                    if (!result.Contains(fast ? "\"tiny\"" : "\"small\"")) return 5;
                     if (verifyGpu && !result.Contains("\"tiny\": \"CUDA\"")) return 3;
                     Maintenance.RemoveFiles(root, data, false);
                     if (File.Exists(Path.Combine(root,"Flow.exe")) || !File.Exists(Path.Combine(data,"flow.sqlite")))
@@ -185,45 +191,68 @@ class Installer
 
     static int ShowInstaller() {
         Application.EnableVisualStyles();
-        var form=new Form{Text="Flow",ClientSize=new Size(500,216),StartPosition=FormStartPosition.CenterScreen,
+        var form=new Form{Text="Flow",ClientSize=new Size(540,422),StartPosition=FormStartPosition.CenterScreen,
             FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,Font=new Font("Segoe UI",10)};
         form.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        var heading=new Label{Location=new Point(24,22),AutoSize=true,Font=new Font("Segoe UI",15,FontStyle.Bold)};
-        var language=new ComboBox{Location=new Point(334,25),Width=140,
+        var heading=new Label{Location=new Point(24,18),AutoSize=true,Font=new Font("Segoe UI",15,FontStyle.Bold)};
+        var language=new ComboBox{Location=new Point(376,21),Width=140,
             DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="Language"};
         language.Items.AddRange(new object[]{"English","Русский"});
-        var info=new Label{Location=new Point(24,65),Size=new Size(452,56)};
-        var button=new Button{Location=new Point(334,160),Size=new Size(140,36)};
-        var gpu=new CheckBox{Location=new Point(24,122),AutoSize=true};
-        language.SelectedIndexChanged+=(s,e)=>{
+        var bold=new Font(form.Font,FontStyle.Bold);
+        var mixed=new RadioButton{Location=new Point(24,66),AutoSize=true,Font=bold,Checked=true};
+        var detail=new Label{Location=new Point(43,92),Size=new Size(474,42)};
+        var light=new RadioButton{Location=new Point(24,138),AutoSize=true,Font=bold};
+        var speed=new Label{Location=new Point(43,164),Size=new Size(474,42)};
+        var gpu=new CheckBox{Location=new Point(24,213),AutoSize=true,Font=bold};
+        var help=new Label{Location=new Point(43,239),Size=new Size(474,61)};
+        var apply=new CheckBox{Location=new Point(24,303),AutoSize=true,
+            Visible=File.Exists(Path.Combine(data,"flow.sqlite"))};
+        var info=new Label{Location=new Point(24,345),Size=new Size(332,66)};
+        var button=new Button{Location=new Point(376,352),Size=new Size(140,38)};
+        Action refresh=()=>{
             russian=language.SelectedIndex==1;
             heading.Text=T("Install Flow", "Установка Flow");
-            info.Text=T("Setup downloads Whisper Tiny for offline dictation. Quit Flow from the system tray before reinstalling.",
-                        "Для диктовки без интернета загрузится Whisper Tiny. Перед переустановкой выйдите из Flow через значок в трее.");
-            gpu.Text=T("Add CUDA for NVIDIA GPUs (about 1.5 GB)",
-                       "Добавить CUDA для видеокарт NVIDIA (около 1,5 ГБ)");
+            mixed.Text=T("Mixed languages  ·  Recommended", "Смешанная речь  ·  Рекомендуем");
+            detail.Text=T("Better for switching between languages or using English terms in another language. Works offline.",
+                          "Лучше распознаёт смену языка и английские слова в русской речи. Работает без интернета.");
+            light.Text=T("Fast  ·  Smaller download", "Быстрый режим  ·  Меньше загрузка");
+            speed.Text=T("Faster on older PCs. Also detects languages offline, but may miss more words in mixed speech.",
+                         "Быстрее на слабых ПК. Тоже определяет язык без интернета, но чаще ошибается при смене языка.");
+            gpu.Text=T("NVIDIA acceleration (CUDA)  ·  Optional, +1.5 GB",
+                       "Ускорение NVIDIA (CUDA)  ·  По желанию, +1,5 ГБ");
+            help.Text=T("Uses a compatible NVIDIA graphics card to speed up recognition. It doesn’t improve accuracy. Leave off for Intel, AMD or if unsure.",
+                        "Ускоряет распознавание на совместимых видеокартах NVIDIA. На точность не влияет. Для Intel, AMD или если сомневаетесь, оставьте выключенным.");
+            apply.Text=T("Apply this mode to my existing dictation settings",
+                         "Применить режим к текущим настройкам диктовки");
+            string size=light.Checked ? "283" : "691";
+            info.Text=T("Download: about "+size+" MB"+(gpu.Checked ? " + 1.5 GB" : "")+"\nBoth modes detect languages automatically.",
+                        "Загрузка: около "+size+" МБ"+(gpu.Checked ? " + 1,5 ГБ" : "")+"\nОба режима определяют язык автоматически.");
             button.Text=T("Install", "Установить");
         };
+        language.SelectedIndexChanged+=(s,e)=>refresh();
+        light.CheckedChanged+=(s,e)=>refresh();
+        gpu.CheckedChanged+=(s,e)=>refresh();
         language.SelectedIndex=0;
-        form.Controls.AddRange(new Control[]{heading,language,info,gpu,button});
+        form.Controls.AddRange(new Control[]{heading,language,mixed,detail,light,speed,gpu,help,apply,info,button});
         bool ready=false;
         form.FormClosing+=(s,e)=>{if(!button.Enabled)e.Cancel=true;};
         button.Click+=async(s,e)=>{
             if(ready){Process.Start(Path.Combine(root,"Flow.exe"));form.Close();return;}
             button.Enabled=false;
             bool cuda=gpu.Checked;
-            gpu.Enabled=false;
-            language.Enabled=false;
+            fast=light.Checked;
+            applyMode=apply.Visible && apply.Checked;
+            gpu.Enabled=language.Enabled=light.Enabled=mixed.Enabled=apply.Enabled=false;
             try {
-                if(File.Exists(Path.Combine(local,"FlowVoice","flow.lock")))
+                if(File.Exists(Path.Combine(data,"flow.lock")))
                     throw new IOException(T("Quit Flow from the system tray before installing.", "Сначала выйдите из Flow через значок в трее."));
                 await Task.Run(()=>Install(false,cuda,msg=>form.BeginInvoke((Action)(()=>info.Text=msg))));
                 heading.Text=T("Flow is ready", "Flow установлен");
                 info.Text=T("Open Flow now or find it in the Start menu.", "Приложение доступно через меню «Пуск».");
                 button.Text=T("Open Flow", "Запустить");
                 ready=true;
-            } catch(Exception err){MessageBox.Show(err.Message,"Flow");}
-            finally{button.Enabled=true;gpu.Enabled=!ready;language.Enabled=!ready;}
+            } catch(Exception err){MessageBox.Show(err.Message,"Flow");refresh();}
+            finally{button.Enabled=true;gpu.Enabled=language.Enabled=light.Enabled=mixed.Enabled=apply.Enabled=!ready;}
         };
         Application.Run(form);
         return 0;

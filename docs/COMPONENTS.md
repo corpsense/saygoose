@@ -12,7 +12,8 @@
 | --- | --- |
 | [CPython 3.12.10](https://www.python.org/downloads/release/python-31210/) | Embedded runtime for Windows x64 |
 | [PySide6 Essentials](https://pypi.org/project/PySide6-Essentials/) and [Shiboken6](https://pypi.org/project/shiboken6/) | Qt user interface |
-| [Whisper Tiny](https://huggingface.co/Systran/faster-whisper-tiny/tree/d90ca5fe260221311c53c58e660288d3deb8d356) | Default multilingual offline model |
+| [Whisper Small](https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120) | Mixed languages by default |
+| [Whisper Tiny](https://huggingface.co/Systran/faster-whisper-tiny/tree/d90ca5fe260221311c53c58e660288d3deb8d356) | Fast mode |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) and [onnx-asr](https://github.com/istupakov/onnx-asr) | GigaAM inference |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) and [CTranslate2](https://github.com/OpenNMT/CTranslate2) | Whisper inference |
 
@@ -23,8 +24,7 @@ See [wheels.json](../installer/wheels.json) for exact filenames, sources and che
 The **Transcription** settings page downloads converted [Whisper](https://github.com/openai/whisper) models from Hugging Face.
 
 - [GigaAM v4 ONNX](https://huggingface.co/istupakov/gigaam-v4-onnx/tree/fd46e027c4be9f94f56d2aa53443aacf7dad340d) · Russian speech, includes LICENSE.txt
-- [Small](https://huggingface.co/Systran/faster-whisper-small)
-- [Turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo)
+- [Turbo](https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo)
 - [Large v3](https://huggingface.co/Systran/faster-whisper-large-v3)
 
 [Back to Flow](../README.md)

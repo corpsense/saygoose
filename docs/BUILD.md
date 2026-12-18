@@ -15,7 +15,7 @@ The build overwrites `download\FlowSetup.exe`. Update the SHA-256 digest in both
 
 - [build.py](../installer/build.py) compiles the [launcher](../installer/Launcher.cs), collects the files listed explicitly under `app/` and embeds the archive in the [installer](../installer/Setup.cs).
 - The installer verifies the SHA-256 digest of embedded Python. [bootstrap.py](../installer/bootstrap.py) downloads the packages listed in [wheels.json](../installer/wheels.json), verifies their SHA-256 digests and uses [runtime_layout.py](../installer/runtime_layout.py) to unpack Qt Widgets, SVG, translations and platform plugins from the pinned PySide6 wheel. Other libraries are installed offline from the downloaded wheels. The temporary pip directory is discarded. Review the wheel layout and test both installers when updating PySide6.
-- Flow checks the four Whisper Tiny files against a pinned revision and SHA-256 digests. Setup defaults to English. Choosing Russian sets the interface for a new profile. Setup installs Flow in `%LOCALAPPDATA%\Programs\FlowVoice` and stores settings and models separately in `%LOCALAPPDATA%\FlowVoice`. Quit Flow from the tray before reinstalling. The previous application directory stays alongside the new one with a `-previous` suffix.
+- Flow checks the four files of the selected model (Whisper Small or Tiny) against a pinned revision and SHA-256 digests. Setup defaults to English. Choosing Russian sets the interface for a new profile. Setup installs Flow in `%LOCALAPPDATA%\Programs\FlowVoice` and stores settings and models separately in `%LOCALAPPDATA%\FlowVoice`. Quit Flow from the tray before reinstalling. The previous application directory stays alongside the new one with a `-previous` suffix.
 
 ## Verification
 
@@ -27,6 +27,8 @@ $check.ExitCode
 ```
 
 As of 2.3 this command also checks uninstall while preserving temporary app data. For both removal paths compile `installer/Maintenance.cs` and `tests/RemovalProbe.cs` together with csc.exe and run the result. The test leaves the registry and credential store untouched.
+
+Use `--verify` for Mixed languages on CPU and `--verify-fast` for Fast on CPU. Reinstalling applies the chosen preset to an existing profile only with explicit opt-in.
 
 To check NVIDIA acceleration, pass `--verify-gpu` followed by the path to an existing Whisper Tiny model folder. This downloads CUDA libraries into the temporary installation and requires Tiny to start on CUDA. Run `tests/test_bootstrap.py` to check recovery after a local HTTP disconnect and rejection of an invalid checksum.
 

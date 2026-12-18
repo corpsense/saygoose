@@ -14,8 +14,15 @@ import bootstrap
 
 class DefaultSetup(unittest.TestCase):
     def test_multilingual_model_and_language(self):
-        self.assertEqual(bootstrap.STARTER, "tiny")
-        self.assertEqual(set(bootstrap.CHECKS), {"model.bin", "config.json", "tokenizer.json", "vocabulary.txt"})
+        self.assertEqual(bootstrap.starter("mixed"), "small")
+        self.assertEqual(bootstrap.starter("fast"), "tiny")
+        self.assertEqual(bootstrap.starter(None), "small")
+        with self.assertRaises(ValueError):
+            bootstrap.starter("unknown")
+        for model in ("tiny", "small"):
+            checks = bootstrap.CHECKS[model]
+            self.assertEqual(set(checks), {"model.bin", "config.json", "tokenizer.json", "vocabulary.txt"})
+            self.assertTrue(all(len(bytes.fromhex(value)) == 32 for value in checks.values()))
         with patch.dict(bootstrap.os.environ, {"FLOW_SETUP_LANGUAGE": "en"}):
             self.assertEqual(bootstrap.localize("Install", "Установить"), "Install")
         with patch.dict(bootstrap.os.environ, {"FLOW_SETUP_LANGUAGE": "ru"}):

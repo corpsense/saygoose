@@ -338,7 +338,7 @@ class Settings(QDialog):
                 *[
                     ("Запуск", "Startup"),
                     ("Микрофон", "Microphone"),
-                    ("Производительность", "Performance"),
+                    ("Режим диктовки", "Dictation mode"),
                     ("Обработка текста", "Text processing"),
                     ("Назначения", "Bindings"),
                     ("Виджет записи", "Recording widget"),
@@ -366,7 +366,7 @@ class Settings(QDialog):
             row(None, button(self.t("Отмена", "Cancel"), self.reject), self.savebtn)
         )
         main.addWidget(footer)
-        self.progress.connect(lambda n: self.info.setText(f"{n}%"))
+        self.progress.connect(self.download_progress)
         self.completed.connect(self.downloaded)
         self.tested.connect(self.test_result)
         if hasattr(parent, "suspending"):
@@ -380,6 +380,8 @@ class Settings(QDialog):
         self.controls["engine"].currentIndexChanged.connect(self.update_model)
         self.controls["language"].currentIndexChanged.connect(self.update_model)
         self.controls["local"].toggled.connect(self.limit_network)
+        self.controls["mixed"].toggled.connect(self.update_model)
+        self.controls["profile"].currentIndexChanged.connect(self.update_model)
         self.limit_network(self.cfg["local"])
         self.update_model()
 
@@ -773,7 +775,40 @@ class Settings(QDialog):
         )
         self.advice_apply.hide()
 
+    def choose_mode(self, mode):
+        if self.jobs:
+            return
+        for key, value in models.preset(mode).items():
+            box = self.controls[key]
+            if isinstance(box, QCheckBox):
+                box.setChecked(value)
+            else:
+                box.setCurrentIndex(box.findData(value))
+        if not models.ready(models.PRESETS[mode]):
+            self.load()
+        else:
+            self.update_model()
+            self.mode_status.setText(self.t("Нажмите «Сохранить», чтобы применить режим.",
+                                            "Choose Save to apply this mode."))
+
+    def download_progress(self, percent):
+        self.info.setText(f"{percent}%")
+        self.mode_status.setText(self.t(f"Загрузка модели · {percent}%", f"Downloading model · {percent}%"))
+
     def asr(self):
+        self.note(
+            "Оба режима работают на компьютере и определяют язык автоматически. Для русского с английскими словами рекомендуем «Смешанная речь». Быстрый режим экономит время, но чаще ошибается.",
+            "Both modes detect languages automatically on your PC. Choose Mixed languages for better accuracy when switching languages. Fast saves time on slower PCs.",
+        )
+        self.presets = {}
+        for mode in models.PRESETS:
+            choice = button("", lambda m=mode: self.choose_mode(m), "modeChoice")
+            choice.setCheckable(True)
+            self.presets[mode] = choice
+        self.box.addLayout(row(*self.presets.values()))
+        self.mode_status = label("", "muted", True)
+        self.box.addWidget(self.mode_status)
+        self.group("Производительность", "Performance")
         self.proposal = None
         self.measuring = False
         self.advice_button = button(self.t("Подобрать для ПК", "Check my PC"), self.measure_pc)
@@ -808,7 +843,13 @@ class Settings(QDialog):
             dict(local=self.t("На компьютере", "Local"), openai="OpenAI · Cloud"),
         )
         self.field(
-            "model", "Локальная модель", "Local model", {k: models.label(k) for k in models.REPOS}
+            "model", "Локальная модель", "Local model", {
+                "small": self.t("Смешанная · Whisper Small", "Mixed · Whisper Small"),
+                "tiny": self.t("Быстрый · Whisper Tiny", "Fast · Whisper Tiny"),
+                models.GIGA: self.t("Русский · GigaAM v4", "Russian · GigaAM v4"),
+                "turbo": "NVIDIA · Whisper Turbo",
+                "large-v3": self.t("Много памяти · Large v3", "High memory · Large v3"),
+            }
         )
         self.info = label("", "muted", True)
         self.loadbtn = button(self.t("Загрузить", "Download"), self.load)
@@ -837,6 +878,10 @@ class Settings(QDialog):
         self.group("Параметры модели", "Model preferences")
         self.field(
             "device", "Ускорение", "Hardware", dict(auto="Auto", cuda="NVIDIA CUDA", cpu="CPU")
+        )
+        self.note(
+            "CUDA ускоряет распознавание на совместимых видеокартах NVIDIA. Добавить её можно через установщик. Для работы на процессоре она не нужна.",
+            "CUDA speeds up recognition on compatible NVIDIA graphics cards. Add it through the installer. CPU dictation works without it.",
         )
         self.field(
             "profile",
@@ -927,10 +972,10 @@ class Settings(QDialog):
         device = self.controls["device"].currentData()
         fallback = models.cpu_fallback(name, device)
         self.cpu_note.setVisible(local and not eco and name != models.GIGA and
-                                 (fallback or (device == "cuda" and not models.cuda_installed())))
+                                 (bool(fallback) or (device == "cuda" and not models.cuda_installed())))
         self.cpu_note.setText(
-            self.t("Без CUDA Flow использует Whisper Tiny. Чтобы запустить выбранную модель, укажите CPU вручную.",
-                   "Without CUDA, Flow uses Whisper Tiny. Select CPU under Hardware to run the selected model.")
+            self.t(f"Без CUDA Flow использует {models.label(fallback)}. Для выбранной модели укажите CPU вручную.",
+                   f"Without CUDA, Flow uses {models.label(fallback)}. Select CPU under Hardware to run the selected model.")
             if fallback else self.t("CUDA не установлена. Flow использует CPU.",
                                     "CUDA is not installed. Flow will use the CPU.")
         )
@@ -951,9 +996,33 @@ class Settings(QDialog):
         self.info.setText(
             self.t("Установлена", "Installed") if installed else self.t("Не загружена", "Missing")
         )
+        titles = {"mixed": self.t("Смешанная речь", "Mixed languages"), "fast": self.t("Быстрый", "Fast")}
+        for key, choice in self.presets.items():
+            size = 486 if key == "mixed" else 78
+            title = titles[key]
+            present = models.ready(models.PRESETS[key])
+            if not present:
+                title += self.t(f"  ↓ {size} МБ", f"  ↓ {size} MB")
+            choice.setText(title)
+            choice.setAccessibleName(title)
+            choice.setEnabled(not self.jobs)
+            choice.setChecked(present and all(
+                (self.controls[k].isChecked() if isinstance(self.controls[k], QCheckBox)
+                 else self.controls[k].currentData()) == value
+                for k, value in models.preset(key).items()
+            ))
+        if not self.jobs:
+            self.mode_status.setText(self.t(
+                "↓ При выборе загрузится модель. Для применения нажмите «Сохранить».",
+                "↓ Selecting a missing model downloads it. Choose Save to apply.",
+            ) if any("↓" in b.text() for b in self.presets.values()) else self.t(
+                "Оба режима доступны без интернета. Нажмите «Сохранить» для применения.",
+                "Both modes are available offline. Choose Save to apply.",
+            ))
         self.loadbtn.setEnabled(not installed and not self.jobs)
         required = name == "turbo" and self.cfg["model"] == models.GIGA and self.cfg["review"]
         required = required or (name == models.GIGA and (eco or self.cfg["power"] == "eco"))
+        required = required or name == models.cpu_fallback(self.cfg["model"], self.cfg["device"])
         self.removebtn.setEnabled(installed and name != self.cfg["model"] and not required)
 
     def load(self):
@@ -963,7 +1032,7 @@ class Settings(QDialog):
         self.controls["model"].setEnabled(False)
         self.loadbtn.setEnabled(False)
         self.savebtn.setEnabled(False)
-        self.info.setText("0%")
+        self.download_progress(0)
 
         progress, completed, stop = self.progress, self.completed, self.stop
 
@@ -988,6 +1057,7 @@ class Settings(QDialog):
         self.update_model()
         if error:
             self.info.setText(self.t("Ошибка · ", "Error · ") + error)
+            self.mode_status.setText(self.t("Ошибка загрузки · ", "Download failed · ") + error)
 
     def remove(self):
         name = self.controls["model"].currentData()
@@ -1273,6 +1343,7 @@ class Settings(QDialog):
 
     def values(self):
         data = dict(
+            setup_id=self.cfg["setup_id"],
             styles=self.styles.copy(),
             formats=self.formats.copy(),
             rules=json.dumps(self.rules, ensure_ascii=False),

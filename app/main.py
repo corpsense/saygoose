@@ -660,18 +660,25 @@ class Flow(Hub):
             msg = self.t("Микрофон недоступен", "Microphone unavailable")
         self.overlay.display("unavailable" if mic else "error", s.cfg, msg)
 
-    def done(self, s, data):
+    def done(self, s, data, modifier_deadline=None):
         if self.active is not s or s.capture.cancel.is_set():
             return
         dest = s.target or s.clicked
         if dest and not s.focus_lost:
-            if native.modifiers() and time.perf_counter() - s.capture.released < 3.0:
-                QTimer.singleShot(25, lambda: self.done(s, data))
-                return
-            confirmed = self.check_window()
+            if native.modifiers():
+                # Slow CPU recognition must not consume the wait for key release.
+                now = time.perf_counter()
+                if modifier_deadline is None:
+                    modifier_deadline = now + 3.0
+                if now < modifier_deadline:
+                    QTimer.singleShot(25, lambda: self.done(s, data, modifier_deadline))
+                    return
+                confirmed = False
+            else:
+                confirmed = self.check_window()
             if confirmed is None and s.focus_retries < 4:
                 s.focus_retries += 1
-                QTimer.singleShot(40, lambda: self.done(s, data))
+                QTimer.singleShot(40, lambda: self.done(s, data, modifier_deadline))
                 return
             if not confirmed:
                 dest = None
@@ -856,8 +863,9 @@ def main():
     store = Store()
     if new_profile and (channel.BASE / "setup-ru").is_file():
         store.save({"ui": "ru"})
+    models.apply_setup(store, channel.BASE, new_profile)
     if store.cfg["engine"] == "local" and not models.ready(store.cfg["model"]):
-        for candidate in ("tiny", "turbo", "small", "large-v3", models.GIGA):
+        for candidate in ("small", "tiny", "turbo", "large-v3", models.GIGA):
             if models.ready(candidate):
                 store.save({"model": candidate})
                 break

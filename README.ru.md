@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe"><img width="292" src="docs/images/download.svg" alt="Скачать Flow для Windows x64"></a>
+  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe"><img width="292" src="docs/images/download.svg" alt="Скачать Flow для Windows x64"></a>
 </p>
 
 <p align="center">
-  <b>v2.7.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe">FlowSetup.exe</a> · 2 МБ &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.8.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe">FlowSetup.exe</a> · 2 МБ &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Интернет нужен для установки и загрузки моделей. Локальная диктовка работает офлайн, без аккаунта и API-ключа.</sub>
 </p>
 
@@ -41,9 +41,11 @@
 
 ## Первая диктовка
 
-1. [Скачайте установщик](https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe). Для русского интерфейса выберите **Русский** в правом верхнем углу и нажмите **Установить**. По умолчанию выбран английский. Установка без CUDA загрузит около 283 МБ, включая Whisper Tiny для диктовки на русском и английском.
+1. [Скачайте установщик](https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe). Выберите **Русский** для русского интерфейса. Оставьте **Смешанная речь** для русского с английскими словами (около 691 МБ) или выберите **Быстрый режим** для слабого ПК (около 283 МБ). Нажмите **Установить**.
 2. Запустите **Flow** из меню «Пуск». Нажмите **Пробная диктовка**, чтобы проверить микрофон и увидеть результат внутри приложения.
 3. Откройте Блокнот. Удерживайте <kbd>Ctrl</kbd> + <kbd>Win</kbd>, произнесите фразу и отпустите клавиши. Проверьте текст перед отправкой. Flow сам не нажимает Enter.
+
+Установщик скачивает одну выбранную модель и компоненты с Python.org, PyPI и Hugging Face. CUDA ускоряет распознавание на совместимых видеокартах NVIDIA и добавляет около 1,5 ГБ. Если сомневаетесь, оставьте галочку снятой. Оба режима работают на процессоре без интернета после установки.
 
 При необходимости смените язык в **Settings → General → Interface language → Русский → Save**. Язык речи определяется отдельно.
 
@@ -56,10 +58,10 @@
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-Контрольная сумма версии 2.7.1
+Контрольная сумма версии 2.8.0
 
 ```text
-57193BBFDA3B449FF3EFC4FA001C7CD6F13FF2157B3D96FC0FC1A6E641F64A7F
+2C5EB7B38DFE72A0CA172382CE03C04E9AFF286AD692ABB8F7679FE857F4CAF2
 ```
 
 Если сумма отличается, не запускайте файл. Скачайте его заново из этого репозитория.
@@ -94,6 +96,14 @@ Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 В **Windows Terminal** или **классической консоли Windows** выберите нужную панель перед остановкой записи. Flow вводит одну строку без нажатия Enter и без изменения буфера обмена. Проверьте текст перед выполнением команды.
 
 В консоли переносы строк, табуляция и управляющие символы заменяются пробелами. В истории сохраняется исходное форматирование. Не диктуйте секреты. Запрос пароля в терминале может выглядеть для Windows как обычный ввод.
+
+## Новое в 2.8.0
+
+- Режим «Смешанная речь» с Whisper Small выбран по умолчанию для новых установок. Для медленных ПК есть «Быстрый режим» с Whisper Tiny. Оба определяют язык автоматически и работают без перевода.
+- Установщик показывает размер загрузки и объясняет, кому пригодится ускорение NVIDIA. CUDA выключена по умолчанию.
+- Обновление сохраняет настройки и не скачивает модели. Чтобы перейти на Small, откройте **Настройки → Распознавание → Смешанная речь**, дождитесь загрузки (около 486 МБ) и нажмите **Сохранить**.
+- Без CUDA для сохранённых Turbo и Large v3 в режиме Auto Flow предпочитает установленную Small, затем Tiny. Явный выбор CPU сохраняется.
+- После долгого распознавания Flow ждёт отпускания клавиш перед вставкой.
 
 ## Новое в 2.7.1
 
@@ -224,8 +234,8 @@ Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 
 | Модель | Для каких задач | Установка |
 | :--- | :--- | :--- |
-| **Whisper Tiny** | Диктовка на русском и английском на CPU | При установке |
-| **Whisper Small** | Диктовка на разных языках при ограниченных ресурсах | По желанию |
+| **Whisper Tiny** | Быстрее, чаще ошибается при смене языка | Быстрый режим · 78 МБ |
+| **Whisper Small** | Диктовка на разных языках | Смешанная речь · по умолчанию · 486 МБ |
 | **GigaAM v4** | Русская речь на CPU | По желанию |
 | **Whisper Turbo / Large v3** | Многоязычные записи на более мощном компьютере | По желанию |
 
@@ -233,7 +243,7 @@ Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 
 ## Автоматические обновления
 
-**Установлена 2.0.3 или более ранняя версия?** Выйдите из Flow через трей и один раз [установите 2.7.1](https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe), чтобы включить автообновления.
+**Установлена 2.0.3 или более ранняя версия?** Выйдите из Flow через трей и один раз [установите 2.8.0](https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe), чтобы включить автообновления.
 
 Начиная с 2.0.4 установленная программа проверяет GitHub при запуске и раз в сутки. Flow проверяет подпись списка файлов и в фоне скачивает только изменившиеся файлы приложения. Записи, текст и словарь при этом никуда не отправляются. Локальная диктовка работает и без интернета.
 
@@ -265,4 +275,4 @@ Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 
 ---
 
-[Скачать для Windows](https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe) · [Собрать из исходников](docs/BUILD.ru.md) · [Сторонние компоненты](docs/COMPONENTS.ru.md) · [Сообщить об ошибке](https://github.com/corpsense/whisper_local/issues) · [English](README.md)
+[Скачать для Windows](https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe) · [Собрать из исходников](docs/BUILD.ru.md) · [Сторонние компоненты](docs/COMPONENTS.ru.md) · [Сообщить об ошибке](https://github.com/corpsense/whisper_local/issues) · [English](README.md)

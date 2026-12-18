@@ -13,6 +13,7 @@ ROOT = Path(os.environ.get("FLOW_HOME", Path(os.environ["LOCALAPPDATA"]) / "Flow
 MODELS = ROOT / "models"
 DEFAULTS = dict(
     theme="system",
+    setup_id="",
     ui="en",
     background=True,
     startup=False,

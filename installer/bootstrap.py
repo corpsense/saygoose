@@ -21,12 +21,29 @@ ROOT = Path(__file__).resolve().parent
 SITE = Path(sys.executable).parent / "Lib/site-packages"
 
 
-STARTER = "tiny"
-CHECKS = {
-    "config.json": "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8",
-    "model.bin": "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1",
+def starter(mode):
+    if mode is None or mode == "mixed":
+        return "small"
+    if mode == "fast":
+        return "tiny"
+    raise ValueError("Invalid dictation mode")
+
+
+SHARED = {
     "tokenizer.json": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
     "vocabulary.txt": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+}
+CHECKS = {
+    "tiny": {
+        **SHARED,
+        "config.json": "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8",
+        "model.bin": "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1",
+    },
+    "small": {
+        **SHARED,
+        "config.json": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828",
+        "model.bin": "3e305921506d8872816023e4c273e75d2419fb89b24da97b4fe7bce14170d671",
+    },
 }
 
 
@@ -114,9 +131,11 @@ def prepare():
     import models
     from storage import MODELS, DEFAULTS
 
+    model = starter(os.environ.get("FLOW_SETUP_MODE"))
+
     def valid():
-        for name, digest in CHECKS.items():
-            path = MODELS / STARTER / name
+        for name, digest in CHECKS[model].items():
+            path = MODELS / model / name
             if not path.is_file():
                 return False
             with path.open("rb") as src:
@@ -125,16 +144,16 @@ def prepare():
         return True
 
     if not valid():
-        label = localize("Downloading Whisper Tiny", "Загружаем Whisper Tiny")
+        label = localize("Downloading ", "Загружаем ") + models.label(model)
         status(label + "…")
-        models.download(STARTER, lambda p: status(f"{label} · {p}%"), threading.Event())
+        models.download(model, lambda p: status(f"{label} · {p}%"), threading.Event())
         if not valid():
-            raise ValueError("Whisper Tiny SHA-256 mismatch")
+            raise ValueError(models.label(model) + " SHA-256 mismatch")
     status(localize("Testing offline dictation…", "Проверяем запуск распознавания…"))
     import main  # Exercise the native GUI and Windows dependencies without opening a window.
     from speech import Speech
 
-    Speech().warm(dict(DEFAULTS, model=STARTER, device="cpu"))
+    Speech().warm(dict(DEFAULTS, model=model, device="cpu"))
 
 
 if __name__ == "__main__":

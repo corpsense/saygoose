@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe"><img width="292" src="docs/images/download-en.svg" alt="Download Flow for Windows x64"></a>
+  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe"><img width="292" src="docs/images/download-en.svg" alt="Download Flow for Windows x64"></a>
 </p>
 
 <p align="center">
-  <b>v2.7.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.8.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
 </p>
 
@@ -41,9 +41,11 @@
 
 ## Your first dictation
 
-1. [Download FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe) and click **Install**. Setup downloads about 283 MB from Python.org, PyPI and Hugging Face, including Whisper Tiny. Leave CUDA unchecked to use your CPU.
+1. [Download FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe). Keep **Mixed languages** for better accuracy when switching languages (about 691 MB) or choose **Fast** for a smaller download on slower PCs (about 283 MB). Click **Install**.
 2. Click **Open Flow** and choose **Try dictating**. You can now dictate offline in English. Flow detects the spoken language automatically.
 3. Open Notepad, hold <kbd>Ctrl</kbd> + <kbd>Win</kbd>, say a sentence and release the keys. Flow pastes the text and leaves it for you to review before sending.
+
+Setup downloads one model and components from Python.org, PyPI and Hugging Face. CUDA speeds up recognition on compatible NVIDIA graphics cards and adds about 1.5 GB. Leave it off if unsure. Both modes work offline on your CPU after setup.
 
 To switch the interface to Russian, choose **Русский** in Setup or go to **Settings → General → Interface language** and save. To lock dictation to English, choose **Settings → Transcription → Spoken language → English**.
 
@@ -56,10 +58,10 @@ The installer is unsigned. Open PowerShell in your download folder and run
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 2.7.1 is
+The expected SHA-256 digest for version 2.8.0 is
 
 ```text
-57193BBFDA3B449FF3EFC4FA001C7CD6F13FF2157B3D96FC0FC1A6E641F64A7F
+2C5EB7B38DFE72A0CA172382CE03C04E9AFF286AD692ABB8F7679FE857F4CAF2
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -94,6 +96,14 @@ If the digest differs, do not run the file. Download a fresh copy from this repo
 In **Windows Terminal** or the **classic Windows console**, focus the input pane before you stop recording. Flow types a single line without pressing Enter or changing the clipboard. Review the text before running a command.
 
 Line breaks, tabs and control characters become spaces in the terminal. History keeps the original formatting. Avoid dictating secrets. Terminal password prompts can look like normal input to Windows.
+
+## New in 2.8.0
+
+- New installations default to Mixed languages with Whisper Small. Fast uses Whisper Tiny for slower PCs. Both detect the spoken language automatically and transcribe without translation.
+- Setup explains the download size and when NVIDIA acceleration helps. CUDA stays off by default.
+- Updates keep your preferences and skip model downloads. To switch, open **Settings → Transcription → Mixed languages**, wait for the download (about 486 MB) and choose **Save**.
+- Without CUDA, Auto prefers an installed Small over Tiny for saved Turbo and Large v3 profiles. Explicit CPU selections are respected.
+- Flow now waits for held keys to be released even after a slow transcription.
 
 ## New in 2.7.1
 
@@ -222,8 +232,8 @@ Upgrading from 2.0.1 or earlier changes the old Russian speech setting to Auto o
 
 | Model | Best for | Availability |
 | :--- | :--- | :--- |
-| **Whisper Tiny** | English and multilingual dictation on CPU | Included in setup |
-| **Whisper Small** | Multilingual dictation on modest hardware | Optional download |
+| **Whisper Tiny** | Faster but less accurate when mixing languages | Fast · 78 MB |
+| **Whisper Small** | Dictation across languages | Mixed languages · default · 486 MB |
 | **GigaAM v4** | Russian dictation on CPU | Optional download |
 | **Whisper Turbo / Large v3** | Multilingual dictation on more powerful hardware | Optional download |
 
@@ -231,7 +241,7 @@ Go to **Settings → Transcription**, choose a local model and click **Download*
 
 ## Automatic updates
 
-**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.7.1](https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe) once to enable automatic updates.
+**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.8.0](https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe) once to enable automatic updates.
 
 Starting with 2.0.4, installed copies check GitHub at startup and once a day. Flow verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
 
@@ -263,4 +273,4 @@ Check **History** and make sure the selected field is editable. Flow restricts p
 
 ---
 
-[Download for Windows](https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe) · [Build from source](docs/BUILD.md) · [Third-party components](docs/COMPONENTS.md) · [Report an issue](https://github.com/corpsense/whisper_local/issues) · [Русский](README.ru.md)
+[Download for Windows](https://github.com/corpsense/whisper_local/releases/download/v2.8.0/FlowSetup.exe) · [Build from source](docs/BUILD.md) · [Third-party components](docs/COMPONENTS.md) · [Report an issue](https://github.com/corpsense/whisper_local/issues) · [Русский](README.ru.md)

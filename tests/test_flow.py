@@ -16,6 +16,23 @@ from storage import DEFAULTS, Store
 
 
 class DeliverySafety(unittest.TestCase):
+    def test_slow_recognition_does_not_spend_modifier_grace_period(self):
+        from unittest.mock import Mock
+        from main import Flow
+        from pipeline import Session
+
+        session = Session("hold", DEFAULTS.copy(), [], [])
+        session.target = native.Target((100, 101, 90), (42, 101, 4), "chrome")
+        session.capture.released = time.perf_counter() - 8
+        window = Mock(active=session)
+        window.store.cfg = DEFAULTS.copy()
+        with patch.object(native, "modifiers", return_value=True), patch("main.QTimer") as timer:
+            Flow.done(window, session, {"text": "Test", "fallback": False})
+            timer.singleShot.assert_called_once()
+            window.check_window.assert_not_called()
+            window.deliver.assert_not_called()
+            self.assertIs(window.active, session)
+
     def test_temporary_uia_failure_does_not_disarm_same_field(self):
         from types import SimpleNamespace
         from unittest.mock import Mock
@@ -737,6 +754,33 @@ class LocalData(unittest.TestCase):
         self.db = Store(Path(self.temp.name))
         self.assertEqual(self.db.cfg["ui"], "ru")
 
+    def test_installer_choice_is_applied_once(self):
+        from models import apply_setup
+        folder = Path(self.temp.name)
+        self.db.save({"ui": "ru", "model": "turbo", "language": "en", "device": "cuda"})
+        self.assertFalse(apply_setup(self.db, folder, False))
+        marker = folder / "setup-mode"
+        marker.write_text("mixed:123:new")
+        with patch("models.ready", return_value=True):
+            self.assertFalse(apply_setup(self.db, folder, False))
+            self.assertEqual(self.db.cfg["model"], "turbo")
+            marker.write_text("mixed:124:apply")
+            self.assertTrue(apply_setup(self.db, folder, False))
+            self.assertEqual(self.db.cfg["model"], "small")
+            self.assertEqual((self.db.cfg["language"], self.db.cfg["device"]), ("auto", "auto"))
+            self.assertEqual(self.db.cfg["ui"], "ru")
+            self.db.save({"model": "tiny"})
+            self.assertFalse(apply_setup(self.db, folder, False))
+            self.assertEqual(self.db.cfg["model"], "tiny")
+            marker.write_text("mixed:125:new")
+            self.assertTrue(apply_setup(self.db, folder, True))
+            self.assertEqual(self.db.cfg["model"], "small")
+            marker.write_text("fast:126:new")
+            self.assertTrue(apply_setup(self.db, folder, True))
+            self.assertEqual(self.db.cfg["model"], "tiny")
+            marker.write_text("invalid:127:apply")
+            self.assertFalse(apply_setup(self.db, folder, True))
+
     def test_running_instance_language(self):
         from storage import profile_language
 
@@ -1039,7 +1083,7 @@ class CpuInstall(unittest.TestCase):
     def test_auto_without_cuda_uses_installed_tiny_without_rewriting_prefs(self):
         from engine_host import effective
 
-        with patch("models.cuda_installed", return_value=False), patch("models.ready", return_value=True):
+        with patch("models.cuda_installed", return_value=False), patch("models.ready", side_effect=lambda n: n == "tiny"):
             for name in ("turbo", "large-v3"):
                 for device in ("auto", "cuda"):
                     cfg = dict(DEFAULTS, model=name, device=device, language="en")
@@ -1050,6 +1094,14 @@ class CpuInstall(unittest.TestCase):
             self.assertEqual(effective(dict(DEFAULTS, model="small"))["model"], "small")
             self.assertEqual(effective(dict(DEFAULTS, model="gigaam-v4"))["model"], "gigaam-v4")
             self.assertEqual(effective(dict(DEFAULTS, engine="openai", local=False))["device"], "auto")
+
+    def test_auto_prefers_multilingual_cpu_model_over_tiny(self):
+        from engine_host import effective
+
+        with patch("models.cuda_installed", return_value=False), patch("models.ready", return_value=True):
+            auto = effective(dict(DEFAULTS, model="turbo"))
+            self.assertEqual((auto["model"], auto["device"]), ("small", "cpu"))
+            self.assertEqual(effective(dict(DEFAULTS, model="tiny"))["model"], "tiny")
 
     def test_keep_large_model_when_tiny_missing_or_cuda_installed(self):
         from engine_host import effective
