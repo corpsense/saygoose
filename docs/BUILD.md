@@ -15,7 +15,7 @@ The build overwrites `download\FlowSetup.exe`. Update the SHA-256 digest in both
 
 - [build.py](../installer/build.py) compiles the [launcher](../installer/Launcher.cs), collects the files listed explicitly under `app/` and embeds the archive in the [installer](../installer/Setup.cs).
 - The installer verifies the SHA-256 digest of embedded Python. [bootstrap.py](../installer/bootstrap.py) downloads the packages listed in [wheels.json](../installer/wheels.json), verifies their SHA-256 digests and uses [runtime_layout.py](../installer/runtime_layout.py) to unpack Qt Widgets, SVG, translations and platform plugins from the pinned PySide6 wheel. Other libraries are installed offline from the downloaded wheels. The temporary pip directory is discarded. Review the wheel layout and test both installers when updating PySide6.
-- Flow uses a pinned GigaAM revision and checksums. Setup installs Flow in `%LOCALAPPDATA%\Programs\FlowVoice` and stores settings and models separately in `%LOCALAPPDATA%\FlowVoice`. Quit Flow from the tray before reinstalling. The previous application directory stays alongside the new one with a `-previous` suffix.
+- Flow checks the four Whisper Tiny files against a pinned revision and SHA-256 digests. Setup defaults to English. Choosing Russian sets the interface for a new profile. Setup installs Flow in `%LOCALAPPDATA%\Programs\FlowVoice` and stores settings and models separately in `%LOCALAPPDATA%\FlowVoice`. Quit Flow from the tray before reinstalling. The previous application directory stays alongside the new one with a `-previous` suffix.
 
 ## Verification
 

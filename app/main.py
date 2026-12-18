@@ -3,9 +3,9 @@ import threading
 import time
 import winsound
 
-if __name__ == "__main__":
-    import channel
+import channel
 
+if __name__ == "__main__":
     channel.boot()
 
 from PySide6.QtCore import QLockFile, Qt, QTimer, Signal
@@ -854,10 +854,10 @@ def main():
         return
     new_profile = not (ROOT / "flow.sqlite").exists()
     store = Store()
-    if new_profile and models.ready(models.GIGA):
-        store.save({"model": models.GIGA})
-    elif store.cfg["engine"] == "local" and not models.ready(store.cfg["model"]):
-        for candidate in (models.GIGA, "turbo", "tiny"):
+    if new_profile and (channel.BASE / "setup-ru").is_file():
+        store.save({"ui": "ru"})
+    if store.cfg["engine"] == "local" and not models.ready(store.cfg["model"]):
+        for candidate in ("tiny", "turbo", "small", "large-v3", models.GIGA):
             if models.ready(candidate):
                 store.save({"model": candidate})
                 break

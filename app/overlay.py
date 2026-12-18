@@ -24,7 +24,7 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setFocusPolicy(Qt.NoFocus)
-        self.setWindowTitle("Flow · запись")
+        self.setWindowTitle("Flow · Dictation")
         self.fade = QPropertyAnimation(self, b"windowOpacity")
         self.fade.setDuration(125)
         self.fade.finished.connect(self.faded)
@@ -86,6 +86,7 @@ class Overlay(QWidget):
         self.expiry.stop()
         if cfg.get("game"):
             cfg = dict(cfg, motion=False)
+        self.setWindowTitle("Flow · запись" if cfg.get("ui") == "ru" else "Flow · Dictation")
         self.cfg, self.state, self.message = cfg, state, message
         if state == "listening":
             self.started = perf_counter()

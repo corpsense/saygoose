@@ -82,7 +82,7 @@ def recommend(ram: int, gpu: int, language: str) -> dict | None:
             return dict(model=name, device="auto", profile="balanced", power="balanced")
     order = [("small", 2048), ("turbo", 4096), ("large-v3", 6144), ("tiny", 768)]
     if language != "en":
-        order.insert(0 if language == "ru" else 3, (GIGA, 1024))
+        order.insert(0 if language == "ru" else len(order), (GIGA, 1024))
     for name, memory in order:
         if name in installed and ram >= memory:
             return dict(
@@ -145,7 +145,11 @@ def download(name, progress, cancelled):
 
 def _download(client, name, progress, cancelled):
     repo = REPOS[name]
-    revision = "/revision/fd46e027c4be9f94f56d2aa53443aacf7dad340d" if name == GIGA else ""
+    revisions = {
+        GIGA: "fd46e027c4be9f94f56d2aa53443aacf7dad340d",
+        "tiny": "d90ca5fe260221311c53c58e660288d3deb8d356",
+    }
+    revision = "/revision/" + revisions[name] if name in revisions else ""
     meta = json.loads(
         fetch(
             client,

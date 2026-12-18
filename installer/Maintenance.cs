@@ -15,6 +15,8 @@ internal static class Maintenance {
     static readonly string Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
     static readonly string Root = Path.Combine(Local,"Programs","FlowVoice");
     static readonly string Data = Path.Combine(Local,"FlowVoice");
+    static readonly bool Russian = File.Exists(Path.Combine(Root, "setup-ru"));
+    static string T(string en, string ru) { return Russian ? ru : en; }
     static readonly string Launcher = Path.Combine(Root,"Flow.exe");
     static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;
 
@@ -45,7 +47,7 @@ internal static class Maintenance {
 
     static void CheckPath(string path) {
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint)!=0)
-            throw new InvalidDataException("Ссылка внутри папки Flow. Удаление остановлено.");
+            throw new InvalidDataException(T("Flow found a link inside its folder and stopped the uninstall.", "Ссылка внутри папки Flow. Удаление остановлено."));
     }
 
     static bool Cache(string relative) {
@@ -90,14 +92,14 @@ internal static class Maintenance {
         CheckPath(root);
         if (Directory.Exists(data)) CheckPath(data);
         if (File.Exists(Path.Combine(data,"flow.lock")))
-            throw new IOException("Сначала выйдите из Flow через системный трей.");
+            throw new IOException(T("Quit Flow from the system tray first.", "Сначала выйдите из Flow через системный трей."));
         string index=Path.Combine(root,"flow.files");
         CheckPath(index);
         var files=new HashSet<string>(File.ReadAllLines(index),Paths);
         if (!files.Contains("Flow.exe") || !files.Contains("main.py") ||
             files.Any(r=>String.IsNullOrEmpty(r) || Path.IsPathRooted(r) || r.Contains(':') ||
                          r.Contains('/') || r.Split('\\').Any(s=>s==".." || s=="." || s=="")))
-            throw new InvalidDataException("Некорректный список файлов Flow.");
+            throw new InvalidDataException(T("Invalid Flow file list.", "Некорректный список файлов Flow."));
         files.Remove("Flow.exe");
         files.Remove("flow.files");
         files.Add("flow.active");
@@ -120,7 +122,7 @@ internal static class Maintenance {
 
     static void RemoveIntegration(bool purge) {
         if (purge && !DeleteCredential("FlowVoice/OpenAI",1,0) && Marshal.GetLastWin32Error()!=1168)
-            throw new IOException("Не удалось удалить сохранённый ключ OpenAI.");
+            throw new IOException(T("Could not remove the saved OpenAI key.", "Не удалось удалить сохранённый ключ OpenAI."));
         using (var run=Registry.CurrentUser.OpenSubKey(RunKey,true)) {
             if (run!=null) {
                 string cmd=run.GetValue("FlowVoice") as string;
@@ -155,30 +157,31 @@ internal static class Maintenance {
         Application.EnableVisualStyles();
         bool purge;
         using (var dialog=new Form {
-            Text="Удаление Flow", StartPosition=FormStartPosition.CenterScreen,
+            Text=T("Uninstall Flow", "Удаление Flow"), StartPosition=FormStartPosition.CenterScreen,
             ClientSize=new Size(500,222), Font=new Font("Segoe UI",10),
             FormBorderStyle=FormBorderStyle.FixedDialog, MaximizeBox=false, MinimizeBox=false
         }) {
-            var title=new Label {Text="Удалить Flow с компьютера?", Font=new Font("Segoe UI",14,FontStyle.Bold),
+            var title=new Label {Text=T("Uninstall Flow from this PC?", "Удалить Flow с компьютера?"), Font=new Font("Segoe UI",14,FontStyle.Bold),
                 AutoSize=true,Location=new Point(20,18)};
-            var note=new Label {Text="По умолчанию ваши данные останутся на компьютере. Если вы установите Flow снова, они будут доступны.",
+            var note=new Label {Text=T("Your data will stay on this PC unless you choose to remove it. You can use it again if you reinstall Flow.", "По умолчанию ваши данные останутся на компьютере. Если вы установите Flow снова, они будут доступны."),
                 Location=new Point(22,62),Size=new Size(455,48)};
-            var erase=new CheckBox {Text="Также удалить историю, записи, словарь, настройки, ключ API и загруженные модели",
+            var erase=new CheckBox {Text=T("Also delete my history, recordings, dictionary, settings, API key and downloaded models", "Также удалить историю, записи, словарь, настройки, ключ API и загруженные модели"),
                 Location=new Point(23,110),Size=new Size(452,52)};
-            var cancel=new Button {Text="Отмена",Location=new Point(218,172),Size=new Size(120,34),DialogResult=DialogResult.Cancel};
-            var remove=new Button {Text="Удалить Flow",Location=new Point(348,172),Size=new Size(130,34),DialogResult=DialogResult.OK};
+            var cancel=new Button {Text=T("Cancel", "Отмена"),Location=new Point(218,172),Size=new Size(120,34),DialogResult=DialogResult.Cancel};
+            var remove=new Button {Text=T("Uninstall Flow", "Удалить Flow"),Location=new Point(348,172),Size=new Size(130,34),DialogResult=DialogResult.OK};
             dialog.Controls.AddRange(new Control[]{title,note,erase,cancel,remove});
             dialog.CancelButton=cancel;
             dialog.AcceptButton=cancel;
             if (dialog.ShowDialog()!=DialogResult.OK) return 0;
             purge=erase.Checked;
         }
-        if (purge && MessageBox.Show("Безвозвратно удалить Flow, историю, записи, настройки, словарь, ключ API и модели?",
-                "Удаление данных Flow",MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
+        if (purge && MessageBox.Show(T("Permanently delete Flow, history, recordings, settings, dictionary, API key and models?", "Безвозвратно удалить Flow, историю, записи, настройки, словарь, ключ API и модели?"),
+                T("Delete Flow data", "Удаление данных Flow"),MessageBoxButtons.YesNo,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.Yes)
             return 0;
         RemoveFiles(Root,Data,purge);
         RemoveIntegration(purge);
-        MessageBox.Show(purge?"Flow и данные удалены.":"Flow удалён. Данные сохранены.","Flow");
+        MessageBox.Show(purge ? T("Flow and your data have been removed.", "Flow и данные удалены.")
+                              : T("Flow has been uninstalled. Your data was kept.", "Flow удалён. Данные сохранены."),"Flow");
         return 0;
     }
 }

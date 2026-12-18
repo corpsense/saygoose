@@ -13,7 +13,7 @@ ROOT = Path(os.environ.get("FLOW_HOME", Path(os.environ["LOCALAPPDATA"]) / "Flow
 MODELS = ROOT / "models"
 DEFAULTS = dict(
     theme="system",
-    ui="ru",
+    ui="en",
     background=True,
     startup=False,
     power="balanced",
@@ -31,7 +31,7 @@ DEFAULTS = dict(
     mixed=True,
     review=False,
     device="auto",
-    model="turbo",
+    model="tiny",
     profile="balanced",
     local=True,
     engine="local",
@@ -78,8 +78,8 @@ def profile_language(root: Path) -> str:
         db = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.1)
         try:
             row = db.execute("SELECT value FROM prefs WHERE key='ui'").fetchone()
-            if row and row[0] == '"en"':
-                return "en"
+            if row and row[0] in ('"en"', '"ru"'):
+                return json.loads(row[0])
         finally:
             db.close()
     except (sqlite3.Error, OSError):
@@ -102,7 +102,8 @@ class Store:
         text TEXT, duration REAL, words INTEGER, engine TEXT, elapsed REAL, audio BLOB);
         CREATE INDEX IF NOT EXISTS recent ON history(at DESC);
         """)
-        if self.db.execute("PRAGMA user_version").fetchone()[0] < 2:
+        version = self.db.execute("PRAGMA user_version").fetchone()[0]
+        if version < 2:
             # 2.0.1 saved the Russian default even when the user never chose a language.
             # Only migrate once so a later manual selection remains authoritative.
             with self.db:
@@ -122,6 +123,15 @@ class Store:
                         "DELETE FROM prefs WHERE key IN ('updates','auto_apply','update_source')"
                     )
                 self.db.execute("PRAGMA user_version=3")
+        if version < 4:
+            # 2.6.1 and earlier could leave the Russian UI and Turbo implicit.
+            with self.db:
+                if version:
+                    self.db.executemany(
+                        "INSERT OR IGNORE INTO prefs VALUES(?,?)",
+                        [("ui", json.dumps("ru")), ("model", json.dumps("turbo"))],
+                    )
+                self.db.execute("PRAGMA user_version=4")
         self.cfg = {
             **DEFAULTS,
             **{k: json.loads(v) for k, v in self.db.execute("SELECT * FROM prefs")},

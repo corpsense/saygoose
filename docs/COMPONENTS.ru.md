@@ -12,7 +12,7 @@
 | --- | --- |
 | [CPython 3.12.10](https://www.python.org/downloads/release/python-31210/) | Встроенная среда выполнения для Windows x64 |
 | [PySide6 Essentials](https://pypi.org/project/PySide6-Essentials/) и [Shiboken6](https://pypi.org/project/shiboken6/) | Интерфейс на Qt |
-| [GigaAM v4 ONNX](https://huggingface.co/istupakov/gigaam-v4-onnx/tree/fd46e027c4be9f94f56d2aa53443aacf7dad340d) | Русская модель CTC, INT8. Файл LICENSE.txt загружается вместе с весами |
+| [Whisper Tiny](https://huggingface.co/Systran/faster-whisper-tiny/tree/d90ca5fe260221311c53c58e660288d3deb8d356) | Локальная многоязычная модель по умолчанию |
 | [ONNX Runtime](https://github.com/microsoft/onnxruntime) и [onnx-asr](https://github.com/istupakov/onnx-asr) | Выполнение GigaAM |
 | [faster-whisper](https://github.com/SYSTRAN/faster-whisper) и [CTranslate2](https://github.com/OpenNMT/CTranslate2) | Распознавание Whisper |
 
@@ -22,7 +22,7 @@
 
 Загрузки из раздела «Распознавание» используют конвертированные модели [Whisper](https://github.com/openai/whisper) на Hugging Face.
 
-- [Tiny](https://huggingface.co/Systran/faster-whisper-tiny)
+- [GigaAM v4 ONNX](https://huggingface.co/istupakov/gigaam-v4-onnx/tree/fd46e027c4be9f94f56d2aa53443aacf7dad340d) · для русского языка, вместе с LICENSE.txt
 - [Small](https://huggingface.co/Systran/faster-whisper-small)
 - [Turbo](https://huggingface.co/mobiuslabsgmbh/faster-whisper-large-v3-turbo)
 - [Large v3](https://huggingface.co/Systran/faster-whisper-large-v3)

@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 from http.client import IncompleteRead
 import shutil
 import subprocess
@@ -18,6 +19,19 @@ from runtime_layout import unpack_qt
 
 ROOT = Path(__file__).resolve().parent
 SITE = Path(sys.executable).parent / "Lib/site-packages"
+
+
+STARTER = "tiny"
+CHECKS = {
+    "config.json": "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8",
+    "model.bin": "dcb76c6586fc06cbdac6dd21f14cfd129cc4cdd9dce19bf4ffa62e59cbe6e6d1",
+    "tokenizer.json": "fb7b63191e9bb045082c79fd742a3106a12c99513ab30df4a0d47fa6cb6fd0ab",
+    "vocabulary.txt": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
+}
+
+
+def localize(english, russian):
+    return russian if os.environ.get("FLOW_SETUP_LANGUAGE") == "ru" else english
 
 
 def status(text):
@@ -76,7 +90,8 @@ def install(folder, gpu):
         tasks = [pool.submit(fetch, folder, entry) for entry in selected]
         for task in as_completed(tasks):
             files.append(task.result())
-            status(f"Загружаем компоненты · {len(files)} из {len(selected)}")
+            status(localize("Downloading components", "Загружаем компоненты")
+                   + f" · {len(files)}/{len(selected)}")
     pip = folder / packages["pip"][0].rsplit("/", 1)[1]
     files.remove(pip)
     qt = folder / packages["PySide6_Essentials"][0].rsplit("/", 1)[1]
@@ -85,7 +100,7 @@ def install(folder, gpu):
     tools = folder / "tools"
     with ZipFile(pip) as wheel:
         wheel.extractall(tools)
-    status("Устанавливаем библиотеки…")
+    status(localize("Installing libraries…", "Устанавливаем библиотеки…"))
     subprocess.run(
         [sys.executable, "-B", "-c",
          "import sys, runpy; sys.path.insert(0,sys.argv.pop(1)); runpy.run_module('pip',run_name='__main__')",
@@ -99,16 +114,9 @@ def prepare():
     import models
     from storage import MODELS, DEFAULTS
 
-    checks = {
-        "config.json": "eb16dc8c33a2c2260152d9b539c8e8aeb61fcbc46b21ea1a7eaee2cac6d63790",
-        "LICENSE.txt": "d02ed0afc408cb4ed5eb34b233096ad8c3db8b6751cd9385276a6725dbf92925",
-        "v4_ctc.int8.onnx": "0baf443323183ebd8570fdf22c2221820dd37a2d4f2e22cd44ba53c35ea7479a",
-        "v4_ctc_e2e_vocab.txt": "c6a37fab667d53c37e66835c90083808daa116c3993c5e93ce518b5a3896de6e",
-    }
-
     def valid():
-        for name, digest in checks.items():
-            path = MODELS / models.GIGA / name
+        for name, digest in CHECKS.items():
+            path = MODELS / STARTER / name
             if not path.is_file():
                 return False
             with path.open("rb") as src:
@@ -117,15 +125,16 @@ def prepare():
         return True
 
     if not valid():
-        status("Загружаем GigaAM v4…")
-        models.download(models.GIGA, lambda p: status(f"Загружаем GigaAM v4 · {p}%"), threading.Event())
+        label = localize("Downloading Whisper Tiny", "Загружаем Whisper Tiny")
+        status(label + "…")
+        models.download(STARTER, lambda p: status(f"{label} · {p}%"), threading.Event())
         if not valid():
-            raise ValueError("GigaAM SHA-256 mismatch")
-    status("Проверяем запуск распознавания…")
+            raise ValueError("Whisper Tiny SHA-256 mismatch")
+    status(localize("Testing offline dictation…", "Проверяем запуск распознавания…"))
     import main  # Exercise the native GUI and Windows dependencies without opening a window.
     from speech import Speech
 
-    Speech().warm(dict(DEFAULTS, model=models.GIGA, device="cpu"))
+    Speech().warm(dict(DEFAULTS, model=STARTER, device="cpu"))
 
 
 if __name__ == "__main__":

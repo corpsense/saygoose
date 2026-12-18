@@ -15,10 +15,13 @@ class Installer
     const string PythonUrl = "https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip";
     const string Digest = "4ACBED6DD1C744B0376E3B1CF57CE906F9DC9E95E68824584C8099A63025A3C3";
 
+    static bool russian;
+    static string T(string en, string ru) { return russian ? ru : en; }
+
     static void Prepare(string stage, bool gpu, Action<string> status) {
         using (var stream = typeof(Installer).Assembly.GetManifestResourceStream("payload"))
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Read)) zip.ExtractToDirectory(stage);
-        status("Загружаем Python 3.12 для Windows…");
+        status(T("Downloading Python 3.12 for Windows…", "Загружаем Python 3.12 для Windows…"));
         string runtime = Path.Combine(stage, ".tools", "py");
         string archive = Path.Combine(stage, "python.zip");
         System.Net.ServicePointManager.SecurityProtocol = System.Net.SecurityProtocolType.Tls12;
@@ -26,7 +29,7 @@ class Installer
         using (var hash = SHA256.Create())
         using (var input = File.OpenRead(archive)) {
             if (BitConverter.ToString(hash.ComputeHash(input)).Replace("-", "") != Digest)
-                throw new InvalidDataException("Контрольная сумма Python не совпала.");
+                throw new InvalidDataException(T("Python download failed checksum verification.", "Контрольная сумма Python не совпала."));
         }
         ZipFile.ExtractToDirectory(archive, runtime);
         File.Delete(archive);
@@ -41,8 +44,9 @@ class Installer
             StandardErrorEncoding = System.Text.Encoding.UTF8
         };
         info.EnvironmentVariables["FLOW_HOME"] = data;
+        info.EnvironmentVariables["FLOW_SETUP_LANGUAGE"] = russian ? "ru" : "en";
         info.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
-        status("Загружаем компоненты Flow…");
+        status(T("Downloading Flow components…", "Загружаем компоненты Flow…"));
         using (var child = Process.Start(info)) {
             var errors = child.StandardError.ReadToEndAsync();
             string line;
@@ -50,7 +54,7 @@ class Installer
             child.WaitForExit();
             if (child.ExitCode != 0) {
                 string message = errors.Result.Trim();
-                throw new IOException("Не удалось подготовить Flow. Проверьте подключение и повторите установку.\n" +
+                throw new IOException(T("Could not install Flow. Check your connection and try again.\n", "Не удалось подготовить Flow. Проверьте подключение и повторите установку.\n") +
                     message.Substring(Math.Max(0, message.Length - 500)));
             }
         }
@@ -75,10 +79,11 @@ class Installer
         Directory.CreateDirectory(stage);
         try {
             Prepare(stage, gpu, status);
+            if (russian) File.WriteAllText(Path.Combine(stage, "setup-ru"), "");
             Maintenance.Prepare(stage);
             if (Directory.Exists(root)) {
                 if (!File.Exists(Path.Combine(root, "Flow.exe")) || File.Exists(Path.Combine(data, "flow.lock")))
-                    throw new IOException("Папка FlowVoice занята. Закройте Flow и повторите установку.");
+                    throw new IOException(T("The Flow folder is in use. Quit Flow and try again.", "Папка FlowVoice занята. Закройте Flow и повторите установку."));
                 Directory.Move(root, previous);
             }
             try { Directory.Move(stage, root); }
@@ -95,7 +100,7 @@ class Installer
             if(key!=null && key.GetValue("FlowVoice")!=null)
                 key.SetValue("FlowVoice","\""+Path.Combine(root,"Flow.exe")+"\" --tray");
         }
-        status("Добавляем ярлык в меню «Пуск»…");
+        status(T("Adding Flow to the Start menu…", "Добавляем ярлык в меню «Пуск»…"));
         dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
         dynamic shortcut=shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Flow.lnk"));
         shortcut.TargetPath=Path.Combine(root,"Flow.exe");
@@ -152,6 +157,7 @@ class Installer
                     if (child.ExitCode != 0) return child.ExitCode;
                     string result = File.ReadAllText(Path.Combine(data, "verified.txt"));
                     Console.WriteLine(result);
+                    if (!result.Contains("\"tiny\"")) return 5;
                     if (verifyGpu && !result.Contains("\"tiny\": \"CUDA\"")) return 3;
                     Maintenance.RemoveFiles(root, data, false);
                     if (File.Exists(Path.Combine(root,"Flow.exe")) || !File.Exists(Path.Combine(data,"flow.sqlite")))
@@ -169,7 +175,7 @@ class Installer
         using (var guard = new System.Threading.Mutex(true, @"Local\FlowVoiceWebSetup", out owner)) {
             if (!owner) {
                 if (silent) return 1618;
-                MessageBox.Show("Установка Flow уже запущена.", "Flow");
+                MessageBox.Show("Flow Setup is already running.", "Flow");
                 return 1;
             }
             try { return silent ? InstallSilent(false) : ShowInstaller(); }
@@ -182,11 +188,24 @@ class Installer
         var form=new Form{Text="Flow",ClientSize=new Size(500,216),StartPosition=FormStartPosition.CenterScreen,
             FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,Font=new Font("Segoe UI",10)};
         form.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        var heading=new Label{Text="Установка Flow",Location=new Point(24,22),AutoSize=true,Font=new Font("Segoe UI",15,FontStyle.Bold)};
-        var info=new Label{Text="Для текущего пользователя Windows. Нужен интернет. Перед обновлением выйдите из Flow через значок в трее.",Location=new Point(24,68),Size=new Size(460,54)};
-        var button=new Button{Text="Установить",Location=new Point(334,160),Size=new Size(140,36)};
-        var gpu = new CheckBox {Text="Добавить CUDA для Whisper на NVIDIA (около 1,5 ГБ)",Location=new Point(24,118),AutoSize=true};
-        form.Controls.AddRange(new Control[]{heading,info,gpu,button});
+        var heading=new Label{Location=new Point(24,22),AutoSize=true,Font=new Font("Segoe UI",15,FontStyle.Bold)};
+        var language=new ComboBox{Location=new Point(334,25),Width=140,
+            DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="Language"};
+        language.Items.AddRange(new object[]{"English","Русский"});
+        var info=new Label{Location=new Point(24,65),Size=new Size(452,56)};
+        var button=new Button{Location=new Point(334,160),Size=new Size(140,36)};
+        var gpu=new CheckBox{Location=new Point(24,122),AutoSize=true};
+        language.SelectedIndexChanged+=(s,e)=>{
+            russian=language.SelectedIndex==1;
+            heading.Text=T("Install Flow", "Установка Flow");
+            info.Text=T("Setup downloads Whisper Tiny for offline dictation. Quit Flow from the system tray before reinstalling.",
+                        "Для диктовки без интернета загрузится Whisper Tiny. Перед переустановкой выйдите из Flow через значок в трее.");
+            gpu.Text=T("Add CUDA for NVIDIA GPUs (about 1.5 GB)",
+                       "Добавить CUDA для видеокарт NVIDIA (около 1,5 ГБ)");
+            button.Text=T("Install", "Установить");
+        };
+        language.SelectedIndex=0;
+        form.Controls.AddRange(new Control[]{heading,language,info,gpu,button});
         bool ready=false;
         form.FormClosing+=(s,e)=>{if(!button.Enabled)e.Cancel=true;};
         button.Click+=async(s,e)=>{
@@ -194,16 +213,17 @@ class Installer
             button.Enabled=false;
             bool cuda=gpu.Checked;
             gpu.Enabled=false;
+            language.Enabled=false;
             try {
                 if(File.Exists(Path.Combine(local,"FlowVoice","flow.lock")))
-                    throw new IOException("Сначала выйдите из Flow через значок в трее.");
+                    throw new IOException(T("Quit Flow from the system tray before installing.", "Сначала выйдите из Flow через значок в трее."));
                 await Task.Run(()=>Install(false,cuda,msg=>form.BeginInvoke((Action)(()=>info.Text=msg))));
-                heading.Text="Flow установлен";
-                info.Text="Приложение доступно через меню «Пуск».";
-                button.Text="Запустить";
+                heading.Text=T("Flow is ready", "Flow установлен");
+                info.Text=T("Open Flow now or find it in the Start menu.", "Приложение доступно через меню «Пуск».");
+                button.Text=T("Open Flow", "Запустить");
                 ready=true;
             } catch(Exception err){MessageBox.Show(err.Message,"Flow");}
-            finally{button.Enabled=true;gpu.Enabled=!ready;}
+            finally{button.Enabled=true;gpu.Enabled=!ready;language.Enabled=!ready;}
         };
         Application.Run(form);
         return 0;

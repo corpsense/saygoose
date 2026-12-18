@@ -12,6 +12,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "installer"))
 import bootstrap
 
 
+class DefaultSetup(unittest.TestCase):
+    def test_multilingual_model_and_language(self):
+        self.assertEqual(bootstrap.STARTER, "tiny")
+        self.assertEqual(set(bootstrap.CHECKS), {"model.bin", "config.json", "tokenizer.json", "vocabulary.txt"})
+        with patch.dict(bootstrap.os.environ, {"FLOW_SETUP_LANGUAGE": "en"}):
+            self.assertEqual(bootstrap.localize("Install", "Установить"), "Install")
+        with patch.dict(bootstrap.os.environ, {"FLOW_SETUP_LANGUAGE": "ru"}):
+            self.assertEqual(bootstrap.localize("Install", "Установить"), "Установить")
+
+
 class WheelRecovery(unittest.TestCase):
     def setUp(self):
         self.payload = b"a" * (16 * 1024**2) + b"last range"

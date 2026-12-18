@@ -59,13 +59,13 @@ jobs:
           {
             echo 'Windows 10 / 11 x64 · Download **FlowSetup.exe** below · Для установки скачайте **FlowSetup.exe**.'
             echo
-            echo '## Что изменилось'
-            echo
-            notes "## Новое в $version" README.ru.md
-            echo
             echo "## What's new"
             echo
             notes "## New in $version" README.md
+            echo
+            echo '## Что изменилось'
+            echo
+            notes "## Новое в $version" README.ru.md
           } > notes.md
           mkdir -p docs/{press,images,media}
           for file in README.md README.ru.md flow.svg; do

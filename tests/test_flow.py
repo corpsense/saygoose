@@ -718,21 +718,40 @@ class TapCapture(unittest.TestCase):
 
 
 class LocalData(unittest.TestCase):
+    def test_new_profile_and_saved_language(self):
+        self.assertEqual(self.db.cfg["ui"], "en")
+        self.assertEqual(self.db.cfg["model"], "tiny")
+        self.assertEqual(self.db.cfg["language"], "auto")
+        self.db.save({"ui": "ru", "language": "en", "model": "small"})
+        self.db.db.close()
+        self.db = Store(Path(self.temp.name))
+        self.assertEqual(self.db.cfg["ui"], "ru")
+        self.assertEqual(self.db.cfg["language"], "en")
+        self.assertEqual(self.db.cfg["model"], "small")
+
+    def test_legacy_profile_without_explicit_ui(self):
+        with self.db.db:
+            self.db.db.execute("DELETE FROM prefs WHERE key='ui'")
+            self.db.db.execute("PRAGMA user_version=3")
+        self.db.db.close()
+        self.db = Store(Path(self.temp.name))
+        self.assertEqual(self.db.cfg["ui"], "ru")
+
     def test_running_instance_language(self):
         from storage import profile_language
 
         root = Path(self.temp.name)
-        self.assertEqual(profile_language(root), "ru")
+        self.assertEqual(profile_language(root), "en")
         self.db.save({"ui": "en"})
         self.assertEqual(profile_language(root), "en")
         self.db.save({"ui": "ru"})
         self.assertEqual(profile_language(root), "ru")
         empty = root / "профиль #2"
         empty.mkdir()
-        self.assertEqual(profile_language(empty), "ru")
+        self.assertEqual(profile_language(empty), "en")
         self.assertFalse(list(empty.iterdir()))
         (empty / "flow.sqlite").write_bytes(b"bad database")
-        self.assertEqual(profile_language(empty), "ru")
+        self.assertEqual(profile_language(empty), "en")
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -1037,6 +1056,7 @@ class ModelAdvice(unittest.TestCase):
         self.assertIsNone(self.advice({"gigaam-v4"}, language="en"))
         self.assertIsNone(self.advice({"turbo"}, ram=800))
         self.assertEqual(self.advice({"gigaam-v4"})["model"], "gigaam-v4")
+        self.assertEqual(self.advice({"tiny", "gigaam-v4"})["model"], "tiny")
         plan = self.advice({"tiny", "gigaam-v4"}, ram=1500, language="en")
         self.assertEqual((plan["model"], plan["device"], plan["profile"]), ("tiny", "cpu", "fast"))
         self.assertNotIn("language", plan)

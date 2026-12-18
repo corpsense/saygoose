@@ -560,7 +560,7 @@ class Settings(QDialog):
         )
         self.group("Интерфейс", "Interface")
         self.field(
-            "ui", "Язык интерфейса", "Interface language", {"ru": "Русский", "en": "English"}
+            "ui", "Язык интерфейса", "Interface language", {"en": "English", "ru": "Русский"}
         )
         self.field(
             "theme",
@@ -814,8 +814,8 @@ class Settings(QDialog):
         self.removebtn = button(self.t("Удалить", "Remove"), self.remove)
         self.box.addLayout(row(self.info, None, self.loadbtn, self.removebtn))
         self.note(
-            "Для русского и английского выберите Whisper и «Авто». GigaAM работает на CPU без ручного выбора языка. Загрузка моделей требует интернета.",
-            "Choose Whisper and Auto for English and Russian. GigaAM runs on CPU without manual language selection. Downloads require internet access.",
+            "Для русского и английского выберите Whisper и «Авто». GigaAM предназначена для русской речи. Загрузка моделей требует интернета.",
+            "Use Whisper for English or multilingual dictation. Auto detects the language you speak. GigaAM is for Russian. Downloads require an internet connection.",
         )
         self.field(
             "review",
@@ -851,8 +851,8 @@ class Settings(QDialog):
             "Spoken language",
             {
                 "auto": self.t("Авто · без перевода", "Auto · no translation"),
-                "ru": "Русский",
                 "en": "English",
+                "ru": self.t("Русский", "Russian"),
             },
         )
         self.field(
