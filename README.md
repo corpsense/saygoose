@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe"><img width="292" src="docs/images/download-en.svg" alt="Download Flow for Windows x64"></a>
+  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.6.1/FlowSetup.exe"><img width="292" src="docs/images/download-en.svg" alt="Download Flow for Windows x64"></a>
 </p>
 
 <p align="center">
-  <b>v2.6.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.6.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.6.1/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
 </p>
 
@@ -35,11 +35,13 @@
   <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4"><b>Full video with sound</b></a> &nbsp; · &nbsp; 30 seconds &nbsp; · &nbsp; 1080p60 &nbsp; · &nbsp; MP4 · 12 MB
 </p>
 
+[Compare tools](docs/choose.md) · [Benchmarks](docs/performance.md) · [Press kit](docs/press/README.md) · [Feedback or bug report](https://github.com/corpsense/whisper_local/issues/new/choose)
+
 <a id="start"></a>
 
 ## Your first dictation
 
-1. [Download FlowSetup.exe](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe), open it and choose **Установить** (Install). Setup downloads about 450 MB from Python.org, PyPI and Hugging Face, including GigaAM v4 for Russian. You can leave CUDA unchecked for CPU use.
+1. [Download FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.6.1/FlowSetup.exe), open it and choose **Установить** (Install). Setup downloads about 450 MB from Python.org, PyPI and Hugging Face, including GigaAM v4 for Russian. You can leave CUDA unchecked for CPU use.
 2. Open **Flow** from the Windows Start menu. To switch the interface to English, go to **Настройки → Основные → Язык интерфейса**, choose **English** and click **Сохранить** (Save).
 3. **For English dictation**, open **Settings → Transcription**. Choose a [Whisper model](#models), click **Download**, leave **Spoken language** on **Auto · no translation**, and save. This is a separate download. Once the model is on your PC, you can disconnect.
 4. Click **Try dictating** to test your microphone. Then open Notepad, hold <kbd>Ctrl</kbd> + <kbd>Win</kbd>, say a sentence and release the keys. Flow pastes the text and leaves it for you to review before sending.
@@ -53,10 +55,10 @@ The installer is unsigned. Open PowerShell in your download folder and run
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 2.6.0 is
+The expected SHA-256 digest for version 2.6.1 is
 
 ```text
-052BB711A3C9B5771EA5455E1DFD3B9D30AE00E156BB291476456A4897E46477
+1C645C3F31E959639AFE3963E2479249A84BECA55595CF103D63211451F13445
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -91,6 +93,12 @@ If the digest differs, do not run the file. Download a fresh copy from this repo
 In **Windows Terminal** or the **classic Windows console**, focus the input pane before you stop recording. Flow types a single line without pressing Enter or changing the clipboard. Review the text before running a command.
 
 Line breaks, tabs and control characters become spaces in the terminal. History keeps the original formatting. Avoid dictating secrets. Terminal password prompts can look like normal input to Windows.
+
+## New in 2.6.1
+
+- The network installer supports `FlowSetup.exe --silent`. Quit Flow from the tray first. This installs the CPU build for the current user without opening Flow.
+- Windows now displays the installed version and publisher. Existing users can run the new installer once to add these details.
+- New recognition benchmarks, press resources and feedback forms are available.
 
 ## New in 2.6.0
 
@@ -209,7 +217,7 @@ Go to **Settings → Transcription**, choose a local model and click **Download*
 
 ## Automatic updates
 
-**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.6.0](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) once to enable automatic updates.
+**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.6.1](https://github.com/corpsense/whisper_local/releases/download/v2.6.1/FlowSetup.exe) once to enable automatic updates.
 
 Starting with 2.0.4, installed copies check GitHub at startup and once a day. Flow verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
 
@@ -241,4 +249,4 @@ Check **History** and make sure the selected field is editable. Flow restricts p
 
 ---
 
-[Download for Windows](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) · [Build from source](docs/BUILD.md) · [Third-party components](docs/COMPONENTS.md) · [Report an issue](https://github.com/corpsense/whisper_local/issues) · [Русский](README.ru.md)
+[Download for Windows](https://github.com/corpsense/whisper_local/releases/download/v2.6.1/FlowSetup.exe) · [Build from source](docs/BUILD.md) · [Third-party components](docs/COMPONENTS.md) · [Report an issue](https://github.com/corpsense/whisper_local/issues) · [Русский](README.ru.md)

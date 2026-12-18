@@ -102,8 +102,21 @@ class Installer
         shortcut.WorkingDirectory=root;
         shortcut.Save();
     }
+    // WinGet installs the default CPU build for this user without opening Flow.
+    static int InstallSilent(bool verify) {
+        try {
+            if (File.Exists(Path.Combine(data, "flow.lock"))) return 1618;
+            Install(verify, false, Console.WriteLine);
+            return 0;
+        } catch (Exception ex) {
+            Console.Error.WriteLine(ex.Message);
+            return 1;
+        }
+    }
+
     [STAThread]
     static int Main(string[] args) {
+        bool silent = args.Length == 1 && args[0] == "--silent";
         bool verifyGpu = args.Length == 2 && args[0] == "--verify-gpu";
         if (verifyGpu || (args.Length == 1 && args[0] == "--verify")) {
             string folder = Path.Combine(Path.GetTempPath(), "Flow-" + Guid.NewGuid().ToString("N"));
@@ -120,7 +133,8 @@ class Installer
                         if (File.Exists(source)) File.Copy(source, Path.Combine(model, file));
                     }
                 }
-                Install(true, verifyGpu, Console.WriteLine);
+                if (verifyGpu) Install(true, true, Console.WriteLine);
+                else if (InstallSilent(true) != 0) return 2;
                 var site = Path.Combine(root, ".tools", "py", "Lib", "site-packages");
                 var qt = Path.Combine(site, "PySide6");
                 if (Directory.Exists(Path.Combine(site, "pip")) || Directory.Exists(Path.Combine(qt, "qml"))
@@ -150,13 +164,15 @@ class Installer
                 try { CleanWorkspace(folder, Path.GetTempPath(), "Flow-"); } catch (IOException) {}
             }
         }
+        if (args.Length != 0 && !silent) return 87;
         bool owner;
         using (var guard = new System.Threading.Mutex(true, @"Local\FlowVoiceWebSetup", out owner)) {
             if (!owner) {
+                if (silent) return 1618;
                 MessageBox.Show("Установка Flow уже запущена.", "Flow");
                 return 1;
             }
-            try { return ShowInstaller(); }
+            try { return silent ? InstallSilent(false) : ShowInstaller(); }
             finally { guard.ReleaseMutex(); }
         }
     }

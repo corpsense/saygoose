@@ -1,6 +1,10 @@
 """Build the Windows x64 network installer using Python 3.12 and .NET Framework."""
 
+import argparse
+import json
 import os
+import re
+import shutil
 import subprocess
 import tempfile
 from pathlib import Path
@@ -44,12 +48,38 @@ def compile_exe(name, output, *extra):
     ], check=True)
 
 
-def build():
+def sign(path, thumbprint, timestamp):
+    if not thumbprint:
+        return
+    tool = shutil.which("signtool.exe")
+    if not tool:
+        raise RuntimeError("Add Windows SDK signtool.exe to PATH for signing")
+    subprocess.run([tool, "sign", "/sha1", thumbprint, "/fd", "SHA256",
+                    "/tr", timestamp, "/td", "SHA256", str(path)], check=True)
+    subprocess.run([tool, "verify", "/pa", "/tw", "/v", str(path)], check=True)
+
+
+def build(thumbprint=None, timestamp=None):
+    if (thumbprint or timestamp) and not (
+        re.fullmatch(r"[a-fA-F0-9]{40}", thumbprint or "")
+        and re.fullmatch(r"https?://[^\s]+", timestamp or "")
+    ):
+        raise ValueError("Provide both a certificate thumbprint and an RFC 3161 timestamp URL")
+    version = json.loads((APP / "release.json").read_bytes())["version"]
+    if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version):
+        raise ValueError("Invalid version")
     output = PROJECT / "download" / "FlowSetup.exe"
     output.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
         launcher = Path(work) / "Flow.exe"
-        compile_exe("Launcher", launcher)
+        metadata = Path(work) / "Version.cs"
+        metadata.write_text(
+            'using System.Reflection;\n'
+            f'[assembly: AssemblyVersion("{version}.0")]\n'
+            '[assembly: AssemblyProduct("Flow")]\n'
+            '[assembly: AssemblyCompany("corpsense")]\n', encoding="ascii")
+        compile_exe("Launcher", launcher, metadata)
+        sign(launcher, thumbprint, timestamp)
         payload = Path(work) / "payload.zip"
         with ZipFile(payload, "w", ZIP_DEFLATED) as archive:
             archive.write(launcher, launcher.name)
@@ -58,9 +88,16 @@ def build():
             archive.write(APP / "release.json", "flow.original")
             for name in ("bootstrap.py", "wheels.json", "runtime_layout.py"):
                 archive.write(INSTALLER / name, name)
-        compile_exe("Setup", output, "/resource:" + str(payload) + ",payload")
+        candidate = Path(work) / "FlowSetup.exe"
+        compile_exe("Setup", candidate, metadata, "/resource:" + str(payload) + ",payload")
+        sign(candidate, thumbprint, timestamp)
+        shutil.copyfile(candidate, output)
     print(output)
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--sign-thumbprint", help="Windows CurrentUser/My code signing certificate")
+    parser.add_argument("--timestamp-url", help="Issuer's RFC 3161 service")
+    args = parser.parse_args()
+    build(args.sign_thumbprint, args.timestamp_url)

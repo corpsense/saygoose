@@ -24,6 +24,9 @@ internal static class Maintenance {
     public static void Register() {
         using (var key=Registry.CurrentUser.CreateSubKey(Key)) {
             key.SetValue("DisplayName","Flow");
+            var version = typeof(Maintenance).Assembly.GetName().Version;
+            key.SetValue("DisplayVersion",version.ToString(3));
+            key.SetValue("Publisher","corpsense");
             key.SetValue("DisplayIcon",Launcher);
             key.SetValue("InstallLocation",Root);
             key.SetValue("UninstallString","\""+Launcher+"\" --uninstall");

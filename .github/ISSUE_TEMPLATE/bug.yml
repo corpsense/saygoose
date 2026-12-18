@@ -1,0 +1,30 @@
+name: "Ошибка · Report a bug"
+description: "Помогите воспроизвести проблему / Help us reproduce a problem"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Это открытая страница.** Не публикуйте диктовки, аудио, API-ключи, личные данные и необработанные логи.
+        **This is public.** Do not include dictations, audio, API keys, personal information or raw logs.
+  - type: textarea
+    id: context
+    attributes:
+      label: "Как повторить ошибку? / Steps to reproduce"
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: "Что вы ожидали и что произошло? / Expected and actual result"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: "Версии Flow и Windows, модель / Flow and Windows versions, speech model"
+      placeholder: "Flow 2.6.1, Windows 11, GigaAM v4"
+  - type: input
+    id: target
+    attributes:
+      label: "Приложение и сочетание клавиш / Target app and shortcut"
+      placeholder: "Notepad, Ctrl + Win"

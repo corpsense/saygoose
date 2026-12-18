@@ -67,6 +67,16 @@ jobs:
             echo
             notes "## New in $version" README.md
           } > notes.md
-          gh release create "$tag" FlowSetup.exe SHA256SUMS.txt \
+          mkdir -p docs/{press,images,media}
+          for file in README.md README.ru.md flow.svg; do
+            fetch "docs/press/$file" "docs/press/$file"
+          done
+          for image in home.png dark.png light-en.png dark-en.png; do
+            fetch "docs/images/$image" "docs/images/$image"
+          done
+          fetch docs/media/Flow.mp4 docs/media/Flow.mp4
+          fetch docs/media/Flow-Preview.gif docs/media/Flow-Preview.gif
+          zip -qr Flow-press.zip docs
+          gh release create "$tag" FlowSetup.exe SHA256SUMS.txt Flow-press.zip \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Flow $version" --notes-file notes.md

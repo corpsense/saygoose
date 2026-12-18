@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe"><img width="292" src="docs/images/download.svg" alt="Скачать Flow для Windows x64"></a>
+  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.6.1/FlowSetup.exe"><img width="292" src="docs/images/download.svg" alt="Скачать Flow для Windows x64"></a>
 </p>
 
 <p align="center">
-  <b>v2.6.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe">FlowSetup.exe</a> · 2 МБ &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.6.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.6.1/FlowSetup.exe">FlowSetup.exe</a> · 2 МБ &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Интернет нужен для установки и загрузки моделей. Локальная диктовка работает офлайн, без аккаунта и API-ключа.</sub>
 </p>
 
@@ -35,11 +35,13 @@
   <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4"><b>Полное видео со звуком</b></a> &nbsp; · &nbsp; 30 секунд &nbsp; · &nbsp; 1080p60 &nbsp; · &nbsp; MP4 · 12 МБ
 </p>
 
+[Сравнение](docs/choose.ru.md) · [Замеры](docs/performance.ru.md) · [Пресс-кит](docs/press/README.ru.md) · [Отзыв или ошибка](https://github.com/corpsense/whisper_local/issues/new/choose)
+
 <a id="start"></a>
 
 ## Первая диктовка
 
-1. [Скачайте установщик](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe), откройте его и нажмите **Установить**. Базовая установка скачает ещё около 450 МБ с Python.org, PyPI и Hugging Face. Для русского языка достаточно процессора.
+1. [Скачайте установщик](https://github.com/corpsense/whisper_local/releases/download/v2.6.1/FlowSetup.exe), откройте его и нажмите **Установить**. Базовая установка скачает ещё около 450 МБ с Python.org, PyPI и Hugging Face. Для русского языка достаточно процессора.
 2. Запустите **Flow** из меню «Пуск». Нажмите **Пробная диктовка**, чтобы проверить микрофон и увидеть результат внутри приложения.
 3. Откройте Блокнот. Удерживайте <kbd>Ctrl</kbd> + <kbd>Win</kbd>, произнесите фразу и отпустите клавиши. Проверьте текст перед отправкой. Flow сам не нажимает Enter.
 
@@ -54,10 +56,10 @@
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-Контрольная сумма версии 2.6.0
+Контрольная сумма версии 2.6.1
 
 ```text
-052BB711A3C9B5771EA5455E1DFD3B9D30AE00E156BB291476456A4897E46477
+1C645C3F31E959639AFE3963E2479249A84BECA55595CF103D63211451F13445
 ```
 
 Если сумма отличается, не запускайте файл. Скачайте его заново из этого репозитория.
@@ -92,6 +94,12 @@ Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 В **Windows Terminal** или **классической консоли Windows** выберите нужную панель перед остановкой записи. Flow вводит одну строку без нажатия Enter и без изменения буфера обмена. Проверьте текст перед выполнением команды.
 
 В консоли переносы строк, табуляция и управляющие символы заменяются пробелами. В истории сохраняется исходное форматирование. Не диктуйте секреты. Запрос пароля в терминале может выглядеть для Windows как обычный ввод.
+
+## Новое в 2.6.1
+
+- Сетевой установщик поддерживает `FlowSetup.exe --silent`. Закройте Flow через трей перед установкой. Устанавливается базовый вариант для текущего пользователя без запуска приложения и без CUDA.
+- Добавлены сведения о версии и издателе в список приложений Windows. Для их появления на ранее установленной копии один раз запустите новый установщик.
+- Опубликованы результаты измерений распознавания, материалы для прессы и формы обратной связи.
 
 ## Новое в 2.6.0
 
@@ -212,7 +220,7 @@ Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 
 ## Автоматические обновления
 
-**Установлена 2.0.3 или более ранняя версия?** Выйдите из Flow через трей и один раз [установите 2.6.0](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe), чтобы включить автообновления.
+**Установлена 2.0.3 или более ранняя версия?** Выйдите из Flow через трей и один раз [установите 2.6.1](https://github.com/corpsense/whisper_local/releases/download/v2.6.1/FlowSetup.exe), чтобы включить автообновления.
 
 Начиная с 2.0.4 установленная программа проверяет GitHub при запуске и раз в сутки. Flow проверяет подпись списка файлов и в фоне скачивает только изменившиеся файлы приложения. Записи, текст и словарь при этом никуда не отправляются. Локальная диктовка работает и без интернета.
 
@@ -244,4 +252,4 @@ Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 
 ---
 
-[Скачать для Windows](https://github.com/corpsense/whisper_local/raw/refs/heads/main/download/FlowSetup.exe) · [Собрать из исходников](docs/BUILD.ru.md) · [Сторонние компоненты](docs/COMPONENTS.ru.md) · [Сообщить об ошибке](https://github.com/corpsense/whisper_local/issues) · [English](README.md)
+[Скачать для Windows](https://github.com/corpsense/whisper_local/releases/download/v2.6.1/FlowSetup.exe) · [Собрать из исходников](docs/BUILD.ru.md) · [Сторонние компоненты](docs/COMPONENTS.ru.md) · [Сообщить об ошибке](https://github.com/corpsense/whisper_local/issues) · [English](README.md)

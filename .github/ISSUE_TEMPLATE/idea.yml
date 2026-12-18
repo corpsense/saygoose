@@ -1,0 +1,20 @@
+name: "Предложение · Suggest a feature"
+description: "Предложите улучшение / Share an idea"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Это открытая страница.** Не публикуйте диктовки, аудио, API-ключи, личные данные и необработанные логи.
+        **This is public.** Do not include dictations, audio, API keys, personal information or raw logs.
+  - type: textarea
+    id: context
+    attributes:
+      label: "Какую задачу вы решаете? / What are you trying to do?"
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: "Как это могло бы работать? / How could Flow help?"
+    validations:
+      required: true
