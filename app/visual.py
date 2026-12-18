@@ -208,7 +208,6 @@ def theme(dark):
     QPushButton:hover,QPushButton#nav:hover,QPushButton#flat:hover {{background:{hover}}}
     QPushButton:pressed,QPushButton#nav:checked,QPushButton#flat:checked {{background:{active}}}
     QPushButton#primary {{background:{ink};color:{sheet};border-color:{ink};padding:7px 18px}}
-    QPushButton#modeChoice:checked {{background:{ink};color:{sheet};border-color:{ink};font-weight:600}}
     QPushButton#nav:checked {{color:{ink};font-weight:600}}
     QFrame#rail {{background:{sheet};border-right:1px solid {edge}}}
     QFrame#footer {{background:{sheet};border-top:1px solid {edge}}}

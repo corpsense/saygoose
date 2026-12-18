@@ -36,7 +36,7 @@ FILES = {
 
 
 def label(name):
-    return "GigaAM v4 · CTC" if name == GIGA else "Whisper " + name
+    return "GigaAM v4 · CTC" if name == GIGA else "Whisper " + name.capitalize()
 
 
 def ready(name):
