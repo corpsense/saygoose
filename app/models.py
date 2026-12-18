@@ -1,6 +1,7 @@
 """Download immutable files with bounded retries and LFS checksum validation."""
 
 import hashlib
+from functools import cache
 import json
 import os
 import subprocess
@@ -48,11 +49,28 @@ def ready(name):
     return all((folder / f).is_file() for f in ("config.json", "model.bin", "tokenizer.json"))
 
 
+@cache
+def cuda_installed() -> bool:
+    """Check our runtime, not the system driver. Setup changes require a restart."""
+    folder = Path(sys.executable).parent / "Lib/site-packages/nvidia"
+    return all((folder / name).is_file() for name in (
+        "cublas/bin/cublas64_12.dll",
+        "cublas/bin/cublasLt64_12.dll",
+        "cudnn/bin/cudnn64_9.dll",
+        "cuda_runtime/bin/cudart64_12.dll",
+    ))
+
+
+def cpu_fallback(name: str, device: str) -> bool:
+    """An explicit CPU selection keeps the requested model, even if it is slow."""
+    return (device in ("auto", "cuda") and name in ("turbo", "large-v3")
+            and not cuda_installed() and ready("tiny"))
+
+
 def available_memory() -> tuple[int, int]:
     """Free RAM and usable first-device CUDA memory in MiB. Never probe on the Qt thread."""
     ram = psutil.virtual_memory().available // 2**20
-    libraries = Path(sys.executable).parent / "Lib/site-packages/nvidia"
-    if not all(any(libraries.glob("*/bin/" + dll)) for dll in ("cublas64_12.dll", "cudnn64_9.dll")):
+    if not cuda_installed():
         return ram, 0
     try:
         result = subprocess.run(
@@ -80,7 +98,7 @@ def recommend(ram: int, gpu: int, language: str) -> dict | None:
             if name == "tiny" and language == "ru" and GIGA in installed:
                 break
             return dict(model=name, device="auto", profile="balanced", power="balanced")
-    order = [("small", 2048), ("turbo", 4096), ("large-v3", 6144), ("tiny", 768)]
+    order = [("small", 2048), ("tiny", 768), ("turbo", 4096), ("large-v3", 6144)]
     if language != "en":
         order.insert(0 if language == "ru" else len(order), (GIGA, 1024))
     for name, memory in order:

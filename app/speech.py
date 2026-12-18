@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from audio import RATE, prepare, wav
+import models
 from models import GIGA, ready
 from storage import MODELS
 
@@ -111,7 +112,9 @@ class Speech:
             from faster_whisper.vad import get_speech_timestamps
 
             self.model = self.loaded = self.draft = self.review = None
-            use_gpu = cfg["device"] != "cpu" and ctranslate2.get_cuda_device_count() > 0
+            # A working NVIDIA driver alone does not provide cuBLAS or cuDNN.
+            use_gpu = (cfg["device"] != "cpu" and models.cuda_installed()
+                       and ctranslate2.get_cuda_device_count() > 0)
             if not use_gpu and cfg["device"] == "cuda":
                 raise RuntimeError("CUDA недоступна")
             for device in ["cuda", "cpu"] if use_gpu else ["cpu"]:

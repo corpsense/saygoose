@@ -12,5 +12,5 @@ Setup opens in English and downloads about 283 MB including Whisper Tiny for Eng
 - [Light theme · PNG](../images/light-en.png)
 - [Dark theme · PNG](../images/dark-en.png)
 - [Video · MP4, 30 s](https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4)
-- [Download the complete kit · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.7.0/Flow-press.zip)
+- [Download the complete kit · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.7.1/Flow-press.zip)
 - [GIF](../media/Flow-Preview.gif)

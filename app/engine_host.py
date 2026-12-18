@@ -13,8 +13,15 @@ import numpy as np
 
 
 def effective(cfg):
-    if cfg["engine"] == "local" and cfg["power"] == "eco":
-        return dict(cfg, model="gigaam-v4", device="cpu", review=False)
+    import models
+
+    if cfg["engine"] != "local":
+        return cfg.copy()
+    if cfg["power"] == "eco":
+        return dict(cfg, model=models.GIGA, device="cpu", review=False)
+    if cfg["model"] != models.GIGA and not models.cuda_installed():
+        name = "tiny" if models.cpu_fallback(cfg["model"], cfg["device"]) else cfg["model"]
+        return dict(cfg, model=name, device="cpu")
     return cfg.copy()
 
 

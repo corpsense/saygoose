@@ -12,5 +12,5 @@
 - [Светлая тема · PNG](../images/home.png)
 - [Тёмная тема · PNG](../images/dark.png)
 - [Ролик · MP4, 30 s](https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4)
-- [Скачать весь комплект · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.7.0/Flow-press.zip)
+- [Скачать весь комплект · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.7.1/Flow-press.zip)
 - [GIF](../media/Flow-Preview.gif)

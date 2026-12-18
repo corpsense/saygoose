@@ -1035,6 +1035,47 @@ class DownloadRecovery(unittest.TestCase):
         self.assertEqual(len(calls), 2)
 
 
+class CpuInstall(unittest.TestCase):
+    def test_auto_without_cuda_uses_installed_tiny_without_rewriting_prefs(self):
+        from engine_host import effective
+
+        with patch("models.cuda_installed", return_value=False), patch("models.ready", return_value=True):
+            for name in ("turbo", "large-v3"):
+                for device in ("auto", "cuda"):
+                    cfg = dict(DEFAULTS, model=name, device=device, language="en")
+                    run = effective(cfg)
+                    self.assertEqual((run["model"], run["device"], run["language"]), ("tiny", "cpu", "en"))
+                    self.assertEqual((cfg["model"], cfg["device"]), (name, device))
+            self.assertEqual(effective(dict(DEFAULTS, model="turbo", device="cpu"))["model"], "turbo")
+            self.assertEqual(effective(dict(DEFAULTS, model="small"))["model"], "small")
+            self.assertEqual(effective(dict(DEFAULTS, model="gigaam-v4"))["model"], "gigaam-v4")
+            self.assertEqual(effective(dict(DEFAULTS, engine="openai", local=False))["device"], "auto")
+
+    def test_keep_large_model_when_tiny_missing_or_cuda_installed(self):
+        from engine_host import effective
+
+        cfg = dict(DEFAULTS, model="turbo")
+        with patch("models.cuda_installed", return_value=True):
+            self.assertEqual(effective(cfg), cfg)
+        with patch("models.cuda_installed", return_value=False), patch("models.ready", return_value=False):
+            self.assertEqual(effective(cfg), dict(cfg, device="cpu"))
+
+    def test_cpu_only_skips_driver_even_with_nvidia_card(self):
+        from speech import Speech
+
+        with (patch("speech.ready", return_value=True),
+              patch("models.cuda_installed", return_value=False),
+              patch("ctranslate2.get_cuda_device_count", side_effect=AssertionError("GPU probe")),
+              patch("faster_whisper.WhisperModel") as factory,
+              patch("faster_whisper.vad.get_speech_timestamps")):
+            factory.return_value.transcribe.return_value = ([], None)
+            engine = Speech()
+            engine.warm(dict(DEFAULTS))
+            self.assertEqual(engine.device, "CPU")
+            self.assertEqual(factory.call_args.kwargs["device"], "cpu")
+            self.assertEqual(factory.call_count, 1)
+
+
 class ModelAdvice(unittest.TestCase):
     def advice(self, available, ram=8192, gpu=0, language="auto"):
         import models
@@ -1057,6 +1098,7 @@ class ModelAdvice(unittest.TestCase):
         self.assertIsNone(self.advice({"turbo"}, ram=800))
         self.assertEqual(self.advice({"gigaam-v4"})["model"], "gigaam-v4")
         self.assertEqual(self.advice({"tiny", "gigaam-v4"})["model"], "tiny")
+        self.assertEqual(self.advice({"tiny", "turbo"}, gpu=0)["model"], "tiny")
         plan = self.advice({"tiny", "gigaam-v4"}, ram=1500, language="en")
         self.assertEqual((plan["model"], plan["device"], plan["profile"]), ("tiny", "cpu", "fast"))
         self.assertNotIn("language", plan)

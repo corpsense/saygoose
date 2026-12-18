@@ -375,6 +375,7 @@ class Settings(QDialog):
         self.meter = QTimer(self)
         self.meter.timeout.connect(self.show_level)
         self.controls["model"].currentIndexChanged.connect(self.update_model)
+        self.controls["device"].currentIndexChanged.connect(self.update_model)
         self.controls["power"].currentIndexChanged.connect(self.update_model)
         self.controls["engine"].currentIndexChanged.connect(self.update_model)
         self.controls["language"].currentIndexChanged.connect(self.update_model)
@@ -822,6 +823,8 @@ class Settings(QDialog):
             "Перепроверять смешение алфавитов через Turbo",
             "Check mixed alphabets with Turbo",
         )
+        self.cpu_note = label("", "muted", True)
+        self.box.addWidget(self.cpu_note)
         self.review_note = label(
             self.t(
                 "При ошибках вроде «Figmу» Flow сверит фразу с Whisper. Понадобятся обе модели, больше памяти и времени.",
@@ -920,6 +923,16 @@ class Settings(QDialog):
             self.t("Модель для других режимов", "Model for other modes")
             if eco
             else self.t("Локальная модель", "Local model")
+        )
+        device = self.controls["device"].currentData()
+        fallback = models.cpu_fallback(name, device)
+        self.cpu_note.setVisible(local and not eco and name != models.GIGA and
+                                 (fallback or (device == "cuda" and not models.cuda_installed())))
+        self.cpu_note.setText(
+            self.t("Без CUDA Flow использует Whisper Tiny. Чтобы запустить выбранную модель, укажите CPU вручную.",
+                   "Without CUDA, Flow uses Whisper Tiny. Select CPU under Hardware to run the selected model.")
+            if fallback else self.t("CUDA не установлена. Flow использует CPU.",
+                                    "CUDA is not installed. Flow will use the CPU.")
         )
         self.rows["review"].setVisible(local and name == models.GIGA and not eco)
         second.setVisible(local and name == models.GIGA and not eco)

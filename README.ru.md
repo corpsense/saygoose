@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.7.0/FlowSetup.exe"><img width="292" src="docs/images/download.svg" alt="Скачать Flow для Windows x64"></a>
+  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe"><img width="292" src="docs/images/download.svg" alt="Скачать Flow для Windows x64"></a>
 </p>
 
 <p align="center">
-  <b>v2.7.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.7.0/FlowSetup.exe">FlowSetup.exe</a> · 2 МБ &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.7.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe">FlowSetup.exe</a> · 2 МБ &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Интернет нужен для установки и загрузки моделей. Локальная диктовка работает офлайн, без аккаунта и API-ключа.</sub>
 </p>
 
@@ -41,7 +41,7 @@
 
 ## Первая диктовка
 
-1. [Скачайте установщик](https://github.com/corpsense/whisper_local/releases/download/v2.7.0/FlowSetup.exe). Для русского интерфейса выберите **Русский** в правом верхнем углу и нажмите **Установить**. По умолчанию выбран английский. Установка без CUDA загрузит около 283 МБ, включая Whisper Tiny для диктовки на русском и английском.
+1. [Скачайте установщик](https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe). Для русского интерфейса выберите **Русский** в правом верхнем углу и нажмите **Установить**. По умолчанию выбран английский. Установка без CUDA загрузит около 283 МБ, включая Whisper Tiny для диктовки на русском и английском.
 2. Запустите **Flow** из меню «Пуск». Нажмите **Пробная диктовка**, чтобы проверить микрофон и увидеть результат внутри приложения.
 3. Откройте Блокнот. Удерживайте <kbd>Ctrl</kbd> + <kbd>Win</kbd>, произнесите фразу и отпустите клавиши. Проверьте текст перед отправкой. Flow сам не нажимает Enter.
 
@@ -56,10 +56,10 @@
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-Контрольная сумма версии 2.7.0
+Контрольная сумма версии 2.7.1
 
 ```text
-DEE0E100C7015E35183B9C4611CD0983143E50F5645019D18D183CB8D2E350AE
+57193BBFDA3B449FF3EFC4FA001C7CD6F13FF2157B3D96FC0FC1A6E641F64A7F
 ```
 
 Если сумма отличается, не запускайте файл. Скачайте его заново из этого репозитория.
@@ -94,6 +94,12 @@ DEE0E100C7015E35183B9C4611CD0983143E50F5645019D18D183CB8D2E350AE
 В **Windows Terminal** или **классической консоли Windows** выберите нужную панель перед остановкой записи. Flow вводит одну строку без нажатия Enter и без изменения буфера обмена. Проверьте текст перед выполнением команды.
 
 В консоли переносы строк, табуляция и управляющие символы заменяются пробелами. В истории сохраняется исходное форматирование. Не диктуйте секреты. Запрос пароля в терминале может выглядеть для Windows как обычный ввод.
+
+## Новое в 2.7.1
+
+- Flow проверяет наличие библиотек CUDA перед запуском ускорения NVIDIA. При установке без CUDA движок пропускает обращение к видеокарте.
+- Если профиль сохранил Turbo или Large v3, без CUDA в режиме Auto будет использоваться уже установленная Whisper Tiny. Это также работает для сохранённого режима CUDA. Выбор модели в профиле сохраняется.
+- Чтобы запустить выбранную модель на процессоре независимо от скорости, откройте **Настройки → Распознавание → Ускорение → CPU**. Обновление не требует загрузки дополнительных моделей.
 
 ## Новое в 2.7.0
 
@@ -227,7 +233,7 @@ DEE0E100C7015E35183B9C4611CD0983143E50F5645019D18D183CB8D2E350AE
 
 ## Автоматические обновления
 
-**Установлена 2.0.3 или более ранняя версия?** Выйдите из Flow через трей и один раз [установите 2.7.0](https://github.com/corpsense/whisper_local/releases/download/v2.7.0/FlowSetup.exe), чтобы включить автообновления.
+**Установлена 2.0.3 или более ранняя версия?** Выйдите из Flow через трей и один раз [установите 2.7.1](https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe), чтобы включить автообновления.
 
 Начиная с 2.0.4 установленная программа проверяет GitHub при запуске и раз в сутки. Flow проверяет подпись списка файлов и в фоне скачивает только изменившиеся файлы приложения. Записи, текст и словарь при этом никуда не отправляются. Локальная диктовка работает и без интернета.
 
@@ -259,4 +265,4 @@ DEE0E100C7015E35183B9C4611CD0983143E50F5645019D18D183CB8D2E350AE
 
 ---
 
-[Скачать для Windows](https://github.com/corpsense/whisper_local/releases/download/v2.7.0/FlowSetup.exe) · [Собрать из исходников](docs/BUILD.ru.md) · [Сторонние компоненты](docs/COMPONENTS.ru.md) · [Сообщить об ошибке](https://github.com/corpsense/whisper_local/issues) · [English](README.md)
+[Скачать для Windows](https://github.com/corpsense/whisper_local/releases/download/v2.7.1/FlowSetup.exe) · [Собрать из исходников](docs/BUILD.ru.md) · [Сторонние компоненты](docs/COMPONENTS.ru.md) · [Сообщить об ошибке](https://github.com/corpsense/whisper_local/issues) · [English](README.md)
