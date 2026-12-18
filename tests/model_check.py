@@ -36,6 +36,14 @@ for ui in ("en", "ru"):
                 d.show()
                 QTest.qWait(120)
                 combo = d.controls["model"]
+                assert combo.currentData() == effective(owner.store.cfg)["model"] == "turbo"
+                assert "Turbo" in combo.currentText() and "CPU" in d.cpu_note.text()
+                d.reject()
+                installed.remove("turbo")
+                d = Settings(owner, 2)
+                d.show()
+                QTest.qWait(120)
+                combo = d.controls["model"]
                 assert combo.currentData() == effective(owner.store.cfg)["model"] == "small"
                 assert not hasattr(d, "presets")
                 assert "Small" in combo.currentText() and "CPU" in d.cpu_note.text()

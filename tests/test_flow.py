@@ -737,7 +737,7 @@ class TapCapture(unittest.TestCase):
 class LocalData(unittest.TestCase):
     def test_new_profile_and_saved_language(self):
         self.assertEqual(self.db.cfg["ui"], "en")
-        self.assertEqual(self.db.cfg["model"], "tiny")
+        self.assertEqual(self.db.cfg["model"], "turbo")
         self.assertEqual(self.db.cfg["language"], "auto")
         self.db.save({"ui": "ru", "language": "en", "model": "small"})
         self.db.db.close()
@@ -745,6 +745,14 @@ class LocalData(unittest.TestCase):
         self.assertEqual(self.db.cfg["ui"], "ru")
         self.assertEqual(self.db.cfg["language"], "en")
         self.assertEqual(self.db.cfg["model"], "small")
+
+    def test_previous_implicit_tiny_is_preserved(self):
+        with self.db.db:
+            self.db.db.execute("DELETE FROM prefs WHERE key='model'")
+            self.db.db.execute("PRAGMA user_version=4")
+        self.db.db.close()
+        self.db = Store(Path(self.temp.name))
+        self.assertEqual(self.db.cfg["model"], "tiny")
 
     def test_legacy_profile_without_explicit_ui(self):
         with self.db.db:
@@ -778,7 +786,11 @@ class LocalData(unittest.TestCase):
             marker.write_text("fast:126:new")
             self.assertTrue(apply_setup(self.db, folder, True))
             self.assertEqual(self.db.cfg["model"], "tiny")
-            marker.write_text("invalid:127:apply")
+            marker.write_text("quality:127:new")
+            self.assertTrue(apply_setup(self.db, folder, True))
+            self.assertEqual(self.db.cfg["model"], "turbo")
+            self.assertEqual((self.db.cfg["language"], self.db.cfg["mixed"]), ("auto", True))
+            marker.write_text("invalid:128:apply")
             self.assertFalse(apply_setup(self.db, folder, True))
 
     def test_running_instance_language(self):
@@ -1095,13 +1107,23 @@ class CpuInstall(unittest.TestCase):
             self.assertEqual(effective(dict(DEFAULTS, model="gigaam-v4"))["model"], "gigaam-v4")
             self.assertEqual(effective(dict(DEFAULTS, engine="openai", local=False))["device"], "auto")
 
-    def test_auto_prefers_multilingual_cpu_model_over_tiny(self):
+    def test_auto_uses_small_when_requested_model_is_missing(self):
         from engine_host import effective
 
-        with patch("models.cuda_installed", return_value=False), patch("models.ready", return_value=True):
+        with patch("models.cuda_installed", return_value=False), patch("models.ready", side_effect=lambda n: n in ("small", "tiny")):
             auto = effective(dict(DEFAULTS, model="turbo"))
             self.assertEqual((auto["model"], auto["device"]), ("small", "cpu"))
             self.assertEqual(effective(dict(DEFAULTS, model="tiny"))["model"], "tiny")
+
+    def test_auto_on_cpu_keeps_installed_quality_model(self):
+        from engine_host import effective
+
+        with patch("models.cuda_installed", return_value=False), patch("models.ready", return_value=True):
+            for name in ("turbo", "large-v3", "small", "tiny"):
+                for device in ("auto", "cuda", "cpu"):
+                    cfg = dict(DEFAULTS, model=name, device=device)
+                    self.assertEqual(effective(cfg), dict(cfg, device="cpu"))
+                    self.assertEqual(cfg["device"], device)
 
     def test_keep_large_model_when_tiny_missing_or_cuda_installed(self):
         from engine_host import effective

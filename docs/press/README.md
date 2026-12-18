@@ -2,7 +2,7 @@
 
 **Flow** is a free, open-source dictation app for Windows 10 and 11 x64. Start speaking, switch windows and release Ctrl + Win to insert the text without sending it. Double-tap the shortcut to go hands-free.
 
-Setup opens in English with optional Russian. Mixed languages (Whisper Small) downloads about 691 MB in total. Fast (Whisper Tiny) downloads about 283 MB. Both work offline after setup. Cloud processing is optional.
+Setup opens in English with optional Russian. High accuracy (Whisper Turbo) downloads about 1.83 GB in total. Fast (Whisper Tiny) downloads about 283 MB. Both work offline after setup. Cloud processing is optional.
 
 **20-second demo.** Open Notepad. Hold Ctrl + Win and say “Remind me to check the mockups tomorrow at ten.” Click a blank line and release the keys. Show the real recognition time. Use a demo profile with no private information.
 
@@ -12,5 +12,5 @@ Setup opens in English with optional Russian. Mixed languages (Whisper Small) do
 - [Light theme · PNG](../images/light-en.png)
 - [Dark theme · PNG](../images/dark-en.png)
 - [Video · MP4, 30 s](https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4)
-- [Download the complete kit · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.8.1/Flow-press.zip)
+- [Download the complete kit · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/Flow-press.zip)
 - [GIF](../media/Flow-Preview.gif)

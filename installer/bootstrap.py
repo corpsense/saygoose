@@ -22,7 +22,9 @@ SITE = Path(sys.executable).parent / "Lib/site-packages"
 
 
 def starter(mode):
-    if mode is None or mode == "mixed":
+    if mode is None or mode == "quality":
+        return "turbo"
+    if mode == "mixed":
         return "small"
     if mode == "fast":
         return "tiny"
@@ -34,6 +36,13 @@ SHARED = {
     "vocabulary.txt": "34ce3fe1c5041027b3f8d42912270993f986dbc4bb34cf27f951e34a1e453913",
 }
 CHECKS = {
+    "turbo": {
+        "config.json": "b0253ea6c0d3bea6b1e19e91a02acfd3b53f4467362efcb5a3e6b16c9b3a9b7e",
+        "model.bin": "e76620f83d5f5b69efd3d87e3dc180c1bd21df9fbebacfd4335e5e1efcc018da",
+        "preprocessor_config.json": "7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711",
+        "tokenizer.json": "297b13372ac43916285644fb9687add3cc62ee2a1adb60da3dc25cc94c1871fd",
+        "vocabulary.json": "c69260f2ab26d659b7c398f9a2b2b48ed0df16c3b47d7326782fd9cba71690c1",
+    },
     "tiny": {
         **SHARED,
         "config.json": "a73a28cdfe1c43ccc7202fa333d1f89c202477271407ae9a7f19afa52039cac8",

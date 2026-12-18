@@ -791,7 +791,7 @@ class Settings(QDialog):
         )
         self.field(
             "model", "Локальная модель", "Local model",
-            {name: models.label(name) for name in ("small", "tiny", models.GIGA, "turbo", "large-v3")},
+            {name: models.label(name) for name in ("turbo", "small", "tiny", models.GIGA, "large-v3")},
         )
         self.cpu_note = label("", "muted", True)
         self.box.addWidget(self.cpu_note)
@@ -952,25 +952,24 @@ class Settings(QDialog):
             if eco
             else self.t("Локальная модель", "Local model")
         )
+        note = ""
         if fallback:
             running = models.label(active["model"])
             saved = models.label(preferred)
-            if self.model_edited:
-                message = self.t(
-                    f"Без CUDA автоматически включится {running} на CPU. Для {saved} выберите CPU вручную.",
-                    f"Without CUDA, Flow will use {running} on CPU. To run {saved}, select CPU under Hardware.",
-                )
-            else:
-                message = self.t(
-                    f"В профиле сохранена {saved}. Без CUDA автоматически выбрана {running} на CPU.",
-                    f"Your saved model is {saved}. Without CUDA, Flow uses {running} on CPU.",
-                )
-            self.cpu_note.setText(message)
-        else:
-            self.cpu_note.setText(self.t("CUDA не установлена. Flow использует CPU.",
-                                         "CUDA is not installed. Flow will use the CPU."))
-        self.cpu_note.setVisible(local and not eco and name != models.GIGA and
-                                 (fallback or (device == "cuda" and not models.cuda_installed())))
+            note = self.t(
+                f"{saved} не установлена. Пока используется {running} на CPU.",
+                f"{saved} is missing. Flow is using {running} on CPU.",
+            )
+        elif name in ("turbo", "large-v3") and active["device"] == "cpu":
+            note = self.t(
+                "На CPU распознавание может занять несколько секунд. Для ускорения на совместимой NVIDIA добавьте CUDA через установщик.",
+                "Recognition may take several seconds on CPU. For faster results on a compatible NVIDIA card, add CUDA through setup.",
+            )
+        elif device == "cuda" and not models.cuda_installed():
+            note = self.t("CUDA не установлена. Flow использует CPU.",
+                          "CUDA is not installed. Flow will use the CPU.")
+        self.cpu_note.setText(note)
+        self.cpu_note.setVisible(local and not eco and name != models.GIGA and bool(note))
         self.rows["review"].setVisible(local and name == models.GIGA and not eco)
         second.setVisible(local and name == models.GIGA and not eco)
         self.review_note.setVisible(local and name == models.GIGA and not eco)

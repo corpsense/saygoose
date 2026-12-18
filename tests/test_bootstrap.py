@@ -16,7 +16,12 @@ class DefaultSetup(unittest.TestCase):
     def test_multilingual_model_and_language(self):
         self.assertEqual(bootstrap.starter("mixed"), "small")
         self.assertEqual(bootstrap.starter("fast"), "tiny")
-        self.assertEqual(bootstrap.starter(None), "small")
+        self.assertEqual(bootstrap.starter(None), "turbo")
+        self.assertEqual(bootstrap.starter("quality"), "turbo")
+        self.assertEqual(set(bootstrap.CHECKS["turbo"]), {
+            "config.json", "model.bin", "preprocessor_config.json", "tokenizer.json", "vocabulary.json",
+        })
+        self.assertTrue(all(len(bytes.fromhex(value)) == 32 for value in bootstrap.CHECKS["turbo"].values()))
         with self.assertRaises(ValueError):
             bootstrap.starter("unknown")
         for model in ("tiny", "small"):

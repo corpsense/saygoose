@@ -865,7 +865,7 @@ def main():
         store.save({"ui": "ru"})
     models.apply_setup(store, channel.BASE, new_profile)
     if store.cfg["engine"] == "local" and not models.ready(store.cfg["model"]):
-        for candidate in ("small", "tiny", "turbo", "large-v3", models.GIGA):
+        for candidate in ("turbo", "small", "tiny", "large-v3", models.GIGA):
             if models.ready(candidate):
                 store.save({"model": candidate})
                 break

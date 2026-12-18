@@ -32,7 +32,7 @@ DEFAULTS = dict(
     mixed=True,
     review=False,
     device="auto",
-    model="tiny",
+    model="turbo",
     profile="balanced",
     local=True,
     engine="local",
@@ -133,6 +133,14 @@ class Store:
                         [("ui", json.dumps("ru")), ("model", json.dumps("turbo"))],
                     )
                 self.db.execute("PRAGMA user_version=4")
+        if version < 5:
+            # 2.7–2.8 profiles could rely on the implicit Tiny default.
+            with self.db:
+                if version == 4:
+                    self.db.execute(
+                        "INSERT OR IGNORE INTO prefs VALUES(?,?)", ("model", json.dumps("tiny"))
+                    )
+                self.db.execute("PRAGMA user_version=5")
         self.cfg = {
             **DEFAULTS,
             **{k: json.loads(v) for k, v in self.db.execute("SELECT * FROM prefs")},

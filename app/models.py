@@ -62,13 +62,14 @@ def cuda_installed() -> bool:
 
 
 def cpu_fallback(name: str, device: str) -> str | None:
-    """Honor explicit CPU choices. Otherwise prefer the best installed CPU preset."""
-    if device in ("auto", "cuda") and name in ("turbo", "large-v3") and not cuda_installed():
+    """Lack of CUDA changes the device, never an installed model."""
+    if (device in ("auto", "cuda") and name in ("turbo", "large-v3")
+            and not cuda_installed() and not ready(name)):
         return next((candidate for candidate in ("small", "tiny") if ready(candidate)), None)
     return None
 
 
-PRESETS = {"mixed": "small", "fast": "tiny"}
+PRESETS = {"quality": "turbo", "mixed": "small", "fast": "tiny"}
 
 
 def preset(name: str) -> dict:
