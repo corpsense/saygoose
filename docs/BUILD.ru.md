@@ -1,4 +1,4 @@
-[English](BUILD.md) · **Русский**
+[English](BUILD.md) · **Русский** · [Українська](BUILD.uk.md) · [Deutsch](BUILD.de.md) · [Português (Brasil)](BUILD.pt-BR.md) · [Español](BUILD.es.md)
 
 # Сборка Flow для Windows x64
 
@@ -9,7 +9,7 @@ py -3.12 installer\build.py
 Get-FileHash download\FlowSetup.exe -Algorithm SHA256
 ```
 
-Сборка перезаписывает `download\FlowSetup.exe`. При публикации новой версии обновите SHA-256 в README.md и README.ru.md. Повторные сборки могут отличаться метками времени.
+Сборка перезаписывает `download\FlowSetup.exe`. При публикации новой версии обновите SHA-256 во всех шести языковых версиях README. Повторные сборки могут отличаться метками времени.
 
 ## Что входит в пакет
 

@@ -1,3 +1,5 @@
+[English](choose.md) · **Русский** · [Українська](choose.uk.md) · [Deutsch](choose.de.md) · [Português (Brasil)](choose.pt-BR.md) · [Español](choose.es.md)
+
 # Как выбрать диктовку
 
 | Сценарий | Flow от corpsense | Handy | Wispr Flow |
@@ -11,3 +13,5 @@
 **Handy** удобно рассмотреть, когда нужен единый локальный инструмент на нескольких настольных ОС. В **Wispr Flow** можно начать с бесплатного тарифа и попробовать диктовку на телефоне. Сравнение условий от 18.12.2026 не оценивает скорость и точность конкурентов.
 
 [Handy](https://github.com/cjpais/Handy) · [Handy models](https://handy.computer/docs/models) · [Wispr Flow](https://wisprflow.ai/pricing) · [Wispr Flow network requirements](https://docs.wisprflow.ai/articles/7336156466-Use-Flow-with-remote-desktops-%28RDP%2C-Citrix%2C-VDI%29)
+
+[Вернуться к описанию](../README.ru.md)

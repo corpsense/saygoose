@@ -1,3 +1,5 @@
+**English** · [Русский](README.ru.md) · [Українська](README.uk.md) · [Deutsch](README.de.md) · [Português (Brasil)](README.pt-BR.md) · [Español](README.es.md)
+
 # Flow · Press kit
 
 **Flow** is a free, open-source dictation app for Windows 10 and 11 x64. Start speaking, switch windows and release Ctrl + Win to insert the text without sending it. Double-tap the shortcut to go hands-free.
@@ -14,3 +16,5 @@ Setup opens in English with optional Russian. High accuracy (Whisper Turbo) down
 - [Video · MP4, 30 s](https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4)
 - [Download the complete kit · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/Flow-press.zip)
 - [GIF](../media/Flow-Preview.gif)
+
+[Back to Flow](../../README.md)

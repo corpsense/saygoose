@@ -1,4 +1,4 @@
-[English](COMPONENTS.md) · **Русский**
+[English](COMPONENTS.md) · **Русский** · [Українська](COMPONENTS.uk.md) · [Deutsch](COMPONENTS.de.md) · [Português (Brasil)](COMPONENTS.pt-BR.md) · [Español](COMPONENTS.es.md)
 
 # Компоненты Flow
 

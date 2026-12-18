@@ -1,4 +1,4 @@
-**English** · [Русский](BUILD.ru.md)
+**English** · [Русский](BUILD.ru.md) · [Українська](BUILD.uk.md) · [Deutsch](BUILD.de.md) · [Português (Brasil)](BUILD.pt-BR.md) · [Español](BUILD.es.md)
 
 # Build Flow for Windows x64
 
@@ -9,7 +9,7 @@ py -3.12 installer\build.py
 Get-FileHash download\FlowSetup.exe -Algorithm SHA256
 ```
 
-The build overwrites `download\FlowSetup.exe`. Update the SHA-256 digest in both README.md and README.ru.md when publishing a new version. Timestamps can differ across builds.
+The build overwrites `download\FlowSetup.exe`. Update the SHA-256 digest in all six language versions of the README when publishing a new version. Timestamps can differ across builds.
 
 ## How setup works
 

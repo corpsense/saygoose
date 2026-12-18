@@ -1,5 +1,10 @@
 <p align="center">
-  <a href="README.ru.md" title="Читать на русском"><img src="docs/images/language-en.svg" width="216" alt="English · Читать на русском"></a>
+  <a href="README.md" title="English"><img src="docs/images/language-en-active.svg" width="86" alt="English"></a>
+  <a href="README.ru.md" title="Русский"><img src="docs/images/language-ru.svg" width="92" alt="Русский"></a>
+  <a href="README.uk.md" title="Українська"><img src="docs/images/language-uk.svg" width="115" alt="Українська"></a>
+  <a href="README.de.md" title="Deutsch"><img src="docs/images/language-de.svg" width="84" alt="Deutsch"></a>
+  <a href="README.pt-BR.md" title="Português (Brasil)"><img src="docs/images/language-pt-BR.svg" width="140" alt="Português (Brasil)"></a>
+  <a href="README.es.md" title="Español"><img src="docs/images/language-es.svg" width="84" alt="Español"></a>
 </p>
 
 <p align="center">

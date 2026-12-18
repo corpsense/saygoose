@@ -1,3 +1,5 @@
+**English** · [Русский](performance.ru.md) · [Українська](performance.uk.md) · [Deutsch](performance.de.md) · [Português (Brasil)](performance.pt-BR.md) · [Español](performance.es.md)
+
 # Flow 2.6.0 · local speech recognition
 
 18 December 2026. Windows x64, Ryzen 7 7700, 16 logical processors. GigaAM v4 on CPU, Balanced profile. The ten shortest clips from 92 local FLEURS ru_ru test samples were used. Each clip ran in a new worker with a warm-up, one initial decode and three repeats of the same audio. The Windows file cache was not cleared.
@@ -16,3 +18,5 @@ psutil measured the final working set and average CPU use across three repeats, 
 The initial passes yielded 2.56% word error rate and 0.52% character error rate using Levenshtein distance after normalizing case, punctuation and Russian ё. This small, short-clip sample cannot predict accuracy for general dictation.
 
 [Raw measurements without audio or transcripts](measurements.json)
+
+[Back to Flow](../README.md)

@@ -1,4 +1,4 @@
-**English** · [Русский](COMPONENTS.ru.md)
+**English** · [Русский](COMPONENTS.ru.md) · [Українська](COMPONENTS.uk.md) · [Deutsch](COMPONENTS.de.md) · [Português (Brasil)](COMPONENTS.pt-BR.md) · [Español](COMPONENTS.es.md)
 
 # Third-party components
 
