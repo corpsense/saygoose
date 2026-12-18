@@ -18,11 +18,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe"><img width="292" src="docs/images/download-uk.svg" alt="Завантажити для Windows x64"></a>
+  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe"><img width="292" src="docs/images/download-uk.svg" alt="Завантажити для Windows x64"></a>
 </p>
 
 <p align="center">
-  <b>v2.9.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.9.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Для встановлення й завантаження моделей потрібен інтернет. Диктуйте офлайн без облікового запису чи ключа API.</sub>
 </p>
 
@@ -46,7 +46,7 @@
 
 ## Перше диктування
 
-1. [Завантажте FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe). Залиште **High accuracy** з Whisper Turbo (близько 1,83 ГБ) або виберіть **Fast** з Tiny для слабшого комп’ютера (близько 283 МБ). Натисніть **Install**.
+1. [Завантажте FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe). Залиште **High accuracy** з Whisper Turbo (близько 1,83 ГБ) або виберіть **Fast** з Tiny для слабшого комп’ютера (близько 283 МБ). Натисніть **Install**.
 2. Натисніть **Open Flow**, потім **Try dictating**. Тепер можна диктувати офлайн. Flow автоматично визначає мову.
 3. Відкрийте Блокнот, затисніть <kbd>Ctrl</kbd> + <kbd>Win</kbd>, промовте речення й відпустіть клавіші. Flow вставить текст, і ви зможете перевірити його перед надсиланням.
 
@@ -63,10 +63,10 @@
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-Очікувана контрольна сума SHA-256 для версії 2.9.0
+Очікувана контрольна сума SHA-256 для версії 2.9.1
 
 ```text
-6B7D3F533D9759BA5CC2D7FE15EFAA438C65B8DB9AFC286D8D097612C7278083
+8F0A4B2765DCE0C4AB6DE60E6EB498398288C6C20250DFC18C55EE92BB5ADA8B
 ```
 
 Якщо сума не збігається, не запускайте файл. Завантажте його ще раз із цього репозиторію.
@@ -101,6 +101,11 @@ Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 У **Windows Terminal** або **класичній консолі Windows** активуйте область введення перед зупинкою запису. Flow введе один рядок без натискання Enter і без зміни буфера обміну. Перевірте команду перед виконанням.
 
 У терміналі переноси рядків, табуляції та керівні символи замінюються пробілами. Історія зберігає вихідне форматування. Не диктуйте секретних даних. Windows може сприймати запит пароля як звичайне поле введення.
+
+## Що нового у версії 2.9.1
+
+- Тепер можна призначити Ctrl + Alt та будь-яку іншу пару з Ctrl, Alt, Shift і Win без третьої клавіші.
+- Утримуйте пару для короткої фрази або натисніть її двічі для запису без утримування. Натисніть ще раз, щоб зупинити запис. Для Ctrl + Alt використовуйте ліву Alt, щоб уникнути конфлікту з AltGr.
 
 ## Що нового у версії 2.9.0
 
@@ -259,7 +264,7 @@ Whisper зберігає мову кожної фрази. У **Settings → Tra
 
 ## Автоматичні оновлення
 
-**Користуєтеся 2.0.3 або ранішою версією?** Вийдіть із Flow через трей і один раз [установіть 2.9.0](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe), щоб увімкнути автоматичні оновлення.
+**Користуєтеся 2.0.3 або ранішою версією?** Вийдіть із Flow через трей і один раз [установіть 2.9.1](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe), щоб увімкнути автоматичні оновлення.
 
 Від 2.0.4 встановлена програма перевіряє GitHub під час запуску й раз на день. Flow перевіряє підписаний список файлів і завантажує у фоні лише змінені файли програми. Записи, тексти та словник не надсилаються. Локальне диктування працює офлайн.
 
@@ -291,4 +296,4 @@ Whisper зберігає мову кожної фрази. У **Settings → Tra
 
 ---
 
-[Завантажити для Windows](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe) · [Збирання з вихідного коду](docs/BUILD.uk.md) · [Сторонні компоненти](docs/COMPONENTS.uk.md) · [Повідомити про помилку](https://github.com/corpsense/whisper_local/issues) · [English](README.md)
+[Завантажити для Windows](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe) · [Збирання з вихідного коду](docs/BUILD.uk.md) · [Сторонні компоненти](docs/COMPONENTS.uk.md) · [Повідомити про помилку](https://github.com/corpsense/whisper_local/issues) · [English](README.md)

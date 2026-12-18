@@ -18,11 +18,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe"><img width="292" src="docs/images/download-en.svg" alt="Download Flow for Windows x64"></a>
+  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe"><img width="292" src="docs/images/download-en.svg" alt="Download Flow for Windows x64"></a>
 </p>
 
 <p align="center">
-  <b>v2.9.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.9.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Connect to install and download models. Dictate offline without an account or API key.</sub>
 </p>
 
@@ -46,7 +46,7 @@
 
 ## Your first dictation
 
-1. [Download FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe). Keep **High accuracy** with Whisper Turbo (about 1.83 GB), or choose **Fast** with Tiny for a slower PC (about 283 MB). Click **Install**.
+1. [Download FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe). Keep **High accuracy** with Whisper Turbo (about 1.83 GB), or choose **Fast** with Tiny for a slower PC (about 283 MB). Click **Install**.
 2. Click **Open Flow** and choose **Try dictating**. You can now dictate offline in English. Flow detects the spoken language automatically.
 3. Open Notepad, hold <kbd>Ctrl</kbd> + <kbd>Win</kbd>, say a sentence and release the keys. Flow pastes the text and leaves it for you to review before sending.
 
@@ -63,10 +63,10 @@ The installer is unsigned. Open PowerShell in your download folder and run
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 2.9.0 is
+The expected SHA-256 digest for version 2.9.1 is
 
 ```text
-6B7D3F533D9759BA5CC2D7FE15EFAA438C65B8DB9AFC286D8D097612C7278083
+8F0A4B2765DCE0C4AB6DE60E6EB498398288C6C20250DFC18C55EE92BB5ADA8B
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -101,6 +101,11 @@ If the digest differs, do not run the file. Download a fresh copy from this repo
 In **Windows Terminal** or the **classic Windows console**, focus the input pane before you stop recording. Flow types a single line without pressing Enter or changing the clipboard. Review the text before running a command.
 
 Line breaks, tabs and control characters become spaces in the terminal. History keeps the original formatting. Avoid dictating secrets. Terminal password prompts can look like normal input to Windows.
+
+## New in 2.9.1
+
+- Record Ctrl + Alt or any pair of Ctrl, Alt, Shift and Win by releasing the keys. A third key is optional.
+- With a pair assigned to Hold to talk, hold for a short phrase or double-tap for hands-free recording. Press the pair once more to finish. Use left Alt for Ctrl + Alt to avoid AltGr.
 
 ## New in 2.9.0
 
@@ -259,7 +264,7 @@ Go to **Settings → Transcription**, choose a local model and click **Download*
 
 ## Automatic updates
 
-**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.9.0](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe) once to enable automatic updates.
+**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 2.9.1](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe) once to enable automatic updates.
 
 Starting with 2.0.4, installed copies check GitHub at startup and once a day. Flow verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
 
@@ -291,4 +296,4 @@ Check **History** and make sure the selected field is editable. Flow restricts p
 
 ---
 
-[Download for Windows](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe) · [Build from source](docs/BUILD.md) · [Third-party components](docs/COMPONENTS.md) · [Report an issue](https://github.com/corpsense/whisper_local/issues) · [Русский](README.ru.md)
+[Download for Windows](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe) · [Build from source](docs/BUILD.md) · [Third-party components](docs/COMPONENTS.md) · [Report an issue](https://github.com/corpsense/whisper_local/issues) · [Русский](README.ru.md)

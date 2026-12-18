@@ -154,7 +154,7 @@ class ShortcutField(QPushButton):
         self.dialog.owner.keys.clear()
         self.dialog.recorder = self
         self.held_mask = 0
-        self.pair_candidate = False
+        self.pair_candidate = 0
         self.single_candidate = 0
         self.recording = True
         QApplication.instance().installEventFilter(self)
@@ -229,8 +229,8 @@ class ShortcutField(QPushButton):
         modifier = self.MODIFIERS.get(event.key(), 0)
         if event.type() == QEvent.KeyRelease:
             self.held_mask &= ~modifier
-            if self.pair_candidate and modifier in (2, 8):
-                self.pending = "Ctrl+Win"
+            if self.pair_candidate & modifier:
+                self.pending = native.shortcut_name(self.pair_candidate)
                 self.finish(True)
             elif modifier and self.single_candidate == modifier:
                 self.pending = native.shortcut_name(modifier)
@@ -244,7 +244,7 @@ class ShortcutField(QPushButton):
             return
         if self.pending:
             return
-        self.pair_candidate = False
+        self.pair_candidate = 0
         self.single_candidate = 0
         if modifier:
             self.held_mask |= modifier
@@ -254,11 +254,11 @@ class ShortcutField(QPushButton):
                 if modifier == 8 and event.nativeVirtualKey():
                     native.mask_start_menu()
             # Wait for a release so a third key can still complete a longer shortcut.
-            self.pair_candidate = self.action == "hold" and (mask, 0) == native.CTRL_WIN
-            if self.pair_candidate:
-                if event.nativeVirtualKey() and native.Hotkeys.pair_pressed():
+            if mask.bit_count() == 2 and event.key() != Qt.Key_AltGr:
+                self.pair_candidate = mask
+                if mask & 8 and event.nativeVirtualKey():
                     native.mask_start_menu()
-                self.setText("Ctrl + Win")
+                self.setText(native.shortcut_name(mask).replace("+", " + "))
             else:
                 self.preview(mask)
             return
@@ -266,7 +266,7 @@ class ShortcutField(QPushButton):
         if vk not in native.KEY_NAMES:
             self.setText(self.dialog.t("Другая клавиша…", "Try another key…"))
             return
-        self.pending = native.shortcut_name(mask, vk)
+        self.pending = native.shortcut_name(mask | self.held_mask, vk)
         self.setText(self.pending.replace("+", " + "))
 
     def preview(self, mask):
@@ -1202,8 +1202,8 @@ class Settings(QDialog):
             self.form_row(action, title, field)
         self.box.addSpacing(8)
         self.note(
-            "Для Ctrl + Win в первой строке доступны два режима. Удерживайте для короткой фразы или быстро нажмите дважды для записи без удержания. Ещё одно нажатие остановит запись и вставит текст.",
-            "Set the first shortcut to Ctrl + Win. Hold for a short phrase or double-tap to record hands-free. Press once more to stop and insert.",
+            "В первой строке можно назначить пару, например Ctrl + Alt. Удерживайте её для короткой фразы или нажмите дважды для записи без удержания. Ещё одно нажатие остановит запись.",
+            "Use a pair like Ctrl + Alt for Hold to talk. Hold for a short phrase or double-tap to record hands-free. Press once more to stop and insert.",
         )
         self.box.addLayout(
             row(button(self.t("Вернуть стандартные", "Restore defaults"), self.reset_keys), None)

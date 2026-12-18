@@ -18,11 +18,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe"><img width="292" src="docs/images/download-pt-BR.svg" alt="Baixar para Windows x64"></a>
+  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe"><img width="292" src="docs/images/download-pt-BR.svg" alt="Baixar para Windows x64"></a>
 </p>
 
 <p align="center">
-  <b>v2.9.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.9.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>A instalação e o download dos modelos exigem internet. Depois, dite offline sem conta nem chave de API.</sub>
 </p>
 
@@ -46,7 +46,7 @@
 
 ## Seu primeiro ditado
 
-1. [Baixe o FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe). Mantenha **High accuracy** com Whisper Turbo (cerca de 1,83 GB) ou escolha **Fast** com Tiny para um PC mais lento (cerca de 283 MB). Clique em **Install**.
+1. [Baixe o FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe). Mantenha **High accuracy** com Whisper Turbo (cerca de 1,83 GB) ou escolha **Fast** com Tiny para um PC mais lento (cerca de 283 MB). Clique em **Install**.
 2. Clique em **Open Flow** e em **Try dictating**. Já dá para ditar offline. O Flow detecta automaticamente o idioma falado.
 3. Abra o Bloco de Notas, segure <kbd>Ctrl</kbd> + <kbd>Win</kbd>, diga uma frase e solte as teclas. O Flow insere o texto para você revisar antes de enviar.
 
@@ -63,10 +63,10 @@ O instalador não tem assinatura digital. Abra o PowerShell na pasta de download
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-Hash SHA-256 esperado para a versão 2.9.0
+Hash SHA-256 esperado para a versão 2.9.1
 
 ```text
-6B7D3F533D9759BA5CC2D7FE15EFAA438C65B8DB9AFC286D8D097612C7278083
+8F0A4B2765DCE0C4AB6DE60E6EB498398288C6C20250DFC18C55EE92BB5ADA8B
 ```
 
 Se o valor for diferente, não execute o arquivo. Baixe outra cópia deste repositório.
@@ -101,6 +101,11 @@ Se o valor for diferente, não execute o arquivo. Baixe outra cópia deste repos
 No **Windows Terminal** ou no **console clássico do Windows**, dê foco à área de entrada antes de parar a gravação. O Flow digita uma linha sem pressionar Enter nem alterar a área de transferência. Confira o comando antes de executá-lo.
 
 No terminal, quebras de linha, tabulações e caracteres de controle viram espaços. O histórico mantém a formatação original. Evite ditar dados sigilosos. Para o Windows, um pedido de senha no terminal pode parecer uma entrada comum.
+
+## Novidades da versão 2.9.1
+
+- Agora você pode atribuir Ctrl + Alt ou qualquer par de Ctrl, Alt, Shift e Win sem precisar de uma terceira tecla.
+- Segure a combinação para ditar ou pressione duas vezes para gravar sem segurar. Pressione mais uma vez para parar. Use a tecla Alt esquerda para evitar conflitos com AltGr.
 
 ## Novidades da versão 2.9.0
 
@@ -259,7 +264,7 @@ Em **Settings → Transcription**, escolha um modelo local e clique em **Downloa
 
 ## Atualizações automáticas
 
-**Usa a versão 2.0.3 ou anterior?** Encerre o Flow pela bandeja e [instale a versão 2.9.0](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe) uma vez para ativar as atualizações automáticas.
+**Usa a versão 2.0.3 ou anterior?** Encerre o Flow pela bandeja e [instale a versão 2.9.1](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe) uma vez para ativar as atualizações automáticas.
 
 Desde a versão 2.0.4, o app instalado consulta o GitHub ao iniciar e uma vez por dia. O Flow verifica uma lista assinada e baixa em segundo plano só os arquivos alterados do app. A verificação não envia gravações, transcrições nem entradas do dicionário. O ditado local funciona offline.
 
@@ -291,4 +296,4 @@ Consulte **History** e confira se o campo é editável. O Flow restringe a inser
 
 ---
 
-[Baixar para Windows](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe) · [Compilar o código-fonte](docs/BUILD.pt-BR.md) · [Componentes de terceiros](docs/COMPONENTS.pt-BR.md) · [Relatar um erro](https://github.com/corpsense/whisper_local/issues) · [English](README.md)
+[Baixar para Windows](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe) · [Compilar o código-fonte](docs/BUILD.pt-BR.md) · [Componentes de terceiros](docs/COMPONENTS.pt-BR.md) · [Relatar um erro](https://github.com/corpsense/whisper_local/issues) · [English](README.md)

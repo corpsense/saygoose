@@ -18,11 +18,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe"><img width="292" src="docs/images/download.svg" alt="Скачать Flow для Windows x64"></a>
+  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe"><img width="292" src="docs/images/download.svg" alt="Скачать Flow для Windows x64"></a>
 </p>
 
 <p align="center">
-  <b>v2.9.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe">FlowSetup.exe</a> · 2 МБ &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.9.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe">FlowSetup.exe</a> · 2 МБ &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Интернет нужен для установки и загрузки моделей. Локальная диктовка работает офлайн, без аккаунта и API-ключа.</sub>
 </p>
 
@@ -46,7 +46,7 @@
 
 ## Первая диктовка
 
-1. [Скачайте установщик](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe). Для русского интерфейса выберите **Русский**. Оставьте **Высокая точность** с Whisper Turbo (около 1,83 ГБ) или выберите **Быстрый режим** с Tiny для слабого ПК (около 283 МБ). Нажмите **Установить**.
+1. [Скачайте установщик](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe). Для русского интерфейса выберите **Русский**. Оставьте **Высокая точность** с Whisper Turbo (около 1,83 ГБ) или выберите **Быстрый режим** с Tiny для слабого ПК (около 283 МБ). Нажмите **Установить**.
 2. Запустите **Flow** из меню «Пуск». Нажмите **Пробная диктовка**, чтобы проверить микрофон и увидеть результат внутри приложения.
 3. Откройте Блокнот. Удерживайте <kbd>Ctrl</kbd> + <kbd>Win</kbd>, произнесите фразу и отпустите клавиши. Проверьте текст перед отправкой. Flow сам не нажимает Enter.
 
@@ -63,10 +63,10 @@
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-Контрольная сумма версии 2.9.0
+Контрольная сумма версии 2.9.1
 
 ```text
-6B7D3F533D9759BA5CC2D7FE15EFAA438C65B8DB9AFC286D8D097612C7278083
+8F0A4B2765DCE0C4AB6DE60E6EB498398288C6C20250DFC18C55EE92BB5ADA8B
 ```
 
 Если сумма отличается, не запускайте файл. Скачайте его заново из этого репозитория.
@@ -101,6 +101,11 @@ Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 В **Windows Terminal** или **классической консоли Windows** выберите нужную панель перед остановкой записи. Flow вводит одну строку без нажатия Enter и без изменения буфера обмена. Проверьте текст перед выполнением команды.
 
 В консоли переносы строк, табуляция и управляющие символы заменяются пробелами. В истории сохраняется исходное форматирование. Не диктуйте секреты. Запрос пароля в терминале может выглядеть для Windows как обычный ввод.
+
+## Новое в 2.9.1
+
+- Теперь можно назначить Ctrl + Alt и любую другую пару из Ctrl, Alt, Shift и Win. Нажмите обе клавиши и отпустите. Третья клавиша не требуется.
+- Для короткой фразы удерживайте назначенную пару. Для записи без удержания нажмите её дважды, для остановки — ещё раз. В Ctrl + Alt используйте левый Alt, чтобы избежать конфликта с AltGr.
 
 ## Новое в 2.9.0
 
@@ -261,7 +266,7 @@ Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 
 ## Автоматические обновления
 
-**Установлена 2.0.3 или более ранняя версия?** Выйдите из Flow через трей и один раз [установите 2.9.0](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe), чтобы включить автообновления.
+**Установлена 2.0.3 или более ранняя версия?** Выйдите из Flow через трей и один раз [установите 2.9.1](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe), чтобы включить автообновления.
 
 Начиная с 2.0.4 установленная программа проверяет GitHub при запуске и раз в сутки. Flow проверяет подпись списка файлов и в фоне скачивает только изменившиеся файлы приложения. Записи, текст и словарь при этом никуда не отправляются. Локальная диктовка работает и без интернета.
 
@@ -293,4 +298,4 @@ Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 
 ---
 
-[Скачать для Windows](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe) · [Собрать из исходников](docs/BUILD.ru.md) · [Сторонние компоненты](docs/COMPONENTS.ru.md) · [Сообщить об ошибке](https://github.com/corpsense/whisper_local/issues) · [English](README.md)
+[Скачать для Windows](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe) · [Собрать из исходников](docs/BUILD.ru.md) · [Сторонние компоненты](docs/COMPONENTS.ru.md) · [Сообщить об ошибке](https://github.com/corpsense/whisper_local/issues) · [English](README.md)

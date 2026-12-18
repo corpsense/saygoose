@@ -14,7 +14,7 @@ El instalador se abre en inglés y permite elegir ruso. High accuracy (Whisper T
 - [Tema claro · PNG](../images/light-en.png)
 - [Tema oscuro · PNG](../images/dark-en.png)
 - [Vídeo · MP4, 30 s](https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4)
-- [Descargar el kit completo · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/Flow-press.zip)
+- [Descargar el kit completo · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/Flow-press.zip)
 - [GIF](../media/Flow-Preview.gif)
 
 [Volver a Flow](../../README.es.md)

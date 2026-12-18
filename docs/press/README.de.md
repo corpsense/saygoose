@@ -14,7 +14,7 @@ Das Setup startet auf Englisch, Russisch ist wählbar. High accuracy (Whisper Tu
 - [Helles Design · PNG](../images/light-en.png)
 - [Dunkles Design · PNG](../images/dark-en.png)
 - [Video · MP4, 30 s](https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4)
-- [Komplette Pressemappe herunterladen · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/Flow-press.zip)
+- [Komplette Pressemappe herunterladen · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/Flow-press.zip)
 - [GIF](../media/Flow-Preview.gif)
 
 [Zurück zu Flow](../../README.de.md)

@@ -543,18 +543,21 @@ def parse(value):
     keys = value.lower().replace(" ", "").split("+")
     if keys == [""]:
         return UNBOUND
-    if len(keys) == 1 and keys[0] in MOD:
-        return MOD[keys[0]], 0
-    if keys in (["ctrl", "win"], ["win", "ctrl"]):
-        return CTRL_WIN
     if len(set(keys)) != len(keys):
         raise ValueError(value)
+    if len(keys) <= 2 and all(k in MOD for k in keys):
+        return sum(MOD[k] for k in keys), 0
     try:
         mask = sum(MOD[k] for k in keys[:-1])
         code = KEYS[keys[-1]]
     except KeyError:
         raise ValueError(value)
     return mask, code
+
+
+def is_modifier_pair(value: str) -> bool:
+    mask, vk = parse(value)
+    return not vk and mask.bit_count() == 2
 
 
 class Hotkeys(QAbstractNativeEventFilter):
@@ -570,7 +573,8 @@ class Hotkeys(QAbstractNativeEventFilter):
         self.pair_timer.setTimerType(Qt.PreciseTimer)
         self.pair_timer.setInterval(10)
         self.pair_timer.timeout.connect(self.poll_pair)
-        self.pair_down = False
+        self.pairs = {}
+        self.pair_down = 0
         self.pair_blocked = False
         self.watch = QTimer()
         self.watch.setInterval(10)
@@ -585,10 +589,6 @@ class Hotkeys(QAbstractNativeEventFilter):
     def bind(self, cfg, *, check_cancel=False):
         english = cfg.get("ui") == "en"
         bindings = {k: parse(cfg[k]) for k in self.names}
-        if any(bindings[k] == CTRL_WIN for k in ("toggle", "cancel", "repeat")):
-            raise ValueError(
-                "Assign Ctrl + Win to Hold" if english else "Ctrl + Win назначается в поле удержания"
-            )
         assigned = [v for v in bindings.values() if v != UNBOUND]
         if len(set(assigned)) != len(assigned):
             raise ValueError("Two actions use the same shortcut" if english else "Комбинации совпадают")
@@ -660,54 +660,61 @@ class Hotkeys(QAbstractNativeEventFilter):
                  else "Сочетание занято или зарезервировано Windows · ") + shortcut_name(mask, vk)
             )
         self.registered[name] = num
-        if name == "hold" and (mask, vk) == CTRL_WIN:
-            # Ignore a chord still held when the settings dialog restores bindings.
-            self.pair_down = False
-            self.pair_blocked = self.pair_pressed()
-            self.pair_timer.start()
-
-    @staticmethod
-    def pair_pressed():
-        return bool(
-            u.GetAsyncKeyState(17) & 0x8000
-            and (u.GetAsyncKeyState(91) | u.GetAsyncKeyState(92)) & 0x8000
-        )
+        if not vk:
+            self.pairs[mask] = name
+            if not self.pair_timer.isActive():
+                # Do not fire a shortcut still held after recording or rebinding.
+                self.pair_down = 0
+                self.pair_blocked = self.modifier_mask().bit_count() >= 2
+                self.pair_timer.start()
 
     def poll_pair(self):
-        # VK=0 reserves the chord. Only physical edges drive the gesture, not
-        # WM_HOTKEY repeat or the order in which the modifiers are released.
+        # VK=0 reserves each pair. The edges come from physical key state so
+        # either release order works, including repeated taps with Ctrl held.
         if self.suspended:
             return
-        if not self.pair_pressed():
-            self.pair_blocked = False
-            if self.pair_down:
-                self.pair_down = False
+        mask = self.modifier_mask()
+        previous = self.pair_down
+        if previous and mask & previous != previous:
+            self.pair_down = 0
+            self.pair_blocked = mask.bit_count() >= 2
+            action = self.pairs.get(previous)
+            if action == "hold":
                 self.callback("pair_up")
+            elif action and not self.pair_blocked:
+                self.callback(action)
+            return
+        if mask.bit_count() < 2:
+            self.pair_blocked = False
             return
         if self.pair_blocked:
             return
-        # Do not treat system desktop shortcuts or other configured Ctrl+Win
-        # combinations as dictation. No keyboard hook or text history.
-        extra = (16, 18, 37, 39, 68, 115, 13, 32)
-        if any(u.GetAsyncKeyState(k) & 0x8000 for k in extra) or any(
-            mask == 10 and vk and u.GetAsyncKeyState(vk) & 0x8000
-            for mask, vk in self.bindings.values()
-        ):
-            if self.pair_down and self.callback("pair_interrupt"):
+        # Never turn AltGr (right Alt with Windows' synthetic Ctrl), a third
+        # modifier or a longer shortcut into a new two-key gesture.
+        if (mask not in self.pairs
+                or (mask == 3 and u.GetAsyncKeyState(165) & 0x8000)
+                or any(u.GetAsyncKeyState(key) & 0x8000 for key in KEY_NAMES)):
+            if previous and self.pairs.get(previous) == "hold" and self.callback("pair_interrupt"):
                 return  # A sustained hold can outlive workspace or tab navigation.
             self.pair_blocked = True
-            self.pair_down = False
+            self.pair_down = 0
             return
-        if not self.pair_down:
-            self.pair_down = True
-            mask_start_menu()
-            self.callback("pair_down")
+        if not previous:
+            self.pair_down = mask
+            if mask & 8:
+                mask_start_menu()
+            if self.pairs[mask] == "hold":
+                self.callback("pair_down")
 
     def remove(self, name):
-        if name == "hold":
-            self.pair_timer.stop()
-            self.pair_down = False
         if name in self.registered:
+            mask, vk = self.bindings[name]
+            if not vk and mask in self.pairs:
+                del self.pairs[mask]
+                if self.pair_down == mask:
+                    self.pair_down = 0
+                if not self.pairs:
+                    self.pair_timer.stop()
             num = self.registered.pop(name)
             if num is not None:
                 u.UnregisterHotKey(None, num)
@@ -744,8 +751,8 @@ class Hotkeys(QAbstractNativeEventFilter):
             if asleep != self.suspended:
                 self.suspended = asleep
                 self.watch.stop()
-                self.pair_down = False
-                self.pair_blocked = asleep or self.pair_pressed()
+                self.pair_down = 0
+                self.pair_blocked = asleep or self.modifier_mask().bit_count() >= 2
                 self.solo_state = (None, 0, 0, 0) if asleep or self.modifier_mask() else None
                 if self.power_changed:
                     self.power_changed(asleep)
@@ -756,7 +763,7 @@ class Hotkeys(QAbstractNativeEventFilter):
             mask, vk = self.bindings[name]
             if ((msg.lParam >> 16) & 65535) != vk or (msg.lParam & 15) != mask:
                 return False, 0
-            if name == "hold" and (mask, vk) == CTRL_WIN:
+            if not vk and mask in self.pairs:
                 # Take the earliest opportunity to mask Win, including quick double taps.
                 self.poll_pair()
                 return True, 0

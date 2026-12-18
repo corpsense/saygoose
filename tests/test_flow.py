@@ -540,14 +540,15 @@ class LocalRepairs(unittest.TestCase):
 
 
 class WindowsChord(unittest.TestCase):
-    def simulate(self, states, *, denied=False):
+    def simulate(self, states, *, denied=False, mask=10, action="hold"):
         from types import SimpleNamespace
 
         calls = []
         keys = SimpleNamespace(
             suspended=False, pair_down=False, pair_blocked=False,
-            pair_pressed=native.Hotkeys.pair_pressed,
-            bindings={"hold": native.CTRL_WIN, "repeat": (10, 70)},
+            pairs={mask: action},
+            bindings={action: (mask, 0)},
+            modifier_mask=native.Hotkeys.modifier_mask,
             callback=calls.append,
         )
         with patch.object(native, "send", side_effect=OSError() if denied else None) as send:
@@ -571,6 +572,29 @@ class WindowsChord(unittest.TestCase):
         self.assertEqual(self.simulate([(91,), (), (92,), (), (17,), ()]), ([], 0))
         for key in (37, 39, 68, 70, 115):
             self.assertEqual(self.simulate([(17, 91, key), (17, 91), ()]), ([], 0))
+
+    def test_all_pairs_capture_in_either_order_and_hold_twice(self):
+        from itertools import combinations
+        for (one, a), (two, b) in combinations(zip(native.MOD, (17, 18, 16, 91)), 2):
+            mask = native.MOD[one] | native.MOD[two]
+            self.assertEqual(native.parse(two + "+" + one), (mask, 0))
+            self.assertEqual(native.parse(native.shortcut_name(mask)), (mask, 0))
+            for first in (a, b):
+                for last in (a, b):
+                    states = [(first,), (a, b), (a, b), (last,), ()]
+                    self.assertEqual(self.simulate(states * 2, mask=mask)[0], ["pair_down", "pair_up"] * 2)
+                    for action in ("toggle", "cancel", "repeat"):
+                        self.assertEqual(self.simulate(states, mask=mask, action=action)[0], [action])
+
+    def test_extra_key_does_not_run_modifier_pair(self):
+        for action in ("toggle", "repeat", "cancel", "hold"):
+            for extra in (65, 68, 46, 16, 91, 165):
+                with self.subTest(extra=extra, action=action):
+                    states = [(17,), (17, 18, extra), (17, 18), (18,), ()]
+                    self.assertEqual(self.simulate(states, mask=3, action=action)[0], [])
+        chord = [(17, 18), (17, 18, 65), (17, 18), ()]
+        self.assertEqual(self.simulate(chord, mask=3)[0], ["pair_down", "pair_interrupt"])
+        self.assertEqual(self.simulate(chord, mask=3, action="repeat")[0], [])
 
     def test_denied_mask_does_not_break_dictation_or_repeat_it(self):
         self.assertEqual(self.simulate([(17, 92), (17, 92), ()], denied=True),

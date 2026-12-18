@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
 import audio
 import editing
 import models
+import native
 from engine_host import effective
 from settings import Choice, Settings
 from visual import Banner, button, glyph, label, layout, logo, panel, row, scroll, theme
@@ -492,10 +493,11 @@ class Hub(QMainWindow):
                     title = self.t("Назначьте клавишу для записи", "Set a recording shortcut")
                     desc = self.t("Выберите удержание или старт и стоп.",
                                   "Choose hold to talk or hands-free.")
-            elif cfg["hold"] == "Ctrl+Win":
+            elif native.is_modifier_pair(cfg["hold"]):
+                pair = cfg["hold"].replace("+", " + ")
                 desc = self.t(
-                    "Выберите поле и отпустите для вставки. Для записи без удержания нажмите Ctrl + Win дважды, затем один раз для остановки.",
-                    "Choose a field and release to insert. Double-tap Ctrl + Win for hands-free. Press once more to finish.",
+                    f"Выберите поле и отпустите для вставки. Для записи без удержания нажмите {pair} дважды, затем один раз для остановки.",
+                    f"Choose a field and release to insert. Double-tap {pair} for hands-free. Press once more to finish.",
                 )
             banner = Banner(
                 title, desc, self.t("Настроить клавиши", "Edit shortcuts"), lambda: self.settings(4)
@@ -594,6 +596,7 @@ class Hub(QMainWindow):
         if completed:
             self.practiced.add(completed)
         hold, toggle, cancel = (cfg[k] for k in ("hold", "toggle", "cancel"))
+        pair = hold.replace("+", " + ") if native.is_modifier_pair(hold) else ""
         if not hold and not toggle:
             title = self.t("Нет клавиши для записи", "No recording shortcut")
             hint = self.t("Назначьте её в настройках в разделе «Клавиши».",
@@ -604,20 +607,20 @@ class Hub(QMainWindow):
                 f"Зажмите {hold}, скажите «Привет, Flow» и отпустите.",
                 f"Hold {hold}, say “Hello, Flow” and release.",
             )
-        elif (toggle or hold == "Ctrl+Win") and "toggle" not in self.practiced:
+        elif (toggle or pair) and "toggle" not in self.practiced:
             title = self.t("Без удержания", "Hands-free")
             hint = self.t(
                 f"Нажмите {toggle}, скажите ещё одну фразу и снова нажмите {toggle}.",
                 f"Press {toggle}, say another phrase and press {toggle} again.",
             )
-            if hold == "Ctrl+Win":
+            if pair:
                 hint = self.t(
-                    f"Дважды быстро нажмите Ctrl + Win и говорите. Для остановки нажмите один раз.",
-                    f"Double-tap Ctrl + Win and speak. Press it once to finish.",
+                    f"Дважды быстро нажмите {pair} и говорите. Для остановки нажмите один раз.",
+                    f"Double-tap {pair} and speak. Press it once to finish.",
                 )
         else:
             title = (self.t("Оба режима освоены", "Both modes complete")
-                     if hold and (toggle or hold == "Ctrl+Win")
+                     if hold and (toggle or pair)
                      else self.t("Проба завершена", "Practice complete"))
             hint = self.t(
                 "Теперь попробуйте в другом приложении. Выберите поле до конца диктовки.",

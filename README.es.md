@@ -18,11 +18,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe"><img width="292" src="docs/images/download-es.svg" alt="Descargar para Windows x64"></a>
+  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe"><img width="292" src="docs/images/download-es.svg" alt="Descargar para Windows x64"></a>
 </p>
 
 <p align="center">
-  <b>v2.9.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.9.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>Necesitas internet para instalar Flow y descargar los modelos. Después puedes dictar sin conexión, sin cuenta ni clave de API.</sub>
 </p>
 
@@ -46,7 +46,7 @@
 
 ## Tu primer dictado
 
-1. [Descarga FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe). Deja **High accuracy** con Whisper Turbo (unos 1,83 GB) o elige **Fast** con Tiny para equipos menos potentes (unos 283 MB). Pulsa **Install**.
+1. [Descarga FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe). Deja **High accuracy** con Whisper Turbo (unos 1,83 GB) o elige **Fast** con Tiny para equipos menos potentes (unos 283 MB). Pulsa **Install**.
 2. Pulsa **Open Flow** y luego **Try dictating**. Ya puedes dictar sin conexión. Flow detecta automáticamente el idioma que hablas.
 3. Abre el Bloc de notas, mantén pulsadas <kbd>Ctrl</kbd> + <kbd>Win</kbd>, di una frase y suelta las teclas. Flow inserta el texto para que lo revises antes de enviarlo.
 
@@ -63,10 +63,10 @@ El instalador no tiene firma digital. Abre PowerShell en la carpeta de descargas
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-Valor SHA-256 esperado para la versión 2.9.0
+Valor SHA-256 esperado para la versión 2.9.1
 
 ```text
-6B7D3F533D9759BA5CC2D7FE15EFAA438C65B8DB9AFC286D8D097612C7278083
+8F0A4B2765DCE0C4AB6DE60E6EB498398288C6C20250DFC18C55EE92BB5ADA8B
 ```
 
 Si el valor no coincide, no ejecutes el archivo. Descarga otra copia de este repositorio.
@@ -101,6 +101,11 @@ Si el valor no coincide, no ejecutes el archivo. Descarga otra copia de este rep
 En **Windows Terminal** o en la **consola clásica de Windows**, activa la zona de entrada antes de detener la grabación. Flow escribe una línea sin pulsar Intro ni modificar el portapapeles. Revisa el comando antes de ejecutarlo.
 
 En la terminal, los saltos de línea, las tabulaciones y los caracteres de control se convierten en espacios. El historial conserva el formato original. Evita dictar datos confidenciales. Windows puede confundir una petición de contraseña con una entrada normal.
+
+## Novedades de la versión 2.9.1
+
+- Ahora puedes asignar Ctrl + Alt o cualquier par de Ctrl, Alt, Shift y Win sin pulsar una tercera tecla.
+- Mantén pulsada la combinación para dictar o púlsala dos veces para grabar en modo manos libres. Vuelve a pulsarla para terminar. Usa la tecla Alt izquierda para evitar conflictos con AltGr.
 
 ## Novedades de la versión 2.9.0
 
@@ -259,7 +264,7 @@ En **Settings → Transcription**, elige un modelo local y pulsa **Download**. T
 
 ## Actualizaciones automáticas
 
-**¿Usas la versión 2.0.3 o anterior?** Cierra Flow desde la bandeja e [instala la versión 2.9.0](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe) una vez para activar las actualizaciones automáticas.
+**¿Usas la versión 2.0.3 o anterior?** Cierra Flow desde la bandeja e [instala la versión 2.9.1](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe) una vez para activar las actualizaciones automáticas.
 
 Desde la versión 2.0.4, la aplicación instalada consulta GitHub al iniciar y una vez al día. Flow verifica una lista firmada y descarga en segundo plano solo los archivos modificados de la aplicación. La comprobación no envía grabaciones, transcripciones ni entradas del diccionario. El dictado local funciona sin conexión.
 
@@ -291,4 +296,4 @@ Consulta **History** y comprueba que el campo sea editable. Flow limita la inser
 
 ---
 
-[Descargar para Windows](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/FlowSetup.exe) · [Compilar desde el código fuente](docs/BUILD.es.md) · [Componentes de terceros](docs/COMPONENTS.es.md) · [Informar de un error](https://github.com/corpsense/whisper_local/issues) · [English](README.md)
+[Descargar para Windows](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe) · [Compilar desde el código fuente](docs/BUILD.es.md) · [Componentes de terceros](docs/COMPONENTS.es.md) · [Informar de un error](https://github.com/corpsense/whisper_local/issues) · [English](README.md)

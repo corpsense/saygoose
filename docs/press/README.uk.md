@@ -14,7 +14,7 @@
 - [Світла тема · PNG](../images/light-en.png)
 - [Темна тема · PNG](../images/dark-en.png)
 - [Відео · MP4, 30 s](https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4)
-- [Завантажити весь комплект · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.9.0/Flow-press.zip)
+- [Завантажити весь комплект · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/Flow-press.zip)
 - [GIF](../media/Flow-Preview.gif)
 
 [Повернутися до Flow](../../README.uk.md)
