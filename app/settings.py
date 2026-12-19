@@ -1,14 +1,16 @@
 import json
 import threading
+from functools import lru_cache
 
 import numpy as np
-from PySide6.QtCore import QEvent, QSignalBlocker, QRectF, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QPainter, QPalette, QPen
+from PySide6.QtCore import QEvent, QRectF, QSignalBlocker, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QKeySequence, QPainter, QPalette, QPen, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
     QDialog,
+    QLabel,
     QLineEdit,
     QMessageBox,
     QPlainTextEdit,
@@ -26,13 +28,122 @@ import models
 import native
 from engine_host import effective
 from storage import DEFAULTS, MODELS
-from visual import button, glyph, label, layout, panel, row, scroll
+from visual import button, label, layout, panel, row, scroll
+from visual import glyph as svg_icon
+
+
+@lru_cache(maxsize=32)
+def glyph(name: str, dark: bool):
+    return svg_icon(name, dark)
+
+
+def preferences_style(dark):
+    canvas, rail, ink, muted, line, field, hover, pressed, ring = (
+        (
+            "#1b1b1b",
+            "#141414",
+            "#f7f7f7",
+            "#b3b3b3",
+            "#343434",
+            "#262626",
+            "#303030",
+            "#383838",
+            "#bdbdbd",
+        )
+        if dark
+        else (
+            "#ffffff",
+            "#f6f6f6",
+            "#191919",
+            "#626262",
+            "#e7e7e7",
+            "#fafafa",
+            "#efefef",
+            "#e5e5e5",
+            "#5a5a5a",
+        )
+    )
+    return f"""
+    QDialog, QScrollArea, QFrame#footer {{background:{canvas}}}
+    QFrame#rail {{background:{rail};border-right:1px solid {line}}}
+    QFrame#footer {{border-top:1px solid {line}}}
+    QFrame#sectionBody {{border:0;background:transparent}}
+    QFrame#settingRow {{border:0;border-bottom:1px solid {line}}}
+    QLabel#title {{font-size:25px;font-weight:650;letter-spacing:-0.6px}}
+    QLabel#brand {{font-size:20px;font-weight:700;letter-spacing:-0.6px}}
+    QLabel#group {{padding:0;font-size:13px;font-weight:600;color:{muted}}}
+    QLabel#muted {{font-size:13px;font-weight:400;color:{muted}}}
+    QLabel#fieldTitle {{font-size:14px;font-weight:500}}
+    QComboBox,QSpinBox,QLineEdit,QPlainTextEdit,QPushButton {{
+        border-radius:7px;border:1px solid {line};background:{field};padding:7px 11px}}
+    QComboBox {{padding:7px 28px 7px 11px}}
+    QComboBox QAbstractItemView {{background:{canvas};color:{ink};outline:0;selection-background-color:{pressed};selection-color:{ink}}}
+    QComboBox QAbstractItemView::item {{min-height:28px}}
+    QSpinBox {{padding:6px 2px}}
+    QPushButton#nav {{text-align:left;background:transparent;padding:8px 11px;border:1px solid transparent;border-radius:8px}}
+    QPushButton#nav:checked {{background:{pressed};font-weight:600;color:{ink}}}
+    QPushButton#flat,QPushButton#clearBinding,QPushButton#disclose {{background:transparent;border:1px solid transparent;border-radius:6px}}
+    QPushButton#disclose {{text-align:left;font-weight:600;font-size:13px;padding:7px 6px}}
+    QPushButton#clearBinding {{padding:0}}
+    QPushButton#flat {{padding:6px 9px}}
+    QPushButton:hover,QComboBox:hover,QSpinBox:hover,QPushButton#nav:hover,QPushButton#flat:hover,QPushButton#disclose:hover,QPushButton#clearBinding:hover {{background:{hover}}}
+    QPushButton:pressed,QPushButton#flat:pressed,QPushButton#disclose:pressed {{background:{pressed}}}
+    QPushButton#primary {{background:{ink};color:{canvas};border:1px solid {ink};font-weight:600;padding:7px 18px}}
+    QPushButton#primary:hover {{background:{"#dddddd" if dark else "#393939"}}}
+    QPushButton#primary:pressed {{background:{"#c0c0c0" if dark else "#555555"}}}
+    QPushButton:disabled,QPushButton#primary:disabled,QComboBox:disabled,QLineEdit:disabled,QSpinBox:disabled {{
+        color:{muted};background:{rail};border-color:{line}}}
+    QPushButton:focus,QPushButton#primary:focus,QPushButton#disclose:focus,QPushButton#flat:focus,QPushButton#nav:focus,
+    QPushButton#clearBinding:focus,QLineEdit:focus,QSpinBox:focus,QComboBox:focus,QPlainTextEdit:focus {{border:1px solid {ring}}}
+    QProgressBar {{border:0;background:{line};border-radius:4px;min-height:8px;max-height:8px}}
+    QProgressBar::chunk {{background:{ink};border-radius:4px}}
+    """
+
+
+class WidgetPreview(QWidget):
+    """Static proportion and placement preview. Never opens an audio device."""
+
+    def __init__(self, dialog):
+        super().__init__()
+        self.dialog = dialog
+        self.setFixedHeight(138)
+        self.setAccessibleName(dialog.t("Положение виджета", "Widget placement"))
+
+    def paintEvent(self, event):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        dark = self.dialog.dark
+        w, h = self.width(), self.height()
+        p.setPen(QPen(QColor("#383838" if dark else "#e8e8e8"), 1))
+        p.setBrush(QColor("#242424" if dark else "#f7f7f7"))
+        p.drawRoundedRect(QRectF(1, 1, w - 2, h - 2), 10, 10)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#474747" if dark else "#dedede"))
+        for i in range(3):
+            p.drawEllipse(QRectF(15 + i * 10, 13, 5, 5))
+        controls = self.dialog.controls
+        factor = controls["size"].value() / 100
+        pos = controls["position"].currentData()
+        x = {"left": 14 + 52 * factor, "bottom": w / 2, "right": w - 14 - 52 * factor}[pos]
+        p.translate(x, h - 14 - 14 * factor if pos == "bottom" else h / 2)
+        p.scale(factor, factor)
+        p.setBrush(QColor("#101010"))
+        p.drawRoundedRect(QRectF(-52, -14, 104, 28), 14, 14)
+        p.setBrush(QColor("#ffffff"))
+        for i, size in enumerate((3, 6, 9, 5, 12, 16, 9, 6, 10, 5, 3)):
+            p.drawRoundedRect(QRectF(-40 + i * 3, -size / 2, 1.9, size), 1, 1)
+        p.setPen(QColor("#ffffff"))
+        font = p.font()
+        font.setPixelSize(11)
+        p.setFont(font)
+        p.drawText(QRectF(-4, -13, 46, 26), Qt.AlignCenter, "00:08")
+        p.end()
 
 
 class Switch(QCheckBox):
     def __init__(self, title):
         super().__init__()
-        self.setFixedSize(46, 28)
+        self.setFixedSize(40, 24)
         self.setCursor(Qt.PointingHandCursor)
         self.setAccessibleName(title)
 
@@ -44,6 +155,8 @@ class Switch(QCheckBox):
         p.setRenderHint(QPainter.Antialiasing)
         if not self.isEnabled():
             p.setOpacity(0.4)
+        elif self.isDown() or self.underMouse():
+            p.setOpacity(0.68 if self.isDown() else 0.86)
         p.setPen(QPen(QColor("#868686"), 1.5) if self.hasFocus() else Qt.NoPen)
         dark = self.palette().color(QPalette.WindowText).lightness() > 128
         p.setBrush(
@@ -53,14 +166,45 @@ class Switch(QCheckBox):
                 else ("#595959" if dark else "#bdbdbd")
             )
         )
-        p.drawRoundedRect(QRectF(2, 2, 42, 24), 12, 12)
+        p.drawRoundedRect(QRectF(2, 2, 36, 20), 10, 10)
         p.setPen(Qt.NoPen)
         p.setBrush(QColor("#191919" if dark and self.isChecked() else "#ffffff"))
-        p.drawEllipse(QRectF(22 if self.isChecked() else 4, 4, 20, 20))
+        p.drawEllipse(QRectF(20 if self.isChecked() else 4, 4, 16, 16))
         p.end()
 
 
+class StatusLabel(QLabel):
+    """Empty device and update messages take no space."""
+
+    def __init__(self, value=""):
+        super().__init__()
+        self.setTextFormat(Qt.PlainText)
+        self.setObjectName("muted")
+        self.setWordWrap(True)
+        self.setMinimumWidth(30)
+        self.setText(value)
+
+    def setText(self, value):
+        super().setText(value)
+        if self.parentWidget() or not value:
+            self.setVisible(bool(value))
+
+    def clear(self):
+        self.setText("")
+
+
 class Choice(QComboBox):
+    def initStyleOption(self, option):
+        super().initStyleOption(option)
+        # Keep the full device ID in the model and in the tooltip.
+        if self.width() > 60 and not self.isEditable():
+            option.currentText = self.fontMetrics().elidedText(
+                option.currentText, Qt.ElideMiddle, self.width() - 54
+            )
+
+    def wheelEvent(self, event):
+        event.ignore()
+
     def paintEvent(self, event):
         super().paintEvent(event)
         p = QPainter(self)
@@ -119,9 +263,10 @@ class ShortcutField(QPushButton):
         self.pending = ""
         self.setAutoDefault(False)
         self.setCursor(Qt.PointingHandCursor)
-        self.setFixedSize(207, 40)
-        self.clear_button = button("", self.clear_binding, "clearBinding",
-                                   dialog.t("Очистить · ", "Clear · ") + title)
+        self.setFixedSize(198, 36)
+        self.clear_button = button(
+            "", self.clear_binding, "clearBinding", dialog.t("Очистить · ", "Clear · ") + title
+        )
         self.clear_button.setAutoDefault(False)
         self.clear_button.setFixedSize(32, 32)
         self.clear_button.setIcon(glyph("close", getattr(dialog.owner, "dark", False)))
@@ -130,15 +275,20 @@ class ShortcutField(QPushButton):
         policy.setRetainSizeWhenHidden(True)
         self.clear_button.setSizePolicy(policy)
         self.setAccessibleName(title)
-        self.setToolTip(dialog.t("Нажмите, чтобы изменить сочетание", "Click to record a shortcut"))
         self.set_binding(dialog.cfg[action])
         self.clicked.connect(self.begin)
 
     def set_binding(self, value: str):
         self.value = value
-        self.setText(value.replace("+", " + "))
-        self.setAccessibleDescription(self.text() or self.dialog.t("Не назначено", "Unassigned"))
+        display = value.replace("+", " + ")
+        if self.fontMetrics().horizontalAdvance(display) > self.width() - 26:
+            display = value
+        self.setText(self.fontMetrics().elidedText(display, Qt.ElideMiddle, self.width() - 26))
+        self.setToolTip(value or self.dialog.t("Назначить клавишу", "Assign shortcut"))
+        self.setAccessibleDescription(value or self.dialog.t("Не назначено", "Unassigned"))
         self.clear_button.setVisible(bool(value))
+        if hasattr(self.dialog, "initial"):
+            self.dialog.sync_dirty()
 
     def clear_binding(self):
         self.dialog.stop_recording()
@@ -293,81 +443,89 @@ class Settings(QDialog):
         self.stop = threading.Event()
         self.check = None
         self.setWindowTitle(self.t("Настройки", "Settings") + " · Flow")
-        self.resize(898, 680)
-        self.setMinimumSize(780, 520)
+        self.dark = getattr(parent, "dark", False)
+        self.setStyleSheet(preferences_style(self.dark))
+        screen = parent.screen().availableGeometry()
+        self.resize(min(900, screen.width() - 32), min(660, screen.height() - 54))
+        self.setMinimumSize(720, 468)
         self.rows = {}
-        main = layout(self, gap=0)
-        body = layout(vertical=False, gap=0)
-        main.addLayout(body, 1)
+        self.descriptions = {}
+        self.folds = {}
+        self.details = {}
+        self.order = (0, 4, 1, 2, 3, 5, 6, 7)
+        frame = layout(self, vertical=False, gap=0)
         rail = panel("rail")
-        rail.setFixedWidth(209)
-        side = layout(rail, pad=13, gap=4)
-        side.addSpacing(8)
-        side.addWidget(label("  Flow", "brand"))
-        side.addSpacing(15)
-        body.addWidget(rail)
+        rail.setFixedWidth(202)
+        side = layout(rail, pad=13, gap=3)
+        brand = QWidget()
+        logo_row = layout(brand, vertical=False, gap=9)
+        logo_row.setContentsMargins(11, 10, 0, 18)
+        mark = label("")
+        mark.setPixmap(glyph("wave", self.dark).pixmap(22, 22))
+        logo_row.addWidget(mark)
+        logo_row.addWidget(label("Flow", "brand"), 1)
+        side.addWidget(brand)
+        frame.addWidget(rail)
+        main = layout(gap=0)
+        frame.addLayout(main, 1)
         self.pages = QStackedWidget()
-        body.addWidget(self.pages, 1)
-        self.tabs = []
-        for i, (ru, en) in enumerate(
-            [
-                ("Основные", "General"),
-                ("Звук", "Audio"),
-                ("Распознавание", "Transcription"),
-                ("Редактор", "AI processing"),
-                ("Клавиши", "Shortcuts"),
-                ("Внешний вид", "Appearance"),
-                ("Приватность", "Privacy"),
-                ("Обновления", "Updates"),
-            ]
-        ):
+        main.addWidget(self.pages, 1)
+        sections = [
+            ("Основные", "General", "general", self.general),
+            ("Звук", "Audio", "mic", self.sound),
+            ("Диктовка", "Dictation", "wave", self.asr),
+            ("Текст", "Text", "pen", self.editor),
+            ("Клавиши", "Shortcuts", "keys", self.keys),
+            ("Виджет", "Widget", "appearance", self.look),
+            ("Приватность", "Privacy", "privacy", self.privacy),
+            ("Обновления", "Updates", "updates", self.updates),
+        ]
+        self.tabs = [None] * len(sections)
+        for i in self.order:
+            ru, en, icon, _ = sections[i]
+            if i == 6:
+                side.addSpacing(8)
+                side.addWidget(panel("line"))
+                side.addSpacing(8)
             b = button("  " + self.t(ru, en), lambda i=i: self.select(i), "nav")
-            icon = ["general", "mic", "wave", "pen", "keys", "appearance", "privacy", "updates"][i]
-            b.setIcon(glyph(icon, getattr(parent, "dark", False)))
-            b.setIconSize(QSize(20, 20))
+            b.setIcon(glyph(icon, self.dark))
+            b.setIconSize(QSize(18, 18))
             b.setAccessibleName(self.t(ru, en))
             b.setCheckable(True)
-            b.setMinimumWidth(166)
+            b.setAutoDefault(False)
+            b.installEventFilter(self)
             side.addWidget(b)
-            self.tabs.append(b)
-            area, self.page = scroll()
-            self.page.setContentsMargins(25, 21, 25, 22)
-            self.page.setSpacing(9)
-            self.page.addWidget(label(self.t(ru, en), "title"))
-            self.page.addSpacing(4)
-            self.group(
-                *[
-                    ("Запуск", "Startup"),
-                    ("Микрофон", "Microphone"),
-                    ("Распознавание речи", "Speech recognition"),
-                    ("Обработка текста", "Text processing"),
-                    ("Назначения", "Bindings"),
-                    ("Виджет записи", "Recording widget"),
-                    ("Данные", "Data"),
-                    ("Версия приложения", "App version"),
-                ][i]
-            )
-            self.pages.addWidget(area)
-            [
-                self.general,
-                self.sound,
-                self.asr,
-                self.editor,
-                self.keys,
-                self.look,
-                self.privacy,
-                self.updates,
-            ][i]()
-            self.page.addStretch()
+            self.tabs[i] = b
         side.addStretch()
+        for i, (ru, en, _, build) in enumerate(sections):
+            self.section = i
+            area, self.page = scroll()
+            area.setFocusPolicy(Qt.NoFocus)
+            self.page.setContentsMargins(30, 25, 30, 20)
+            self.page.setSpacing(0)
+            self.page.addWidget(label(self.t(ru, en), "title"))
+            self.page.addSpacing(15)
+            self.pages.addWidget(area)
+            self.box = self.page
+            build()
+            self.page.addStretch()
         self.select(section)
         self.savebtn = button(self.t("Сохранить", "Save"), self.save, "primary")
+        self.savebtn.setToolTip(self.t("Сохранить", "Save") + "  Ctrl+S")
+        self.cancelbtn = button(self.t("Отмена", "Cancel"), self.reject)
+        self.savebtn.setMinimumWidth(94)
+        self.cancelbtn.setMinimumWidth(84)
         footer = panel("footer")
-        layout(footer, pad=14).addLayout(
-            row(None, button(self.t("Отмена", "Cancel"), self.reject), self.savebtn)
-        )
+        actions = layout(footer, pad=0)
+        actions.setContentsMargins(30, 12, 30, 12)
+        self.dirty = label("", "muted", True)
+        actions.addLayout(row((self.dirty, 1), self.cancelbtn, self.savebtn))
         main.addWidget(footer)
+        for b in self.findChildren(QPushButton):
+            b.setAutoDefault(False)
+        QShortcut(QKeySequence.Save, self, activated=self.savebtn.click)
         self.progress.connect(lambda n: self.info.setText(f"{n}%"))
+
         self.completed.connect(self.downloaded)
         self.tested.connect(self.test_result)
         if hasattr(parent, "suspending"):
@@ -386,6 +544,20 @@ class Settings(QDialog):
         self.limit_network(self.cfg["local"])
         self.update_model()
 
+        self.controls["edit"].currentIndexChanged.connect(self.update_editor)
+        self.controls["context"].toggled.connect(self.update_editor)
+        self.update_editor()
+        self.initial = self.values()
+        for w in (*self.controls.values(), self.secret, self.forget):
+            if isinstance(w, QCheckBox):
+                w.toggled.connect(self.sync_dirty)
+            elif isinstance(w, QComboBox):
+                w.currentIndexChanged.connect(self.sync_dirty)
+            elif isinstance(w, QSpinBox):
+                w.valueChanged.connect(self.sync_dirty)
+            elif isinstance(w, (QPlainTextEdit, QLineEdit)):
+                w.textChanged.connect(self.sync_dirty)
+
     def t(self, ru, en):
         return ru if self.cfg["ui"] == "ru" else en
 
@@ -395,28 +567,87 @@ class Settings(QDialog):
             self.cancel_test()
         for j, b in enumerate(self.tabs):
             b.setChecked(i == j)
+            b.setFocusPolicy(Qt.StrongFocus if i == j else Qt.ClickFocus)
         self.pages.setCurrentIndex(i)
         self.tabs[i].setFocus()
 
-    def group(self, ru, en):
-        self.page.addWidget(label(self.t(ru, en), "group"))
-        card = panel()
-        self.page.addWidget(card)
-        self.box = layout(card, pad=14, gap=9)
+    def eventFilter(self, obj, event):
+        if event.type() == QEvent.KeyPress and obj in self.tabs:
+            step = {Qt.Key_Up: -1, Qt.Key_Down: 1}.get(event.key())
+            if step:
+                pos = self.order.index(self.tabs.index(obj))
+                self.select(self.order[(pos + step) % len(self.order)])
+                return True
+        return super().eventFilter(obj, event)
 
-    def form_row(self, k, title, w):
-        item = QWidget()
+    def sync_dirty(self):
+        changed = (
+            self.values() != self.initial or self.forget.isChecked() or bool(self.secret.text())
+        )
+        self.dirty.setText(self.t("Есть изменения", "Unsaved changes") if changed else "")
+
+    def group(self, ru, en):
+        self.page.addSpacing(18)
+        title = label(self.t(ru, en), "group")
+        self.page.addWidget(title)
+        self.page.addSpacing(3)
+        self.box = self.page
+        return title
+
+    def advanced(self, ru="Дополнительно", en="Advanced"):
+        i = self.section
+        title = self.t(ru, en)
+        toggle = button("  " + title, lambda: None, "disclose")
+        toggle.setAccessibleName(title)
+        toggle.setCheckable(True)
+        toggle.setIconSize(QSize(16, 16))
+        inner = panel("sectionBody")
+        self.page.addSpacing(12)
+        self.page.addWidget(toggle)
+        self.page.addWidget(inner)
+        self.box = layout(inner, gap=0)
+        self.folds[i], self.details[i] = toggle, inner
+
+        def reveal():
+            if inner.isVisible():
+                area = self.pages.widget(i)
+                scroll_bar = area.verticalScrollBar()
+                # Show the end of short groups, or the start of taller ones.
+                top = toggle.y() - 8
+                bottom = inner.geometry().bottom() + 6 - area.viewport().height()
+                scroll_bar.setValue(max(scroll_bar.value(), min(top, bottom)))
+
+        def show_details(opened):
+            toggle.setIcon(glyph("expanded" if opened else "collapsed", self.dark))
+            inner.setVisible(opened)
+            if opened:
+                QTimer.singleShot(0, inner, reveal)
+
+        toggle.toggled.connect(show_details)
+        show_details(False)
+
+    def form_row(self, k, title, w, detail=""):
+        item = panel("settingRow")
         self.rows[k] = item
-        box = layout(item, vertical=False, gap=15)
-        caption = label(title, "", True)
+        box = layout(item, vertical=False, gap=16)
+        box.setContentsMargins(0, 10, 0, 10)
+        desc = layout(gap=3)
+        caption = label(title, "fieldTitle", True)
         caption.setBuddy(w)
-        caption.setMinimumHeight(33)
-        box.addWidget(caption, 1)
+        desc.addWidget(caption)
+        hint = label(detail, "muted", True)
+        self.descriptions[k] = hint
+        hint.setVisible(bool(detail))
+        desc.addWidget(hint)
+        if detail:
+            w.setAccessibleDescription(detail)
+        box.addLayout(desc, 1)
+        item.setMinimumHeight(54)
         if isinstance(w, QSpinBox):
             w.setButtonSymbols(QSpinBox.NoButtons)
-            w.setFixedWidth(76)
+            w.setFixedWidth(80)
             w.setAlignment(Qt.AlignCenter)
-            adjust = layout(vertical=False, gap=5)
+            adjust = layout(vertical=False, gap=4)
             for name, action in (("−", w.stepDown), ("+", w.stepUp)):
                 control = button(name, action, tip=title + " " + name)
                 control.setFixedSize(34, 34)
@@ -429,6 +660,20 @@ class Settings(QDialog):
             box.addWidget(w, 0, Qt.AlignRight | Qt.AlignVCenter)
         self.box.addWidget(item)
 
+    def explain(self, key, text):
+        hint = self.descriptions[key]
+        hint.setText(text)
+        hint.setVisible(bool(text))
+        self.controls[key].setAccessibleDescription(text)
+
+    def action_line(self, *children):
+        line = QWidget()
+        bar = row(*children)
+        bar.setContentsMargins(0, 9, 0, 8)
+        line.setLayout(bar)
+        self.box.addWidget(line)
+        return line
+
     def release_source(self):
         from channel import SOURCE
 
@@ -438,66 +683,73 @@ class Settings(QDialog):
         import channel
         import updates
 
-        self.box.addWidget(label("Flow  " + updates.VERSION, "headline"))
-        self.field("updates", "Проверять при запуске и раз в сутки", "Check at startup and daily")
-        self.field(
-            "auto_apply", "Скачивать и устанавливать при выходе", "Download and install on quit"
-        )
-        self.controls["auto_apply"].setEnabled(updates.INSTALLED and self.cfg["updates"])
-        self.controls["updates"].toggled.connect(
-            lambda on: self.controls["auto_apply"].setEnabled(on and updates.INSTALLED)
-        )
-        self.note(
-            "Flow проверяет обновления на GitHub без отправки диктовок. Кнопка в боковой панели установит обновление и перезапустит Flow. При автоустановке можно просто выйти через трей. Модели и история сохранятся.",
-            "Flow checks GitHub without sending dictations. Update from the sidebar to restart Flow, or quit from the tray with automatic installation enabled. Models and history stay on this PC.",
-        )
-        if not updates.INSTALLED:
-            self.note(
-                "В этой копии доступна только проверка. Для автоустановки установите Flow через Setup.",
-                "This copy can check for updates. Install Flow with Setup to enable automatic installation.",
-            )
-        self.field("update_source", "Источник обновлений", "Update source")
-        field = self.controls["update_source"]
-        if field.text() == channel.SOURCE:
-            field.clear()
-        field.setPlaceholderText(self.t("GitHub · по умолчанию", "GitHub · default"))
-        field.setToolTip(
-            self.t(
-                "Оставьте пустым для GitHub. Можно указать папку или HTTPS.",
-                "Leave blank for GitHub, or specify a folder or HTTPS URL.",
-            )
-        )
         self.check_update = button(
             self.t("Проверить сейчас", "Check now"),
             lambda: self.owner.check_release(self.release_source(), self),
         )
-        self.box.addWidget(self.check_update)
-        self.update_status = label(getattr(self.owner, "update_notice", ""), "muted", True)
+        self.action_line(label("Flow " + updates.VERSION, "headline"), None, self.check_update)
+        self.update_status = StatusLabel(getattr(self.owner, "update_notice", ""))
         self.box.addWidget(self.update_status)
-        previous = updates.rollback_version()
+        check = self.field(
+            "updates",
+            "Проверять автоматически",
+            "Check automatically",
+            detail=self.t(
+                "При запуске и раз в сутки. Диктовки не отправляются.",
+                "At startup and daily. No dictations are sent.",
+            ),
+        )
+        self.field(
+            "auto_apply",
+            "Устанавливать при выходе",
+            "Install on quit",
+            detail=self.t("Загружать обновления в фоне.", "Download updates in the background."),
+        )
+        self.rows["auto_apply"].setVisible(updates.INSTALLED and check.isChecked())
+        check.toggled.connect(
+            lambda on: self.rows["auto_apply"].setVisible(on and updates.INSTALLED)
+        )
+        if not updates.INSTALLED:
+            self.page.addSpacing(12)
+            self.note(
+                "В версии для разработки доступна только проверка обновлений.",
+                "This development copy can check for updates only.",
+            )
+        previous = updates.rollback_version() if updates.INSTALLED else None
         if previous:
             self.restore_button = button(
                 self.t(f"Вернуться к версии {previous}", f"Restore version {previous}"),
                 lambda: self.owner.restore_previous(self, previous),
             )
-            self.box.addWidget(self.restore_button)
+        self.advanced()
+        if previous:
+            self.action_line(self.restore_button, None)
+        self.field(
+            "update_source",
+            "Источник обновлений",
+            "Update source",
+            detail=self.t(
+                "Папка или HTTPS. Пустое поле оставляет GitHub.",
+                "Folder or HTTPS URL. Leave blank for GitHub.",
+            ),
+        )
+        field = self.controls["update_source"]
+        if field.text() == channel.SOURCE:
+            field.clear()
+        field.setPlaceholderText(self.t("GitHub · по умолчанию", "GitHub · default"))
         if updates.INSTALLED:
-            self.group("Удаление Flow", "Remove Flow")
             if (channel.BASE / "flow.files").is_file():
-                self.note(
-                    "Выйдите из Flow через трей и выберите Flow в списке приложений Windows. По умолчанию ваши данные сохранятся.",
-                    "Quit Flow from the tray and select Flow in Windows Apps. Your data is kept by default.",
+                self.action_line(
+                    button(self.t("Приложения Windows", "Windows apps"), self.open_apps), None
                 )
-                self.box.addWidget(
-                    button(
-                        self.t("Приложения Windows", "Windows apps"),
-                        self.open_apps,
-                    )
+                self.note(
+                    "Для удаления выйдите из Flow через трей и выберите Flow в списке приложений.",
+                    "To uninstall, quit Flow from the tray and select Flow in Windows Apps.",
                 )
             else:
                 self.note(
-                    "Чтобы добавить удаление через Windows, один раз установите Flow 2.3 или новее с GitHub поверх текущей версии.",
-                    "To add Windows uninstall support, run the Flow 2.3 or later installer from GitHub once.",
+                    "Для удаления через Windows установите Flow 2.3 или новее поверх текущей версии.",
+                    "Run the Flow 2.3 or later installer once to enable Windows uninstall.",
                 )
 
     def open_apps(self):
@@ -513,13 +765,13 @@ class Settings(QDialog):
     def note(self, ru, en):
         self.box.addWidget(label(self.t(ru, en), "muted", True))
 
-    def field(self, k, ru, en, options=None):
+    def field(self, k, ru, en, options=None, detail=""):
         value = self.cfg[k]
         title = self.t(ru, en)
         if isinstance(value, bool):
             w = Switch(title)
             w.setChecked(value)
-            self.form_row(k, title, w)
+            self.form_row(k, title, w, detail)
         else:
             if isinstance(options, dict):
                 w = Choice()
@@ -528,7 +780,7 @@ class Settings(QDialog):
                 if w.findData(value) < 0:
                     w.addItem(value, value)
                 w.setCurrentIndex(w.findData(value))
-                w.setFixedWidth(248)
+                w.setFixedWidth(236)
                 w.setToolTip(w.currentText())
                 w.currentTextChanged.connect(w.setToolTip)
             elif isinstance(value, int):
@@ -546,23 +798,18 @@ class Settings(QDialog):
                 return w
             else:
                 w = QLineEdit(value)
-                w.setFixedWidth(248)
+                w.setFixedWidth(236)
             if isinstance(w, QSpinBox):
-                w.setFixedWidth(112)
+                if k in ("gain", "size", "vad", "reduction"):
+                    w.setSuffix(" %")
+                elif k == "days":
+                    w.setSpecialValueText(self.t("Всегда", "Forever"))
             w.setAccessibleName(title)
-            self.form_row(k, title, w)
+            self.form_row(k, title, w, detail)
         self.controls[k] = w
         return w
 
     def general(self):
-        self.field("startup", "Запускать при входе в Windows", "Start at sign-in")
-        self.field("background", "При закрытии оставаться в трее", "Keep running in tray")
-        self.field("game", "Игровой режим", "Game mode")
-        self.note(
-            "Виджет до 15 кадров/с, без анимаций перехода. Модель выгружается через 30 секунд простоя даже в режиме «Всегда готов». Следующая диктовка может занять больше времени.",
-            "Up to 15 fps, no overlay transitions. Unload the model after 30 seconds idle even in Always ready. The next dictation may take longer.",
-        )
-        self.group("Интерфейс", "Interface")
         self.field(
             "ui", "Язык интерфейса", "Interface language", {"en": "English", "ru": "Русский"}
         )
@@ -571,15 +818,38 @@ class Settings(QDialog):
             "Тема",
             "Theme",
             dict(
-                system=self.t("Системная", "System"),
+                system=self.t("Как в Windows", "Match Windows"),
                 light=self.t("Светлая", "Light"),
                 dark=self.t("Тёмная", "Dark"),
             ),
         )
-        self.field("baseline", "Скорость печати, слов/мин", "Typing speed, WPM", (1, 300))
-        self.note(
-            "Экономия времени считается относительно этой скорости.",
-            "Time saved is estimated against this typing speed.",
+        self.group("Запуск и работа в фоне", "Startup and background")
+        self.field("startup", "Запускать при входе в Windows", "Start Flow when I sign in")
+        self.field(
+            "background",
+            "Оставлять Flow в трее",
+            "Keep Flow in the system tray",
+            detail=self.t(
+                "После закрытия окна можно продолжать диктовать.",
+                "Keep dictating after closing the window.",
+            ),
+        )
+        self.advanced()
+        self.field(
+            "game",
+            "Игровой режим",
+            "Game mode",
+            detail=self.t(
+                "Меньше анимаций и расхода памяти. Следующая диктовка может начаться медленнее.",
+                "Reduce animation and memory use. The next dictation may start more slowly.",
+            ),
+        )
+        self.field(
+            "baseline",
+            "Скорость печати, слов/мин",
+            "Typing speed, words/min",
+            (1, 300),
+            self.t("Для оценки сэкономленного времени.", "Used to estimate time saved."),
         )
 
     def microphone_choices(self, devices, selected):
@@ -596,10 +866,14 @@ class Settings(QDialog):
         try:
             devices = audio.refresh_devices()
         except BlockingIOError:
-            self.device_note.setText(self.t("Микрофон занят. Повторите позже.", "Microphone busy. Try again."))
+            self.device_note.setText(
+                self.t("Микрофон занят. Повторите позже.", "Microphone busy. Try again.")
+            )
             return
         except Exception:
-            self.device_note.setText(self.t("Не удалось обновить список.", "Could not refresh devices."))
+            self.device_note.setText(
+                self.t("Не удалось обновить список.", "Could not refresh devices.")
+            )
             return
         mic.clear()
         for value, name in self.microphone_choices(devices, selected).items():
@@ -617,37 +891,56 @@ class Settings(QDialog):
             devices = audio.devices()
         except Exception:
             devices = {}
-        self.field(
-            "mic",
-            "Микрофон",
-            "Microphone",
-            self.microphone_choices(devices, self.cfg["mic"]),
+        mic = self.field(
+            "mic", "Микрофон", "Microphone", self.microphone_choices(devices, self.cfg["mic"])
         )
-        self.refresh_button = button(self.t("Обновить список", "Refresh devices"), self.refresh_inputs, "flat")
-        self.device_note = label("", "muted", True)
-        self.controls["mic"].currentIndexChanged.connect(self.device_note.clear)
-        self.box.addLayout(row((self.device_note, 1), self.refresh_button))
-        self.field("gain", "Усиление, %", "Gain, %", (10, 300))
-        self.field("noise", "Подавление шума", "Noise suppression")
-        self.field("vad", "Порог речи VAD, %", "VAD threshold, %", (5, 95))
-        self.group("Звуки системы", "System audio")
-        self.field("duck", "Приглушать звук при диктовке", "Reduce volume while dictating")
-        self.field("reduction", "Снижение громкости, %", "Volume reduction, %", (10, 90))
-        self.controls["duck"].toggled.connect(self.rows["reduction"].setEnabled)
-        self.rows["reduction"].setEnabled(self.cfg["duck"])
-        self.group("Проверка сигнала", "Input test")
-        self.note(
-            "Чем ниже порог речи, тем выше чувствительность. Проба до 5 секунд не сохраняется.",
-            "Lower threshold increases sensitivity. The five-second test is discarded.",
+        self.refresh_button = button(
+            self.t("Обновить список", "Refresh devices"), self.refresh_inputs, "flat"
         )
+        self.device_note = StatusLabel()
+        mic.currentIndexChanged.connect(self.device_note.clear)
+        self.test_button = button(self.t("Проверить микрофон", "Test microphone"), self.test)
+        self.action_line(self.test_button, None, self.refresh_button)
         self.level = QProgressBar()
         self.level.setAccessibleName(self.t("Уровень микрофона", "Microphone level"))
         self.level.setTextVisible(False)
+        self.level.setValue(0)
         self.box.addWidget(self.level)
-        self.test_button = button(self.t("Проверить микрофон", "Test microphone"), self.test)
-        self.box.addWidget(self.test_button)
-        self.test_label = label("", "muted", True)
-        self.box.addWidget(self.test_label)
+        self.test_label = StatusLabel()
+        self.test_hint = label(
+            self.t(
+                "Проверка длится 5 секунд. Запись не сохраняется.",
+                "The five-second test isn’t saved.",
+            ),
+            "muted",
+            True,
+        )
+        self.box.addSpacing(6)
+        for w in (self.test_hint, self.device_note, self.test_label):
+            self.box.addWidget(w)
+        self.group("Звук других приложений", "Other apps")
+        duck = self.field("duck", "Приглушать звук при диктовке", "Lower volume while dictating")
+        self.field("reduction", "Снизить громкость на", "Reduce volume by", (10, 90))
+        duck.toggled.connect(self.rows["reduction"].setVisible)
+        self.rows["reduction"].setVisible(duck.isChecked())
+        self.advanced("Настройки микрофона", "Advanced microphone settings")
+        self.field("noise", "Подавление шума", "Noise suppression")
+        self.field("gain", "Усиление микрофона", "Microphone gain", (10, 300))
+        self.field(
+            "vad",
+            "Порог речи",
+            "Speech threshold",
+            (5, 95),
+            self.t(
+                "Уменьшите, если пропадают тихие слова.", "Lower this if quiet words are missed."
+            ),
+        )
+        self.permissions = button(
+            self.t("Доступ к микрофону в Windows", "Windows microphone permissions"),
+            self.open_privacy,
+            "flat",
+        )
+        self.action_line(self.permissions, None)
 
     def cancel_test(self):
         if self.check:
@@ -781,63 +1074,22 @@ class Settings(QDialog):
         # Activating the displayed fallback explicitly pins it, even at the same index.
         self.model_edited = True
         self.update_model()
+        if hasattr(self, "initial"):
+            self.sync_dirty()
 
     def asr(self):
         self.field(
             "engine",
-            "Движок",
-            "Engine",
-            dict(local=self.t("На компьютере", "Local"), openai="OpenAI · Cloud"),
-        )
-        self.field(
-            "model", "Локальная модель", "Local model",
-            {name: models.label(name) for name in ("turbo", "small", "tiny", models.GIGA, "large-v3")},
-        )
-        self.cpu_note = label("", "muted", True)
-        self.box.addWidget(self.cpu_note)
-        self.info = label("", "muted", True)
-        self.loadbtn = button(self.t("Загрузить", "Download"), self.load)
-        self.removebtn = button(self.t("Удалить", "Remove"), self.remove)
-        self.box.addLayout(row(self.info, None, self.loadbtn, self.removebtn))
-        self.field(
-            "device", "Ускорение", "Hardware", dict(auto="Auto", cuda="NVIDIA CUDA", cpu="CPU")
-        )
-        self.note(
-            "Для русского и английского выберите Whisper и «Авто». GigaAM предназначена для русской речи. Загрузка моделей требует интернета.",
-            "Use Whisper for English or multilingual dictation. Auto detects the language you speak. GigaAM is for Russian. Downloads require an internet connection.",
-        )
-        self.field(
-            "review",
-            "Перепроверять смешение алфавитов через Turbo",
-            "Check mixed alphabets with Turbo",
-        )
-        self.review_note = label(
-            self.t(
-                "При ошибках вроде «Figmу» Flow сверит фразу с Whisper. Понадобятся обе модели, больше памяти и времени.",
-                "A second local pass checks words with mixed alphabets. Requires both models, more memory and time.",
-            ),
-            "muted",
-            True,
-        )
-        self.box.addWidget(self.review_note)
-        self.group("Параметры модели", "Model preferences")
-        self.note(
-            "CUDA ускоряет распознавание на совместимых видеокартах NVIDIA. Добавить её можно через установщик. Для работы на процессоре она не нужна.",
-            "CUDA speeds up recognition on compatible NVIDIA graphics cards. Add it through the installer. CPU dictation works without it.",
-        )
-        self.field(
-            "profile",
-            "Режим",
-            "Profile",
+            "Обработка речи",
+            "Process speech",
             dict(
-                fast=self.t("Скорость", "Fast"),
-                balanced=self.t("Баланс", "Balanced"),
-                accuracy=self.t("Точность", "Accuracy"),
+                local=self.t("На компьютере", "On this PC"),
+                openai=self.t("OpenAI · Облако", "OpenAI · Cloud"),
             ),
         )
         self.field(
             "language",
-            "Язык речи",
+            "Язык диктовки",
             "Spoken language",
             {
                 "auto": self.t("Авто · без перевода", "Auto · no translation"),
@@ -846,26 +1098,41 @@ class Settings(QDialog):
             },
         )
         self.field(
-            "mixed", "Определять язык заново после паузы", "Detect language again after pauses"
+            "mixed",
+            "Определять язык после паузы",
+            "Detect language after pauses",
+            detail=self.t(
+                "Для смены языка во время диктовки.", "For switching languages as you speak."
+            ),
         )
+        self.field(
+            "model",
+            "Модель распознавания",
+            "Speech model",
+            {k: models.label(k) for k in ("turbo", "small", "tiny", models.GIGA, "large-v3")},
+        )
+        self.cpu_note = label("", "muted", True)
+        self.info = label("", "muted", True)
+        self.loadbtn = button(self.t("Загрузить", "Download"), self.load)
+        self.removebtn = button(self.t("Удалить", "Remove"), self.remove)
+        self.model_actions = self.action_line((self.info, 1), self.loadbtn, self.removebtn)
         self.field(
             "cloud_model",
             "Модель OpenAI",
             "OpenAI model",
             {k: k for k in ("gpt-4o-transcribe", "gpt-4o-mini-transcribe", "whisper-1")},
+            self.t(
+                "Аудио передаётся в OpenAI. Действуют тарифы API.",
+                "Audio goes to OpenAI. API charges apply.",
+            ),
         )
-        self.note(
-            "Для облака снимите ограничение в разделе «Приватность». OpenAI получает аудио и взимает плату по тарифу API.",
-            "Allow cloud in Privacy. OpenAI receives audio and charges API fees.",
-        )
-
-        self.group("Производительность", "Performance")
+        self.advanced()
         self.proposal = None
         self.measuring = False
         self.advice_button = button(self.t("Подобрать для ПК", "Check my PC"), self.measure_pc)
         self.advice_apply = button(self.t("Применить", "Apply"), self.apply_advice, "primary")
         self.advice_apply.hide()
-        self.box.addLayout(row(self.advice_button, None, self.advice_apply))
+        self.action_line(self.advice_button, None, self.advice_apply)
         self.advice_label = label(
             self.t(
                 "Только установленные модели. Без загрузок.", "Installed models only. No downloads."
@@ -876,16 +1143,43 @@ class Settings(QDialog):
         self.box.addWidget(self.advice_label)
         self.field(
             "power",
-            "Режим работы",
-            "Power mode",
+            "Использование памяти",
+            "Memory use",
             dict(
-                eco=self.t("Экономичный", "Economy"),
+                eco=self.t("Экономия · русский", "Economy · Russian"),
                 balanced=self.t("Баланс", "Balanced"),
                 ready=self.t("Всегда готов", "Always ready"),
             ),
         )
-        self.power_note = label("", "muted", True)
-        self.box.addWidget(self.power_note)
+        self.power_note = self.descriptions["power"]
+        self.power_note.show()
+        self.field(
+            "device",
+            "Ускорение",
+            "Hardware",
+            dict(auto=self.t("Автоматически", "Automatic"), cuda="NVIDIA CUDA", cpu="CPU"),
+        )
+        self.box.addWidget(self.cpu_note)
+        self.field(
+            "profile",
+            "Скорость и точность",
+            "Speed and accuracy",
+            dict(
+                fast=self.t("Скорость", "Faster"),
+                balanced=self.t("Баланс", "Balanced"),
+                accuracy=self.t("Точность", "More accurate"),
+            ),
+        )
+        self.field("review", "Проверять смешение алфавитов", "Check mixed alphabets")
+        self.review_note = label(
+            self.t(
+                "Проверка через Whisper Turbo требует обеих моделей и больше времени.",
+                "A second pass takes longer and needs Whisper Turbo installed.",
+            ),
+            "muted",
+            True,
+        )
+        self.box.addWidget(self.review_note)
 
     def limit_network(self, local):
         for key in ("engine", "edit"):
@@ -894,6 +1188,7 @@ class Settings(QDialog):
             if local and box.currentIndex() == index:
                 box.setCurrentIndex(box.findData("local" if key == "engine" else "rules"))
             box.model().item(index).setEnabled(not local)
+            box.view().setRowHidden(index, local)
         self.controls["chat_model"].setEnabled(not local)
         self.controls["prompt"].setEnabled(not local)
         self.update_model()
@@ -907,7 +1202,9 @@ class Settings(QDialog):
         eco = mode == "eco" and local
         device = self.controls["device"].currentData()
         preferred = box.currentData() if self.model_edited else self.cfg["model"]
-        active = effective(dict(self.cfg, engine=engine, power=mode, device=device, model=preferred))
+        active = effective(
+            dict(self.cfg, engine=engine, power=mode, device=device, model=preferred)
+        )
         fallback = not eco and active["model"] != preferred
         # The model picker doubles as a download list. Keep deliberate selections
         # visible, but open it on the same model the home screen reports.
@@ -947,11 +1244,7 @@ class Settings(QDialog):
                     "Installed models only. No downloads.",
                 )
             )
-        self.rows["model"].layout().itemAt(0).widget().setText(
-            self.t("Модель для других режимов", "Model for other modes")
-            if eco
-            else self.t("Локальная модель", "Local model")
-        )
+
         note = ""
         if fallback:
             running = models.label(active["model"])
@@ -966,16 +1259,16 @@ class Settings(QDialog):
                 "Recognition may take several seconds on CPU. For faster results on a compatible NVIDIA card, add CUDA through setup.",
             )
         elif device == "cuda" and not models.cuda_installed():
-            note = self.t("CUDA не установлена. Flow использует CPU.",
-                          "CUDA is not installed. Flow will use the CPU.")
+            note = self.t(
+                "CUDA не установлена. Flow использует CPU.",
+                "CUDA is not installed. Flow will use the CPU.",
+            )
         self.cpu_note.setText(note)
         self.cpu_note.setVisible(local and not eco and name != models.GIGA and bool(note))
         self.rows["review"].setVisible(local and name == models.GIGA and not eco)
         second.setVisible(local and name == models.GIGA and not eco)
         self.review_note.setVisible(local and name == models.GIGA and not eco)
         second.setEnabled(models.ready("turbo"))
-        if not models.ready("turbo"):
-            second.setChecked(False)
         self.controls["cloud_model"].setEnabled(not local)
         for k in ("device", "profile"):
             self.controls[k].setEnabled(local and name != models.GIGA and not eco)
@@ -984,14 +1277,52 @@ class Settings(QDialog):
         self.rows["language"].setVisible(not fixed_model)
         auto = self.controls["language"].currentData() == "auto"
         self.controls["mixed"].setEnabled(local and (fixed_model or auto))
-        self.info.setText(
-            self.t("Установлена", "Installed") if installed else self.t("Не загружена", "Missing")
+        self.rows["engine"].setVisible(not self.controls["local"].isChecked())
+        self.rows["model"].setVisible(local)
+        self.model_actions.setVisible(local)
+        self.rows["cloud_model"].setVisible(not local)
+        self.folds[2].setVisible(local)
+        self.details[2].setVisible(local and self.folds[2].isChecked())
+        self.rows["mixed"].setVisible(local and (fixed_model or auto))
+        for key in ("device", "profile"):
+            self.rows[key].setVisible(not fixed_model)
+        hints = {
+            "turbo": self.t(
+                "Точная диктовка на разных языках.", "Accurate multilingual dictation."
+            ),
+            "small": self.t(
+                "Для компьютеров с небольшим объёмом памяти.", "For PCs with limited memory."
+            ),
+            "tiny": self.t("Быстрее, но чаще ошибается.", "Fast, with more transcription errors."),
+            models.GIGA: self.t("Для русской речи.", "For Russian speech."),
+            "large-v3": self.t(
+                "Высокая точность. Требует больше памяти.", "High accuracy. Uses more memory."
+            ),
+        }
+        self.explain(
+            "model",
+            self.t(
+                "Экономия использует GigaAM. Этот выбор действует в других режимах.",
+                "Economy uses GigaAM. Your choice applies to other modes.",
+            )
+            if eco
+            else note
+            if fallback
+            else hints.get(name, ""),
         )
+        self.info.setText(
+            self.t("Установлена на компьютере", "Installed on this PC")
+            if installed
+            else self.t("Для загрузки нужен интернет", "Internet needed to download")
+        )
+        self.loadbtn.setVisible(not installed)
+
         self.loadbtn.setEnabled(not installed and not self.jobs)
         required = name == "turbo" and self.cfg["model"] == models.GIGA and self.cfg["review"]
         required = required or (name == models.GIGA and (eco or self.cfg["power"] == "eco"))
         required = required or name == models.cpu_fallback(self.cfg["model"], self.cfg["device"])
         self.removebtn.setEnabled(installed and name != self.cfg["model"] and not required)
+        self.removebtn.setVisible(self.removebtn.isEnabled() and not self.jobs)
 
     def load(self):
         name = self.controls["model"].currentData()
@@ -1024,7 +1355,12 @@ class Settings(QDialog):
         self.savebtn.setEnabled(True)
         self.update_model()
         if error:
-            self.info.setText(self.t("Ошибка · ", "Error · ") + error)
+            self.info.setText(
+                self.t(
+                    "Не удалось загрузить. Проверьте подключение и место на диске.",
+                    "Download failed. Check your connection and free disk space.",
+                )
+            )
 
     def remove(self):
         name = self.controls["model"].currentData()
@@ -1043,8 +1379,8 @@ class Settings(QDialog):
     def editor(self):
         self.field(
             "edit",
-            "Обработка",
-            "Processing",
+            "Форматирование",
+            "Formatting",
             dict(
                 off=self.t("Выкл.", "Off"),
                 rules=self.t("Локальные правила", "Local rules"),
@@ -1064,30 +1400,67 @@ class Settings(QDialog):
                 prompt=self.t("Промт", "Prompt"),
             ),
         )
-        self.group("Профили приложений", "App profiles")
         self.styles = dict(self.cfg.get("styles", {}))
         self.formats = dict(self.cfg.get("formats", {}))
         self.rules = json.loads(self.cfg["rules"] or "{}")
         self.profiles = button("", self.open_profile)
         self.update_profiles()
-        self.box.addWidget(self.profiles)
-        self.note(
-            "Включите учёт программы в разделе «Приватность». Форматирование доступно в режиме «Локальные правила».",
-            "Enable app context in Privacy. Formatting options apply in Local rules mode.",
+        self.profile_title = self.group("Для отдельных приложений", "Per-app formatting")
+        self.context_link = button(
+            self.t("Перейти в «Приватность»", "Open Privacy"), self.open_context, "flat"
         )
-        self.group("OpenAI", "OpenAI")
+        self.profile_area = self.action_line(self.profiles, None, self.context_link)
+        self.profile_hint = label(
+            self.t(
+                "Чтобы правила работали, включите учёт активного приложения.",
+                "Enable app context in Privacy to use these rules.",
+            ),
+            "muted",
+            True,
+        )
+        self.page.addWidget(self.profile_hint)
+        self.cloud_editor = QWidget()
+        self.page.addWidget(self.cloud_editor)
+        self.box = layout(self.cloud_editor, gap=8)
         self.field("chat_model", "Модель OpenAI", "OpenAI model")
-        self.field("prompt", "Свой промт для OpenAI", "Custom OpenAI instructions", "memo")
+        self.field("prompt", "Инструкции для OpenAI", "OpenAI instructions", "memo")
         self.note(
-            "В режиме OpenAI текст и инструкции уходят в облако.",
-            "OpenAI editing sends text and instructions to the cloud.",
+            "Текст и инструкции отправляются в OpenAI.", "Text and instructions are sent to OpenAI."
         )
+
+    def update_editor(self):
+        edit = self.controls["edit"].currentData()
+        self.rows["style"].setVisible(edit != "off")
+        self.cloud_editor.setVisible(edit == "openai")
+        self.profile_area.setVisible(edit != "off")
+        self.profile_title.setVisible(edit != "off")
+        needs_context = edit != "off" and not self.controls["context"].isChecked()
+        self.context_link.setVisible(needs_context)
+        self.profile_hint.setVisible(needs_context)
+        self.explain(
+            "edit",
+            {
+                "off": self.t("Без автоматической правки.", "Skip automatic formatting."),
+                "rules": self.t(
+                    "Расставляет знаки препинания на компьютере.",
+                    "Clean up punctuation on this PC.",
+                ),
+                "openai": self.t("Правка в облаке.", "Edit in the cloud."),
+            }[edit],
+        )
+
+    def open_context(self):
+        self.select(6)
+        self.controls["context"].setFocus(Qt.TabFocusReason)
 
     def update_profiles(self):
         count = len(self.styles.keys() | self.rules.keys() | self.formats.keys())
         self.profiles.setText(
-            self.t("Правила для приложений", "Application rules") + f"  ·  {count}"
+            self.t("Настроить правила", "Edit rules") + (f"  ·  {count}" if count else "")
         )
+
+        if hasattr(self, "initial"):
+            self.sync_dirty()
 
     def open_profile(self):
         dlg = QDialog(self)
@@ -1159,7 +1532,7 @@ class Settings(QDialog):
                     self.formats,
                     [key for key, box in options.items() if box.isChecked() and box.isEnabled()],
                 ),
-                (self.rules, instructions.toPlainText().strip()),
+                (self.rules, instructions.toPlainText()),
             ]:
                 if clear or not value:
                     values.pop(name, None)
@@ -1188,7 +1561,7 @@ class Settings(QDialog):
 
     def keys(self):
         self.key_hint = label("", "muted", True)
-        self.key_hint.setMinimumHeight(44)
+        self.key_hint.setMinimumHeight(36)
         self.box.addWidget(self.key_hint)
         self.key_titles = {
             "hold": self.t("Удерживать для записи", "Hold to talk"),
@@ -1201,13 +1574,19 @@ class Settings(QDialog):
             self.controls[action] = field
             self.form_row(action, title, field)
         self.box.addSpacing(8)
-        self.note(
-            "В первой строке можно назначить пару, например Ctrl + Alt. Удерживайте её для короткой фразы или нажмите дважды для записи без удержания. Ещё одно нажатие остановит запись.",
-            "Use a pair like Ctrl + Alt for Hold to talk. Hold for a short phrase or double-tap to record hands-free. Press once more to stop and insert.",
+        self.handsfree_tip = label(
+            self.t(
+                "Нажмите сочетание первой строки дважды для записи без удержания. Ещё одно нажатие завершит диктовку.",
+                "Double-tap the Hold to talk shortcut for hands-free recording. Press once more to finish.",
+            ),
+            "muted",
+            True,
         )
-        self.box.addLayout(
-            row(button(self.t("Вернуть стандартные", "Restore defaults"), self.reset_keys), None)
+        self.page.addWidget(self.handsfree_tip)
+        self.reset_button = button(
+            self.t("Вернуть стандартные", "Restore defaults"), self.reset_keys
         )
+        self.action_line(self.reset_button, None)
         self.show_key_hint()
 
     def stop_recording(self):
@@ -1221,6 +1600,8 @@ class Settings(QDialog):
         self.show_key_hint()
 
     def show_key_hint(self):
+        mask, vk = native.parse(self.controls["hold"].value)
+        self.handsfree_tip.setVisible(not vk and mask.bit_count() == 2)
         seen = {}
         for action, title in self.key_titles.items():
             current = self.controls[action].value
@@ -1254,6 +1635,9 @@ class Settings(QDialog):
         self.key_hint.setText(hint)
 
     def look(self):
+        self.preview = WidgetPreview(self)
+        self.box.addWidget(self.preview)
+        self.box.addSpacing(10)
         self.field(
             "position",
             "Положение",
@@ -1264,49 +1648,83 @@ class Settings(QDialog):
                 right=self.t("Справа", "Right"),
             ),
         )
-        self.field("size", "Размер, %", "Size, %", (70, 170))
+        self.field("size", "Размер", "Size", (70, 170))
+        self.controls["size"].valueChanged.connect(lambda: self.preview.update())
+        self.controls["position"].currentIndexChanged.connect(lambda: self.preview.update())
         self.field("motion", "Анимации", "Animations")
         self.field("sounds", "Звуковые уведомления", "Sounds")
 
     def privacy(self):
-        self.field("local", "Только локальная обработка", "Local only")
-        self.field("context", "Учитывать имя активной программы", "Use active application name")
-        self.field("history", "Сохранять историю", "Keep history")
-        self.field("days", "Срок в днях · 0 без ограничения", "Days · 0 unlimited", (0, 3650))
-        self.field("audio", "Сохранять аудио в истории", "Save audio with history")
-        self.note(
-            "Инкогнито включается в трее до выхода из Flow. Диктовка локальная, без истории, аудиофайлов и повтора. Вставка в одну строку без буфера обмена. При отсутствии поля текст пропадёт.",
-            "Enable Incognito in the tray until you quit Flow. Local dictation only, no history, audio files or repeat. Single-line input bypasses the clipboard. Without a target, text is discarded.",
+        self.field(
+            "local",
+            "Обрабатывать только на компьютере",
+            "Process on this PC only",
+            detail=self.t(
+                "Запрещает отправку аудио и текста в облако.",
+                "Prevent audio and text from being sent to the cloud.",
+            ),
         )
-        self.group("OpenAI", "OpenAI")
+        self.field(
+            "context",
+            "Учитывать активное приложение",
+            "Use app context",
+            detail=self.t(
+                "Использовать имя программы для выбора стиля текста.",
+                "Use the app name to choose a writing style.",
+            ),
+        )
+        self.group("История", "History")
+        history = self.field(
+            "history",
+            "Сохранять диктовки",
+            "Keep dictation history",
+            detail=self.t(
+                "Инкогнито в трее отключает историю и облако до выхода из Flow.",
+                "Incognito in the tray turns off history and cloud processing until you quit Flow.",
+            ),
+        )
+        self.field(
+            "days",
+            "Срок хранения в днях",
+            "Days to keep",
+            (0, 3650),
+            self.t("0 — без ограничения срока.", "Set to 0 to keep forever."),
+        )
+        self.field("audio", "Сохранять аудиозаписи", "Include audio recordings")
+        for key in ("audio", "days"):
+            history.toggled.connect(self.rows[key].setVisible)
+            self.rows[key].setVisible(history.isChecked())
+        self.clear_button = button(
+            self.t("Очистить историю и аудио", "Clear history and audio"), self.owner.clear_history
+        )
+        self.action_line(self.clear_button, None)
+        self.advanced("Ключ OpenAI", "OpenAI key")
         self.note(
-            "Ключ хранится в диспетчере учётных данных Windows. Пустое поле оставляет ключ без изменений.",
-            "Keys are stored in Credential Manager. Leave blank to keep the current key.",
+            "Ключ хранится в Windows. Оставьте поле пустым, чтобы сохранить текущий ключ.",
+            "Stored in Windows Credential Manager. Leave blank to keep your current key.",
         )
         self.secret = QLineEdit()
         self.secret.setAccessibleName(self.t("Ключ API OpenAI", "OpenAI API key"))
         self.secret.setPlaceholderText(self.secret.accessibleName())
         self.secret.setEchoMode(QLineEdit.Password)
+        self.box.addSpacing(8)
         self.box.addWidget(self.secret)
-        self.forget = QCheckBox(self.t("Удалить ключ при сохранении", "Forget key on save"))
-        self.box.addWidget(self.forget)
-        self.box.addWidget(
-            button(
-                self.t("Очистить историю и аудио", "Clear history and audio"),
-                self.owner.clear_history,
-            )
-        )
-        self.box.addWidget(
-            button(
-                self.t("Разрешения микрофона Windows", "Windows microphone permissions"),
-                self.open_privacy,
-            )
-        )
+        self.forget = Switch(self.t("Удалить ключ при сохранении", "Forget key on save"))
+        self.forget.toggled.connect(self.secret.setDisabled)
+        self.form_row("forget", self.forget.accessibleName(), self.forget)
 
     def open_privacy(self):
         import os
 
-        os.startfile("ms-settings:privacy-microphone")
+        try:
+            os.startfile("ms-settings:privacy-microphone")
+        except OSError:
+            self.device_note.setText(
+                self.t(
+                    "Откройте настройки микрофона в Windows.",
+                    "Open microphone permissions in Windows Settings.",
+                )
+            )
 
     def values(self):
         data = dict(
@@ -1325,7 +1743,7 @@ class Settings(QDialog):
             elif isinstance(w, QSpinBox):
                 v = w.value()
             elif isinstance(w, QPlainTextEdit):
-                v = w.toPlainText().strip()
+                v = w.toPlainText()
             else:
                 v = w.text().strip()
             data[k] = v
@@ -1345,8 +1763,12 @@ class Settings(QDialog):
                 cfg["auto_apply"] = self.cfg["auto_apply"]
             if cfg["updates"] and not updates.source_ok(cfg["update_source"]):
                 self.select(7)
+                self.folds[7].setChecked(True)
+                self.controls["update_source"].setFocus()
                 raise ValueError(self.t("Укажите источник обновлений", "Choose an update source"))
             if cfg["engine"] == "local" and cfg["power"] == "eco" and not models.ready(models.GIGA):
+                self.select(2)
+                self.folds[2].setChecked(True)
                 raise ValueError(self.t("Загрузите GigaAM", "Download GigaAM"))
             if cfg["local"]:
                 cfg["engine"] = "local"
@@ -1355,6 +1777,9 @@ class Settings(QDialog):
             if (cfg["edit"] == "openai" or cfg["engine"] == "openai") and (
                 self.forget.isChecked() or not (self.secret.text().strip() or cloud.key())
             ):
+                self.select(6)
+                self.folds[6].setChecked(True)
+                self.secret.setFocus()
                 raise ValueError(
                     self.t(
                         "Нужен ключ OpenAI в разделе «Приватность»", "Enter an API key in Privacy"

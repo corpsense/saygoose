@@ -18,11 +18,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe"><img width="292" src="docs/images/download-pt-BR.svg" alt="Baixar para Windows x64"></a>
+  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.10.0/FlowSetup.exe"><img width="292" src="docs/images/download-pt-BR.svg" alt="Baixar para Windows x64"></a>
 </p>
 
 <p align="center">
-  <b>v2.9.1</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
+  <b>v2.10.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.10.0/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
   <sub>A instalação e o download dos modelos exigem internet. Depois, dite offline sem conta nem chave de API.</sub>
 </p>
 
@@ -46,13 +46,13 @@
 
 ## Seu primeiro ditado
 
-1. [Baixe o FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe). Mantenha **High accuracy** com Whisper Turbo (cerca de 1,83 GB) ou escolha **Fast** com Tiny para um PC mais lento (cerca de 283 MB). Clique em **Install**.
+1. [Baixe o FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.10.0/FlowSetup.exe). Mantenha **High accuracy** com Whisper Turbo (cerca de 1,83 GB) ou escolha **Fast** com Tiny para um PC mais lento (cerca de 283 MB). Clique em **Install**.
 2. Clique em **Open Flow** e em **Try dictating**. Já dá para ditar offline. O Flow detecta automaticamente o idioma falado.
 3. Abra o Bloco de Notas, segure <kbd>Ctrl</kbd> + <kbd>Win</kbd>, diga uma frase e solte as teclas. O Flow insere o texto para você revisar antes de enviar.
 
 O instalador baixa um modelo e componentes do Python.org, PyPI e Hugging Face. O CUDA acelera o reconhecimento em placas NVIDIA compatíveis e acrescenta cerca de 1,5 GB ao download. Na dúvida, deixe essa opção desativada. Depois da instalação, os dois modos funcionam offline na CPU.
 
-A interface está disponível em inglês e russo. Para usar o russo, selecione **Русский** na instalação ou em **Settings → General → Interface language** e salve. Para ditar apenas em inglês, escolha **Settings → Transcription → Spoken language → English**.
+A interface está disponível em inglês e russo. Para usar o russo, selecione **Русский** na instalação ou em **Settings → General → Interface language** e salve. Para ditar apenas em inglês, escolha **Settings → Dictation → Spoken language → English**.
 
 <details>
 <summary>Verificar o instalador com SHA-256</summary>
@@ -63,10 +63,10 @@ O instalador não tem assinatura digital. Abra o PowerShell na pasta de download
 Get-FileHash .\FlowSetup.exe -Algorithm SHA256
 ```
 
-Hash SHA-256 esperado para a versão 2.9.1
+Hash SHA-256 esperado para a versão 2.10.0
 
 ```text
-8F0A4B2765DCE0C4AB6DE60E6EB498398288C6C20250DFC18C55EE92BB5ADA8B
+59ED0DE30E3617D3542CCC65CBF465C63B8F03CAC11900D538BE7F69534F3B5A
 ```
 
 Se o valor for diferente, não execute o arquivo. Baixe outra cópia deste repositório.
@@ -102,6 +102,13 @@ No **Windows Terminal** ou no **console clássico do Windows**, dê foco à áre
 
 No terminal, quebras de linha, tabulações e caracteres de controle viram espaços. O histórico mantém a formatação original. Evite ditar dados sigilosos. Para o Windows, um pedido de senha no terminal pode parecer uma entrada comum.
 
+## Novidades da versão 2.10.0
+
+- As novas configurações facilitam o acesso aos atalhos, ao microfone e ao idioma do ditado. Teste o microfone ao lado do seletor de dispositivos.
+- Cada modelo tem uma breve descrição. As opções de hardware e memória ficam em **Dictation → Advanced**.
+- Confira o tamanho e a posição do widget antes de salvar. Use ↑ e ↓ para trocar de seção, Tab para acessar os campos e Ctrl+S para salvar.
+- A atualização mantém o modelo, os atalhos, o dicionário e o histórico. Não é preciso baixar o modelo novamente.
+
 ## Novidades da versão 2.9.1
 
 - Agora você pode atribuir Ctrl + Alt ou qualquer par de Ctrl, Alt, Shift e Win sem precisar de uma terceira tecla.
@@ -111,7 +118,7 @@ No terminal, quebras de linha, tabulações e caracteres de controle viram espa�
 
 - Novas instalações usam **High accuracy** com Whisper Turbo por padrão para ditar em vários idiomas. Só um modelo é baixado. Para PCs mais lentos há **Fast** com Tiny.
 - Sem CUDA, o Turbo instalado roda na CPU mesmo se houver Small ou Tiny. O reconhecimento pode levar alguns segundos. A aceleração NVIDIA é opcional.
-- As atualizações mantêm sua escolha e não baixam modelos. Para trocar o Small, abra **Settings → Transcription → Local model → Whisper Turbo**, clique em **Download** se necessário (cerca de 1,62 GB) e em **Save**.
+- As atualizações mantêm sua escolha e não baixam modelos. Para trocar o Small, abra **Settings → Dictation → Speech model → Whisper Turbo**, clique em **Download** se necessário (cerca de 1,62 GB) e em **Save**.
 
 ## Novidades da versão 2.8.1
 
@@ -123,7 +130,7 @@ No terminal, quebras de linha, tabulações e caracteres de controle viram espa�
 
 - Nesta versão, Mixed languages com Whisper Small passou a ser o padrão. Fast usa Whisper Tiny para PCs mais lentos. Ambos detectam o idioma sem traduzir.
 - O instalador explica o tamanho do download e quando a NVIDIA ajuda. CUDA vem desativado.
-- As atualizações mantêm as preferências sem baixar modelos. Para trocar, escolha **Settings → Transcription → Local model → Whisper Small**, **Download** se necessário (486 MB) e **Save**.
+- As atualizações mantêm as preferências sem baixar modelos. Para trocar, escolha **Settings → Dictation → Speech model → Whisper Small**, **Download** se necessário (486 MB) e **Save**.
 - Sem CUDA, o modo Auto prefere Small instalado a Tiny nos perfis Turbo e Large v3. A escolha manual de CPU é respeitada.
 - O Flow aguarda a liberação das teclas mesmo após uma transcrição demorada.
 
@@ -131,13 +138,13 @@ No terminal, quebras de linha, tabulações e caracteres de controle viram espa�
 
 - O Flow verifica as bibliotecas CUDA antes de usar a aceleração NVIDIA. Instalações só com CPU pulam o teste da GPU mesmo com placa NVIDIA.
 - Sem CUDA, Auto usa Tiny instalado para perfis antigos de Turbo ou Large v3, mesmo com CUDA salvo. A preferência de modelo é mantida.
-- Use **Settings → Transcription → Hardware → CPU** para rodar o modelo escolhido na CPU independentemente da velocidade. Não há downloads extras.
+- Use **Settings → Dictation → Advanced → Hardware → CPU** para rodar o modelo escolhido na CPU independentemente da velocidade. Não há downloads extras.
 
 ## Novidades da versão 2.7.0
 
 - O instalador e os novos perfis iniciam em inglês. Escolha russo durante a instalação ou depois nas configurações.
 - Após a instalação (cerca de 283 MB), o Whisper Tiny permite ditar offline em inglês. O GigaAM está disponível à parte para russo.
-- As atualizações mantêm o idioma e os modelos. Se usava GigaAM, para ditar em inglês escolha **Settings → Transcription → Whisper Tiny**, baixe o modelo e salve.
+- As atualizações mantêm o idioma e os modelos. Se usava GigaAM, para ditar em inglês escolha **Settings → Dictation → Whisper Tiny**, baixe o modelo e salve.
 
 ## Novidades da versão 2.6.1
 
@@ -212,7 +219,7 @@ A partir da versão 2.3, o instalador registra a desinstalação no Windows. Se 
 
 ## Novidades da versão 2.2
 
-- **Settings → Transcription → Check my PC** avalia memória, CUDA, idioma e modelos instalados sem downloads. Clique em Apply, confira e salve. Para inglês, use Whisper.
+- **Settings → Dictation → Advanced → Check my PC** avalia memória, CUDA, idioma e modelos instalados sem downloads. Clique em Apply, confira e salve. Para inglês, use Whisper.
 - Ative o contexto do app em Privacy e escolha Local rules em **AI processing**. Em **Application rules**, use uma linha, omita o ponto final automático ou mantenha só dicionário e trechos. Correspondências exatas mantêm a formatação.
 - O instalador baixa de novo partes interrompidas dos pacotes na mesma sessão e verifica o SHA-256. É preciso ter internet.
 
@@ -239,7 +246,7 @@ A partir da versão 2.3, o instalador registra a desinstalação no Windows. Se 
 
 ## Ditado em inglês e russo
 
-O Whisper mantém cada frase no idioma falado. Em **Settings → Transcription**, escolha **Auto · no translation** e mantenha **Detect language again after pauses** ativado. Para mudar de idioma na mesma gravação, pause por pouco mais de um segundo entre frases. Mudanças no meio da frase são mais difíceis de detectar.
+O Whisper mantém cada frase no idioma falado. Em **Settings → Dictation**, escolha **Auto · no translation** e mantenha **Detect language after pauses** ativado. Para mudar de idioma na mesma gravação, pause por pouco mais de um segundo entre frases. Mudanças no meio da frase são mais difíceis de detectar.
 
 Ao atualizar da versão 2.0.1 ou anterior, a configuração antiga de russo muda uma vez para Auto. Para fixar o idioma, escolha inglês ou russo novamente e salve.
 
@@ -260,17 +267,17 @@ Ao atualizar da versão 2.0.1 ou anterior, a configuração antiga de russo muda
 | **Whisper Turbo** | Ditado multilíngue | High accuracy · padrão · 1,62 GB |
 | **Whisper Large v3** | Para PCs mais potentes | Opcional · 3,09 GB |
 
-Em **Settings → Transcription**, escolha um modelo local e clique em **Download**. Cada modelo funciona offline após o download. Para acelerar o Whisper em uma GPU NVIDIA compatível, selecione CUDA na instalação. Isso adiciona cerca de 1,5 GB.
+Em **Settings → Dictation**, escolha um modelo local e clique em **Download**. Cada modelo funciona offline após o download. Para acelerar o Whisper em uma GPU NVIDIA compatível, selecione CUDA na instalação. Isso adiciona cerca de 1,5 GB.
 
 ## Atualizações automáticas
 
-**Usa a versão 2.0.3 ou anterior?** Encerre o Flow pela bandeja e [instale a versão 2.9.1](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe) uma vez para ativar as atualizações automáticas.
+**Usa a versão 2.0.3 ou anterior?** Encerre o Flow pela bandeja e [instale a versão 2.10.0](https://github.com/corpsense/whisper_local/releases/download/v2.10.0/FlowSetup.exe) uma vez para ativar as atualizações automáticas.
 
 Desde a versão 2.0.4, o app instalado consulta o GitHub ao iniciar e uma vez por dia. O Flow verifica uma lista assinada e baixa em segundo plano só os arquivos alterados do app. A verificação não envia gravações, transcrições nem entradas do dicionário. O ditado local funciona offline.
 
 Quando a atualização estiver pronta, escolha **Quit** na bandeja. Fechar a janela pode deixar o Flow em execução. Ao reabrir, a nova versão mantém configurações, histórico, dicionário e modelos.
 
-Em **Settings → Updates**, desative **Download and install on quit** para receber só avisos. Desative **Check at startup and daily** para interromper as consultas em segundo plano. **Check now** está sempre disponível.
+Em **Settings → Updates**, desative **Install on quit** para receber só avisos. Desative **Check automatically** para interromper as consultas em segundo plano. **Check now** está sempre disponível.
 
 <details>
 <summary>Mostrar configurações de atualização</summary>
@@ -296,4 +303,4 @@ Consulte **History** e confira se o campo é editável. O Flow restringe a inser
 
 ---
 
-[Baixar para Windows](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/FlowSetup.exe) · [Compilar o código-fonte](docs/BUILD.pt-BR.md) · [Componentes de terceiros](docs/COMPONENTS.pt-BR.md) · [Relatar um erro](https://github.com/corpsense/whisper_local/issues) · [English](README.md)
+[Baixar para Windows](https://github.com/corpsense/whisper_local/releases/download/v2.10.0/FlowSetup.exe) · [Compilar o código-fonte](docs/BUILD.pt-BR.md) · [Componentes de terceiros](docs/COMPONENTS.pt-BR.md) · [Relatar um erro](https://github.com/corpsense/whisper_local/issues) · [English](README.md)

@@ -48,6 +48,8 @@ for ui in ("en", "ru"):
                 assert not hasattr(d, "presets")
                 assert "Small" in combo.currentText() and "CPU" in d.cpu_note.text()
                 assert "Turbo" in d.cpu_note.text()
+                assert "Turbo" in d.descriptions["model"].text()
+                d.folds[2].click()
                 assert not d.removebtn.isEnabled() and d.cpu_note.isVisible()
                 assert d.values()["model"] == "turbo"
                 d.controls["gain"].setValue(114)

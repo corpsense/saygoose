@@ -43,6 +43,8 @@ def logo():
 # All paths use the same 24 px grid. A transparent canvas keeps the set legible
 # in the sidebar without a separate tile or a system symbol font.
 PATHS = {
+    "collapsed": "M9 6l6 6-6 6",
+    "expanded": "M6 9l6 6 6-6",
     "home": "M3 10 12 3l9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2Z",
     "history": "M3 5v5h5 M3.5 10a8.8 8.8 0 1 1 1.4 7 M12 7v5l3.5 2",
     "book": "M5 18V5a2 2 0 0 1 2-2h12v18H7a2 2 0 0 1 0-4h12 M9 3v10 M12 8h4",
