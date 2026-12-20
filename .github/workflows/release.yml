@@ -62,9 +62,8 @@ jobs:
           version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' app/release.json)
           test "$GITHUB_REF_NAME" = "publish/saygoose-$version"
           tag="v$version"
-          cp download/{SayGooseSetup.exe,FlowSetup.exe} .
-          cmp SayGooseSetup.exe FlowSetup.exe
-          sha256sum SayGooseSetup.exe FlowSetup.exe > SHA256SUMS.txt
+          cp download/SayGooseSetup.exe .
+          sha256sum SayGooseSetup.exe > SHA256SUMS.txt
           digest=$(head -1 SHA256SUMS.txt | cut -d' ' -f1)
           for file in README*.md; do
             echo "Checking $file"
@@ -81,14 +80,14 @@ jobs:
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
             --title "SayGoose $version · Flow is now SayGoose" --notes-file "$notes" \
-            SayGooseSetup.exe FlowSetup.exe SHA256SUMS.txt SayGoose-press.zip
+            SayGooseSetup.exe SHA256SUMS.txt SayGoose-press.zip
           mkdir check
           gh api "$repo/releases?per_page=50" |
             jq -e --arg tag "$tag" --arg commit "$GITHUB_SHA" '
               [.[] | select(.tag_name==$tag and .draft and .target_commitish==$commit)]
-              | select(length==1) | .[0] | select((.assets|length)==4)' > draft.json
+              | select(length==1) | .[0] | select((.assets|length)==3)' > draft.json
           id=$(jq -er .id draft.json)
-          for file in SayGooseSetup.exe FlowSetup.exe SHA256SUMS.txt SayGoose-press.zip; do
+          for file in SayGooseSetup.exe SHA256SUMS.txt SayGoose-press.zip; do
             echo "Verifying $file in the draft"
             asset=$(jq -er --arg file "$file" '.assets[] | select(.name==$file and .state=="uploaded") | .id' draft.json)
             gh api "$repo/releases/assets/$asset" -H 'Accept: application/octet-stream' > "check/$file"

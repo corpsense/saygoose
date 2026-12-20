@@ -4,13 +4,13 @@
 
 Use Python 3.12 de 64 bits e o compilador C# do .NET Framework 4.x em `%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`. Execute os comandos a seguir no PowerShell a partir da raiz do repositório.
 
-Os dois nomes correspondem ao mesmo instalador sem assinatura Authenticode. O aplicativo continua verificando a assinatura do manifesto de atualização.
+O instalador para Windows não tem assinatura Authenticode. O aplicativo verifica a assinatura do manifesto de atualização.
 
-[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/FlowSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
 
 ```powershell
 py -3.12 installer\build.py
-Get-FileHash download\SayGooseSetup.exe, download\FlowSetup.exe -Algorithm SHA256
+Get-FileHash download\SayGooseSetup.exe -Algorithm SHA256
 ```
 
 A compilação sobrescreve `download\SayGooseSetup.exe`. Ao publicar uma versão, atualize o SHA-256 em todas as traduções do README e no original. Os carimbos de data e hora podem variar entre compilações.

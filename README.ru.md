@@ -42,9 +42,9 @@
 
 В Flow 2.10.0 откройте **Настройки → Обновления** и запустите проверку. Установите обновление сразу или выйдите через трей, когда приложение предложит это сделать. Настройки, история, сочетания клавиш, словарь, заготовки и скачанные модели сохранятся. Чтобы обновить ярлык и название программы в Windows, выйдите через трей и установите SayGoose поверх Flow. Выберите уже скачанную модель и оставьте флажок применения режима к текущим настройкам выключенным.
 
-Оба имени установщика ведут к одному и тому же файлу без подписи Authenticode. Приложение по-прежнему проверяет подпись манифеста обновлений.
+Установщик для Windows не подписан Authenticode. Приложение проверяет подпись манифеста обновлений.
 
-[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/FlowSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
 
 <a id="start"></a>
 
@@ -241,7 +241,7 @@ C9679E3352D73F79941A0F9DE5EFD7171DA92EB8291B43607D67226163157D4F
 
 ## Новое в 2.6.1
 
-- Сетевой установщик поддерживает `FlowSetup.exe --silent`. Закройте Flow через трей перед установкой. Устанавливается базовый вариант для текущего пользователя без запуска приложения и без CUDA.
+- Сетевой установщик поддерживает `--silent`. Закройте Flow через трей перед установкой. Устанавливается базовый вариант для текущего пользователя без запуска приложения и без CUDA.
 - Добавлены сведения о версии и издателе в список приложений Windows. Для их появления на ранее установленной копии один раз запустите новый установщик.
 - Опубликованы результаты измерений распознавания, материалы для прессы и формы обратной связи.
 

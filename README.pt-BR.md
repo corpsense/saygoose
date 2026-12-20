@@ -46,9 +46,9 @@ Demonstração com voz sintética e reconhecimento local. [MP4 · 9 s](docs/medi
 
 No Flow 2.10.0, abra **Settings → Updates → Check now**. Seus ajustes, histórico, atalhos, dicionário, trechos e modelos são mantidos. Para atualizar o atalho do Windows, saia do Flow pela bandeja e instale o SayGoose por cima. Escolha o modelo já instalado e deixe desmarcada a opção de aplicar o modo aos ajustes atuais.
 
-Os dois nomes correspondem ao mesmo instalador sem assinatura Authenticode. O aplicativo continua verificando a assinatura do manifesto de atualização.
+O instalador para Windows não tem assinatura Authenticode. O aplicativo verifica a assinatura do manifesto de atualização.
 
-[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/FlowSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
 
 <a id="start"></a>
 
@@ -243,7 +243,7 @@ Consulte **History** e confira se o campo é editável. O SayGoose restringe a i
 
 ## Novidades da versão 2.6.1
 
-- O instalador online aceita `FlowSetup.exe --silent`. Antes, encerre o Flow pela bandeja do sistema. A versão para CPU é instalada para o usuário atual sem abrir o Flow.
+- O instalador online aceita `--silent`. Antes, encerre o Flow pela bandeja do sistema. A versão para CPU é instalada para o usuário atual sem abrir o Flow.
 - O Windows mostra versão e distribuidor. Em instalações antigas, execute o novo instalador uma vez.
 - Novos testes de reconhecimento, materiais de imprensa e formulários de feedback.
 

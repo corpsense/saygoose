@@ -46,9 +46,9 @@ Prueba con voz sintética y reconocimiento local. [MP4 · 9 s](docs/media/SayGoo
 
 En Flow 2.10.0 abre **Settings → Updates → Check now**. Se conservan ajustes, historial, atajos, diccionario, fragmentos y modelos. Para renovar el acceso directo de Windows, cierra Flow desde la bandeja e instala SayGoose encima. Elige el modelo que ya tienes y deja desactivada la opción de aplicar el modo a la configuración actual.
 
-Ambos nombres corresponden al mismo instalador sin firma Authenticode. La aplicación verifica la firma del manifiesto de actualización.
+El instalador para Windows no tiene firma Authenticode. La aplicación verifica la firma del manifiesto de actualización.
 
-[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/FlowSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
 
 <a id="start"></a>
 
@@ -243,7 +243,7 @@ Consulta **History** y comprueba que el campo sea editable. SayGoose limita la i
 
 ## Novedades de la versión 2.6.1
 
-- El instalador en línea admite `FlowSetup.exe --silent`. Cierra Flow desde la bandeja del sistema. Se instala la versión para CPU para el usuario actual sin abrir Flow.
+- El instalador en línea admite `--silent`. Cierra Flow desde la bandeja del sistema. Se instala la versión para CPU para el usuario actual sin abrir Flow.
 - Windows muestra la versión y el editor. En instalaciones antiguas, ejecuta el nuevo instalador una vez.
 - Nuevas pruebas de reconocimiento, material de prensa y formularios de comentarios.
 

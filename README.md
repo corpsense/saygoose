@@ -42,9 +42,9 @@ Practice session with synthetic speech. SayGoose recognises the audio on this PC
 
 Already using Flow 2.10.0? Go to **Settings → Updates → Check now**. Install the update, or quit from the tray when prompted. Your settings, history, shortcuts, dictionary, snippets and downloaded models stay in place. To refresh the Windows shortcut and app name, quit Flow and run the new installer over it. Choose the model you already have and leave **Apply this mode to my existing dictation settings** off.
 
-Both installer names contain the same unsigned Windows executable. The in-app update channel still verifies signed manifests.
+The Windows installer has no Authenticode signature. The app verifies the signature on each update manifest.
 
-[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/FlowSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
 
 <a id="start"></a>
 
@@ -239,7 +239,7 @@ Check **History** and make sure the selected field is editable. SayGoose restric
 
 ## New in 2.6.1
 
-- The network installer supports `FlowSetup.exe --silent`. Quit Flow from the tray first. This installs the CPU build for the current user without opening Flow.
+- The network installer supports `--silent`. Quit Flow from the tray first. This installs the CPU build for the current user without opening Flow.
 - Windows now displays the installed version and publisher. Existing users can run the new installer once to add these details.
 - New recognition benchmarks, press resources and feedback forms are available.
 

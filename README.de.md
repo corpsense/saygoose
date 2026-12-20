@@ -46,9 +46,9 @@
 
 Öffne in Flow 2.10.0 **Settings → Updates → Check now**. Einstellungen, Verlauf, Tastenkürzel, Wörterbuch, Textbausteine und Modelle bleiben erhalten. Für einen neuen Windows-Eintrag beende Flow im Infobereich und installiere SayGoose darüber. Wähle dein vorhandenes Modell und lass die Option zum Überschreiben des Modus deaktiviert.
 
-Beide Dateinamen enthalten dasselbe Installationsprogramm ohne Authenticode-Signatur. Die App prüft weiterhin die Signatur des Update-Manifests.
+Das Windows-Installationsprogramm hat keine Authenticode-Signatur. Die App prüft die Signatur des Update-Manifests.
 
-[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/FlowSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
 
 <a id="start"></a>
 
@@ -243,7 +243,7 @@ Prüfe **History** und ob das Feld bearbeitbar ist. SayGoose schränkt das Einf�
 
 ## Neu in 2.6.1
 
-- Der Webinstaller unterstützt `FlowSetup.exe --silent`. Beende Flow vorher über den Infobereich. Die CPU-Version wird für das aktuelle Konto installiert, ohne Flow zu starten.
+- Der Webinstaller unterstützt `--silent`. Beende Flow vorher über den Infobereich. Die CPU-Version wird für das aktuelle Konto installiert, ohne Flow zu starten.
 - Windows zeigt Version und Herausgeber. Bei älteren Installationen genügt es, das neue Setup einmal auszuführen.
 - Neue Messwerte zur Erkennung, Pressematerial und Feedbackformulare sind verfügbar.
 

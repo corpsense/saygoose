@@ -4,13 +4,13 @@
 
 Use 64-bit Python 3.12 and the C# compiler from .NET Framework 4.x at `%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`. Run the following in PowerShell from the repository root.
 
-Both installer names contain the same unsigned Windows executable. The in-app update channel still verifies signed manifests.
+The Windows installer has no Authenticode signature. The app verifies the signature on each update manifest.
 
-[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/FlowSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
 
 ```powershell
 py -3.12 installer\build.py
-Get-FileHash download\SayGooseSetup.exe, download\FlowSetup.exe -Algorithm SHA256
+Get-FileHash download\SayGooseSetup.exe -Algorithm SHA256
 ```
 
 The build overwrites `download\SayGooseSetup.exe`. Update the SHA-256 digest in all six language versions of the README when publishing a new version. Timestamps can differ across builds.

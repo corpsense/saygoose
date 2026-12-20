@@ -46,9 +46,9 @@
 
 У Flow 2.10.0 відкрийте **Settings → Updates → Check now**. Налаштування, історія, гарячі клавіші, словник, заготовки й моделі збережуться. Щоб оновити ярлик Windows, вийдіть із Flow через трей і встановіть SayGoose поверх нього. Виберіть наявну модель та не вмикайте застосування режиму до поточних налаштувань.
 
-Обидві назви відповідають одному інсталятору без підпису Authenticode. Програма надалі перевіряє підпис маніфесту оновлень.
+Інсталятор для Windows не має підпису Authenticode. Програма перевіряє підпис маніфесту оновлень.
 
-[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/FlowSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
 
 <a id="start"></a>
 
@@ -243,7 +243,7 @@ Whisper зберігає мову кожної фрази. У **Settings → Dic
 
 ## Що нового у версії 2.6.1
 
-- Мережевий інсталятор підтримує `FlowSetup.exe --silent`. Спершу закрийте Flow через системний трей. Версія CPU встановиться для поточного користувача без запуску Flow.
+- Мережевий інсталятор підтримує `--silent`. Спершу закрийте Flow через системний трей. Версія CPU встановиться для поточного користувача без запуску Flow.
 - Windows показує версію та видавця. Для старих установок запустіть новий інсталятор один раз.
 - Додано тести розпізнавання, матеріали для преси й форми відгуків.
 
