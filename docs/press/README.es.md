@@ -14,7 +14,7 @@ El instalador se abre en inglés y permite elegir ruso. High accuracy (Whisper T
 - [Tema claro · PNG](../images/light-en.png)
 - [Tema oscuro · PNG](../images/dark-en.png)
 - [Vídeo · MP4, 9 s](../media/SayGoose.mp4)
-- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGoose-press.zip)
+- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGoose-press.zip)
 - [GIF](../media/SayGoose.gif)
 
 [Volver a SayGoose](../../README.es.md)

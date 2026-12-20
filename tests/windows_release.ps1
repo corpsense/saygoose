@@ -1,5 +1,5 @@
 # Only disposable GitHub-hosted Windows VMs may run this suite.
-param([ValidateSet("clean","upgrade")][string]$Scenario)
+param([ValidateSet("clean","upgrade","upgrade300")][string]$Scenario)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
     $env:GITHUB_REPOSITORY -ne 'corpsense/saygoose' -or !$Scenario -or $env:FLOW_HOME) {
@@ -28,7 +28,7 @@ function Invoke-VerifiedProcess($file,$argument) {
     Write-Output "PASS $file $argument"
 }
 function Test-ProfilePhase($phase) {
-    & $python -B "$PSScriptRoot\windows_release.py" $phase
+    & $python -B "$PSScriptRoot\windows_release.py" $phase $Scenario
     if ($LASTEXITCODE) {throw "Profile failed at $phase"}
 }
 function Test-MenuEntry($name) {
@@ -40,12 +40,20 @@ function Test-MenuEntry($name) {
 $setup = "$PWD\download\SayGooseSetup.exe"
 $compat = "$PWD\download\FlowSetup.exe"
 if ((Get-FileHash $setup).Hash -ne (Get-FileHash $compat).Hash) {throw 'Aliases differ'}
-if ($Scenario -eq 'upgrade') {
+if ($Scenario -in @('upgrade','upgrade300')) {
+    if ($Scenario -eq 'upgrade300') {
+    $old = "$env:RUNNER_TEMP\SayGoose300.exe"
+    curl.exe --retry 3 -fsSL "https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe" -o $old
+    if ($LASTEXITCODE -or (Get-FileHash $old).Hash -ne 'C9679E3352D73F79941A0F9DE5EFD7171DA92EB8291B43607D67226163157D4F') {throw 'Wrong baseline'}
+    Invoke-VerifiedProcess $old '--silent'
+    Test-MenuEntry SayGoose
+    } else {
     $old = "$env:RUNNER_TEMP\Flow210.exe"
     curl.exe --retry 3 -fsSL "https://github.com/corpsense/saygoose/releases/download/v2.10.0/FlowSetup.exe" -o $old
     if ($LASTEXITCODE -or (Get-FileHash $old).Hash -ne '59ED0DE30E3617D3542CCC65CBF465C63B8F03CAC11900D538BE7F69534F3B5A') {throw 'Wrong baseline'}
     Invoke-VerifiedProcess $old '--silent'
     Test-MenuEntry Flow
+    }
     Invoke-VerifiedProcess $launcher '--verify'
     Test-ProfilePhase old
     Invoke-VerifiedProcess $launcher '--verify'
@@ -59,9 +67,11 @@ if ($Scenario -eq 'upgrade') {
 Test-MenuEntry SayGoose
 if (Test-Path -LiteralPath "$menu\Flow.lnk") {throw 'Duplicate shortcut'}
 Invoke-VerifiedProcess $launcher '--verify'
-if ($Scenario -eq 'upgrade') { Test-ProfilePhase over } else { Test-ProfilePhase first }
+& $python -B "$PSScriptRoot\practice_release.py"
+if ($LASTEXITCODE) {throw 'Practice privacy tests failed'}
+if ($Scenario -in @('upgrade','upgrade300')) { Test-ProfilePhase over } else { Test-ProfilePhase first }
 $command = Get-ItemPropertyValue $run FlowVoice
-if ($Scenario -eq 'upgrade') {
+if ($Scenario -in @('upgrade','upgrade300')) {
     if ($command -ne ('"'+$launcher+'" --tray')) {throw 'Bad upgraded Run command'}
     Start-Process -FilePath $launcher -ArgumentList '--tray' -WindowStyle Hidden
     Start-Sleep 8

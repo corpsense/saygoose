@@ -17,7 +17,7 @@ import channel
 from channel import number
 from storage import ROOT
 
-VERSION = "3.0.0"
+VERSION = "3.0.1"
 APP = Path(__file__).resolve().parent
 PUBLIC = channel.BASE / "release.pub"
 INSTALLED = channel.BASE == (Path(os.environ["LOCALAPPDATA"]) / "Programs" / "FlowVoice").resolve()

@@ -20,9 +20,9 @@
   Sprich los, wechsle das Fenster und lass die Tasten los.<br>SayGoose wandelt deine Sprache direkt auf dem PC in Text um und fügt den Text an der Cursorposition ein.
 </p>
 
-<a href="https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="SayGoose 3.0.0 für Windows"></a>
+<a href="https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="SayGoose 3.0.1 für Windows"></a>
 
-[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
+[SayGoose 3.0.1 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
 
 <p align="center">
   <a href="#migration">Aktualisieren</a> &nbsp; · &nbsp;
@@ -47,7 +47,7 @@
 
 Das Windows-Installationsprogramm hat keine Authenticode-Signatur. Die App prüft die Signatur des Update-Manifests.
 
-[SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGoose-press.zip)
 
 <a id="start"></a>
 
@@ -55,7 +55,7 @@ Das Windows-Installationsprogramm hat keine Authenticode-Signatur. Die App prüf
 
 ![Setup · Windows](docs/images/saygoose/setup.png)
 
-1. [Lade SayGooseSetup.exe herunter](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe). Lass **High accuracy** mit Whisper Turbo (ca. 1,83 GB) ausgewählt oder wähle für einen langsameren PC **Fast** mit Tiny (ca. 283 MB). Klicke auf **Install**.
+1. [Lade SayGooseSetup.exe herunter](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe). Lass **High accuracy** mit Whisper Turbo (ca. 1,83 GB) ausgewählt oder wähle für einen langsameren PC **Fast** mit Tiny (ca. 283 MB). Klicke auf **Install**.
 2. Klicke auf **Open SayGoose** und dann auf **Try dictating**. Jetzt kannst du offline diktieren. SayGoose erkennt die gesprochene Sprache automatisch.
 3. Öffne den Windows-Editor, halte <kbd>Ctrl</kbd> + <kbd>Win</kbd> gedrückt, sag einen Satz und lass die Tasten los. SayGoose fügt den Text ein. Du kannst ihn vor dem Senden prüfen.
 
@@ -74,10 +74,10 @@ Die Installationsdatei ist nicht digital signiert. Öffne PowerShell im Download
 Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 ```
 
-Erwarteter SHA-256-Wert für Version 3.0.0
+Erwarteter SHA-256-Wert für Version 3.0.1
 
 ```text
-C9679E3352D73F79941A0F9DE5EFD7171DA92EB8291B43607D67226163157D4F
+2F23AC628D1048B7AEAB0E10446A4A5106C19F95A8154692F2390B10F63AB897
 ```
 
 Bei einer Abweichung darfst du die Datei nicht ausführen. Lade sie erneut aus diesem Repository herunter.
@@ -112,6 +112,10 @@ Bei einer Abweichung darfst du die Datei nicht ausführen. Lade sie erneut aus d
 Aktiviere in **Windows Terminal** oder der **klassischen Windows-Konsole** vor dem Aufnahmeende den Eingabebereich. SayGoose tippt eine Zeile ein, ohne die Eingabetaste zu drücken oder die Zwischenablage zu ändern. Prüfe den Befehl vor dem Ausführen.
 
 Im Terminal werden Zeilenumbrüche, Tabulatoren und Steuerzeichen zu Leerzeichen. Der Verlauf behält die ursprüngliche Formatierung. Diktiere keine vertraulichen Daten. Windows kann eine Passwortabfrage im Terminal für eine normale Eingabe halten.
+
+## Neu in 3.0.1
+
+Übungsphrasen landen weder im Verlauf noch in anderen Apps, auch wenn der Fokus per Tab auf eine Schaltfläche wechselt. Das Installationsprogramm prüft Dateien unter einem kürzeren temporären Pfad.
 
 ## Neu in 3.0.0
 
@@ -161,7 +165,7 @@ Wähle unter **Settings → Dictation** ein lokales Modell und klicke auf **Down
 
 ## Automatische Updates
 
-**Nutzt du 2.0.3 oder älter?** Beende die App über den Infobereich und [installiere einmal 3.0.0](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe), um automatische Updates zu aktivieren.
+**Nutzt du 2.0.3 oder älter?** Beende die App über den Infobereich und [installiere einmal 3.0.1](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe), um automatische Updates zu aktivieren.
 
 Ab 2.0.4 sucht die installierte App beim Start und täglich auf GitHub nach Updates. SayGoose prüft eine signierte Dateiliste und lädt nur geänderte Programmdateien im Hintergrund. Dabei werden keine Aufnahmen, Transkripte oder Wörterbucheinträge gesendet. Lokale Diktate funktionieren offline.
 
@@ -193,6 +197,6 @@ Prüfe **History** und ob das Feld bearbeitbar ist. SayGoose schränkt das Einf�
 
 ---
 
-[Für Windows herunterladen](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [Aus dem Quellcode bauen](docs/BUILD.de.md) · [Drittanbieterkomponenten](docs/COMPONENTS.de.md) · [Fehler melden](https://github.com/corpsense/saygoose/issues) · [English](README.md)
+[Für Windows herunterladen](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [Aus dem Quellcode bauen](docs/BUILD.de.md) · [Drittanbieterkomponenten](docs/COMPONENTS.de.md) · [Fehler melden](https://github.com/corpsense/saygoose/issues) · [English](README.md)
 
 [Frühere Versionen](https://github.com/corpsense/saygoose/releases)

@@ -57,8 +57,26 @@ class Installer
             child.WaitForExit();
             if (child.ExitCode != 0) {
                 string message = errors.Result.Trim();
-                throw new IOException(T("Could not install SayGoose. Check your connection and try again.\n", "Не удалось подготовить SayGoose. Проверьте подключение и повторите установку.\n") +
-                    message.Substring(Math.Max(0, message.Length - 500)));
+                if (message.Contains("SHA-256") || message.Contains("checksum"))
+                    throw new IOException(T(
+                        "A downloaded file failed verification. Restart setup. If this happens again, stop and report it.",
+                        "Файл не прошёл проверку. Перезапустите установку. Если ошибка повторится, сообщите о ней."));
+                if (message.Contains("No space left") || message.Contains("WinError 112"))
+                    throw new IOException(T("Free up disk space and try again.",
+                                            "Освободите место на диске и повторите установку."));
+                // The pinned ONNX runtime contains a 118-character relative path.
+                if (message.Contains("WinError 206") || message.Contains("path too long") ||
+                    (runtime.Length + 1 + 118 >= 260 && message.Contains("CalledProcessError")))
+                    throw new IOException(T(
+                        "Setup could not unpack components. The folder path may be too long. Try a shorter local path.",
+                        "Не удалось распаковать компоненты. Возможно, путь слишком длинный. Попробуйте более короткий локальный путь."));
+                if (message.Contains("CalledProcessError"))
+                    throw new IOException(T(
+                        "Component setup failed. Check free disk space and write access, then try again.",
+                        "Не удалось установить компоненты. Проверьте место на диске и доступ к папке, затем повторите попытку."));
+                throw new IOException(T(
+                    "Could not prepare SayGoose. Check network access and free disk space, then try again.",
+                    "Не удалось подготовить SayGoose. Проверьте подключение и место на диске, затем повторите попытку."));
             }
         }
         File.Delete(Path.Combine(stage, "bootstrap.py"));
@@ -77,7 +95,11 @@ class Installer
     }
 
     static void Install(bool test, bool gpu, Action<string> status) {
-        string stage = root + "-" + Guid.NewGuid().ToString("N");
+        string stage = test ? Path.Combine(Path.GetDirectoryName(root), "stage")
+                            : root + "-" + Guid.NewGuid().ToString("N");
+        if (Directory.Exists(stage)) throw new IOException(T(
+            "Temporary folder is busy. Restart setup.",
+            "Временная папка занята. Перезапустите установку."));
         string previous = stage + "-previous";
         Directory.CreateDirectory(stage);
         try {
@@ -97,7 +119,7 @@ class Installer
                 throw;
             }
         } finally {
-            CleanWorkspace(stage, Path.GetDirectoryName(root), Path.GetFileName(root) + "-");
+            if (!test) CleanWorkspace(stage, Path.GetDirectoryName(root), Path.GetFileName(root) + "-");
         }
         if(test)return;
         Maintenance.Register();

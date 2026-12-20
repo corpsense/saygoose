@@ -23,7 +23,9 @@ base = Path(os.environ["LOCALAPPDATA"]) / "Programs" / "FlowVoice"
 assert channel.BASE == base
 assert storage.ROOT == base.parents[1] / "FlowVoice"
 candidate = Path(__file__).resolve().parents[1] / "app"
-phase = sys.argv[1]
+phase, scenario = sys.argv[1:]
+assert scenario in ("clean","upgrade","upgrade300")
+baseline = "3.0.0" if scenario == "upgrade300" else "2.10.0"
 active = channel.active()
 if active:
     sys.path.insert(0, str(active))
@@ -75,20 +77,20 @@ assert db.terms("dict")[0]["value"] == "Test"
 assert db.terms("snippet")[0]["value"] == "Kind regards"
 db.db.close()
 if phase == "old":
-    assert updates.VERSION == "2.10.0"
+    assert updates.VERSION == baseline
     new = updates.latest(str(candidate))
-    assert new == manifest and new["version"] == "3.0.0"
+    assert new == manifest and new["version"] == "3.0.1"
     folder = updates.stage(str(candidate), new, threading.Event())
     channel.activate(folder, new)
     assert channel.active() == folder
 elif phase == "rollback":
-    assert updates.VERSION == "3.0.0" and updates.rollback_version() == "2.10.0"
-    updates.rollback("2.10.0")
+    assert updates.VERSION == "3.0.1" and updates.rollback_version() == baseline
+    updates.rollback(baseline)
     assert channel.active() is None
 elif phase == "restored":
-    assert updates.VERSION == "2.10.0" and active is None
+    assert updates.VERSION == baseline and active is None
 elif phase in ("first", "over"):
-    assert updates.VERSION == "3.0.0" and active is None
+    assert updates.VERSION == "3.0.1" and active is None
     assert all(channel.matches(base / f, meta) for f, meta in manifest["files"].items())
     assert json.loads((base / "flow.original").read_bytes()) == manifest
     from PySide6.QtWidgets import QApplication

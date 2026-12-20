@@ -20,9 +20,9 @@
   Почніть говорити, перейдіть до потрібного вікна й відпустіть клавіші.<br>SayGoose розпізнає мовлення на вашому комп’ютері та вставить текст у позицію курсора.
 </p>
 
-<a href="https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="SayGoose 3.0.0 для Windows"></a>
+<a href="https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="SayGoose 3.0.1 для Windows"></a>
 
-[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
+[SayGoose 3.0.1 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
 
 <p align="center">
   <a href="#migration">Оновлення</a> &nbsp; · &nbsp;
@@ -47,7 +47,7 @@
 
 Інсталятор для Windows не має підпису Authenticode. Програма перевіряє підпис маніфесту оновлень.
 
-[SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGoose-press.zip)
 
 <a id="start"></a>
 
@@ -55,7 +55,7 @@
 
 ![Setup · Windows](docs/images/saygoose/setup.png)
 
-1. [Завантажте SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe). Залиште **High accuracy** з Whisper Turbo (близько 1,83 ГБ) або виберіть **Fast** з Tiny для слабшого комп’ютера (близько 283 МБ). Натисніть **Install**.
+1. [Завантажте SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe). Залиште **High accuracy** з Whisper Turbo (близько 1,83 ГБ) або виберіть **Fast** з Tiny для слабшого комп’ютера (близько 283 МБ). Натисніть **Install**.
 2. Натисніть **Open SayGoose**, потім **Try dictating**. Тепер можна диктувати офлайн. SayGoose автоматично визначає мову.
 3. Відкрийте Блокнот, затисніть <kbd>Ctrl</kbd> + <kbd>Win</kbd>, промовте речення й відпустіть клавіші. SayGoose вставить текст, і ви зможете перевірити його перед надсиланням.
 
@@ -74,10 +74,10 @@
 Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 ```
 
-Очікувана контрольна сума SHA-256 для версії 3.0.0
+Очікувана контрольна сума SHA-256 для версії 3.0.1
 
 ```text
-C9679E3352D73F79941A0F9DE5EFD7171DA92EB8291B43607D67226163157D4F
+2F23AC628D1048B7AEAB0E10446A4A5106C19F95A8154692F2390B10F63AB897
 ```
 
 Якщо сума не збігається, не запускайте файл. Завантажте його ще раз із цього репозиторію.
@@ -112,6 +112,10 @@ C9679E3352D73F79941A0F9DE5EFD7171DA92EB8291B43607D67226163157D4F
 У **Windows Terminal** або **класичній консолі Windows** активуйте область введення перед зупинкою запису. SayGoose введе один рядок без натискання Enter і без зміни буфера обміну. Перевірте команду перед виконанням.
 
 У терміналі переноси рядків, табуляції та керівні символи замінюються пробілами. Історія зберігає вихідне форматування. Не диктуйте секретних даних. Windows може сприймати запит пароля як звичайне поле введення.
+
+## Що нового у версії 3.0.1
+
+Пробна фраза не потрапляє в історію чи іншу програму, навіть якщо клавішею Tab вибрати кнопку. Для перевірки файлів інсталятор використовує коротший тимчасовий шлях.
 
 ## Що нового у версії 3.0.0
 
@@ -161,7 +165,7 @@ Whisper зберігає мову кожної фрази. У **Settings → Dic
 
 ## Автоматичні оновлення
 
-**Користуєтеся 2.0.3 або ранішою версією?** Вийдіть із програми через трей і один раз [установіть 3.0.0](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe), щоб увімкнути автоматичні оновлення.
+**Користуєтеся 2.0.3 або ранішою версією?** Вийдіть із програми через трей і один раз [установіть 3.0.1](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe), щоб увімкнути автоматичні оновлення.
 
 Від 2.0.4 встановлена програма перевіряє GitHub під час запуску й раз на день. SayGoose перевіряє підписаний список файлів і завантажує у фоні лише змінені файли програми. Записи, тексти та словник не надсилаються. Локальне диктування працює офлайн.
 
@@ -193,6 +197,6 @@ Whisper зберігає мову кожної фрази. У **Settings → Dic
 
 ---
 
-[Завантажити для Windows](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [Збирання з вихідного коду](docs/BUILD.uk.md) · [Сторонні компоненти](docs/COMPONENTS.uk.md) · [Повідомити про помилку](https://github.com/corpsense/saygoose/issues) · [English](README.md)
+[Завантажити для Windows](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [Збирання з вихідного коду](docs/BUILD.uk.md) · [Сторонні компоненти](docs/COMPONENTS.uk.md) · [Повідомити про помилку](https://github.com/corpsense/saygoose/issues) · [English](README.md)
 
 [Попередні версії](https://github.com/corpsense/saygoose/releases)

@@ -54,8 +54,10 @@ class Flow(Hub):
         self.pipe.preview.connect(self.preview)
         self.keys = native.Hotkeys(self.hotkey)
         try:
-            self.keys.bind(self.store.cfg)
+            self.keys.bind(self.store.cfg, check_cancel=True)
         except ValueError as e:
+            self.shortcut_error = str(e)
+            self.navigate(0)
             self.notify(str(e))
         self.click_timer = QTimer(self)
         self.click_timer.setTimerType(Qt.PreciseTimer)
@@ -392,6 +394,8 @@ class Flow(Hub):
 
     def prepare_model(self):
         self.status = self.t("Подготовка модели…", "Warming up…")
+        if self.current == 0:
+            self.engine_label.setText(self.status)
         self.warming_cfg = self.dictation_cfg()
         self.pipe.warm(self.warming_cfg)
 
@@ -400,6 +404,11 @@ class Flow(Hub):
             return
         self.warming_cfg = None
         cfg = effective(cfg)
+        if result.startswith(("Model error · ", "Ошибка модели · ")):
+            result = self.t(
+                "Не удалось запустить модель. Откройте «Модель» и проверьте загрузку или выберите другую.",
+                "Couldn’t load the model. Open Model to check the download or select another.",
+            )
         if result in ("CPU", "CUDA"):
             result = models.label(cfg["model"]) + "  ·  " + result
             if cfg["model"] == models.GIGA and cfg["review"]:
@@ -471,6 +480,14 @@ class Flow(Hub):
         if action in ("cancel", "release") or QApplication.activeModalWidget():
             return
         self.delivery_id += 1
+        # Never turn an unattended practice dialog into a regular recording.
+        if self.practice is not None:
+            if action == "repeat" or not self.practice_ready():
+                self.overlay.display("error", cfg, self.t(
+                    "Сначала закройте пробу", "Close practice first"
+                ))
+                return
+            cfg["audio"] = cfg["history"] = False
         if action == "repeat":
             if self.private:
                 self.overlay.display("error", cfg, self.t("Повтор отключён", "Repeat disabled"))
@@ -484,13 +501,12 @@ class Flow(Hub):
             self.overlay.display("error", cfg, self.t("Загрузите модель", "Download a model"))
             return
         s = Session(action, cfg, self.store.terms("dict"), self.store.terms("snippet"))
-        s.practice = bool(
-            self.practice is not None
-            and self.practice_input.hasFocus()
-            and self.practice.isActiveWindow()
-        )
+        # Focus can sit on Clear or Latency after keyboard navigation. The
+        # whole active practice window is private, not just its text editor.
+        s.practice = self.practice is not None
         if s.practice:
-            s.cfg["audio"] = s.cfg["history"] = False
+            self.practice_input.setFocus()
+            self.practice_metrics.setText(self.practice_notice())
         self.active = s
         self.idle.stop()
         self.keys.register("cancel")
@@ -518,7 +534,21 @@ class Flow(Hub):
         s.capture.finish()
         self.restore_volume()
         self.overlay.display("processing", s.cfg)
+        if s.practice and self.practice:
+            self.practice_metrics.setText(self.t("Распознаём речь…", "Transcribing…"))
+            QTimer.singleShot(2500, self, lambda: self.slow_practice(s))
         self.resolve_field(s)
+
+    def slow_practice(self, session):
+        if self.active is not session or not self.practice or not session.practice:
+            return
+        msg = self.t("Распознавание ещё идёт.", "Still transcribing.")
+        if self.pipe.speech.device == "CPU" and session.cfg["model"] in ("turbo", "large-v3"):
+            msg += self.t(
+                " На процессоре это может занять несколько секунд. Для скорости попробуйте Whisper Tiny.",
+                " This can take several seconds on CPU. For faster dictation, try Whisper Tiny.",
+            )
+        self.practice_metrics.setText(msg)
 
     def resolve_field(self, s, initial=None, attempt=0):
         if self.active is not s:
@@ -644,6 +674,8 @@ class Flow(Hub):
         self.delivery_id += 1
         self.focus_guard.stop()
         if self.active:
+            if getattr(self.active, "practice", False) and self.practice:
+                self.practice_metrics.setText(self.practice_notice())
             self.active.capture.finish(True)
             self.active.destination_ready.set()
         self.active = None
@@ -658,6 +690,13 @@ class Flow(Hub):
         mic = msg.startswith("mic:")
         if mic:
             msg = self.t("Микрофон недоступен", "Microphone unavailable")
+        if s.practice and self.practice:
+            self.practice_metrics.setText(
+                self.t(
+                    "Проверьте микрофон и доступ к нему в Windows. Закройте пробу и откройте «Микрофон».",
+                    "Check your microphone and Windows permissions. Close practice and open Microphone.",
+                ) if mic else msg
+            )
         self.overlay.display("unavailable" if mic else "error", s.cfg, msg)
 
     def done(self, s, data, modifier_deadline=None):
@@ -697,13 +736,18 @@ class Flow(Hub):
             )
         data["elapsed"] = 1000 * (time.perf_counter() - s.capture.released)
         if s.practice:
-            if self.practice and self.practice_input.hasFocus():
+            if self.practice_ready() and self.practice_input.hasFocus():
                 self.practice_input.insertPlainText(data["text"])
                 self.practice_step(s.mode)
                 s.stamp("insert")
                 self.measure(s)
                 self.overlay.display("success", self.store.cfg, self.t("Готово", "Done"))
             else:
+                if self.practice:
+                    self.practice_metrics.setText(self.t(
+                        "Фокус изменился. Вернитесь в поле и повторите фразу.",
+                        "Focus changed. Return to the practice field and try again.",
+                    ))
                 self.overlay.display("error", s.cfg, self.t("Поле изменилось", "Focus changed"))
             return
         saved = False
@@ -780,7 +824,7 @@ class Flow(Hub):
             return
         self.samples.append({**m, "practice": s.practice})
         self.samples = self.samples[-200:]
-        if self.practice is not None:
+        if s.practice and self.practice is not None:
             recent = [
                 item["insert"] - item["release"]
                 for item in self.samples

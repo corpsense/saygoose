@@ -20,9 +20,9 @@
   Comece a falar, mude de janela e solte as teclas.<br>O SayGoose transcreve a fala no seu PC e insere o texto onde estiver o cursor.
 </p>
 
-<a href="https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="SayGoose 3.0.0 para Windows"></a>
+<a href="https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="SayGoose 3.0.1 para Windows"></a>
 
-[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
+[SayGoose 3.0.1 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
 
 <p align="center">
   <a href="#migration">Atualizar</a> &nbsp; · &nbsp;
@@ -47,7 +47,7 @@ Na versão 2.10.0, abra **Settings → Updates → Check now**. Seus ajustes, hi
 
 O instalador para Windows não tem assinatura Authenticode. O aplicativo verifica a assinatura do manifesto de atualização.
 
-[SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGoose-press.zip)
 
 <a id="start"></a>
 
@@ -55,7 +55,7 @@ O instalador para Windows não tem assinatura Authenticode. O aplicativo verific
 
 ![Setup · Windows](docs/images/saygoose/setup.png)
 
-1. [Baixe o SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe). Mantenha **High accuracy** com Whisper Turbo (cerca de 1,83 GB) ou escolha **Fast** com Tiny para um PC mais lento (cerca de 283 MB). Clique em **Install**.
+1. [Baixe o SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe). Mantenha **High accuracy** com Whisper Turbo (cerca de 1,83 GB) ou escolha **Fast** com Tiny para um PC mais lento (cerca de 283 MB). Clique em **Install**.
 2. Clique em **Open SayGoose** e em **Try dictating**. Já dá para ditar offline. O SayGoose detecta automaticamente o idioma falado.
 3. Abra o Bloco de Notas, segure <kbd>Ctrl</kbd> + <kbd>Win</kbd>, diga uma frase e solte as teclas. O SayGoose insere o texto para você revisar antes de enviar.
 
@@ -74,10 +74,10 @@ O instalador não tem assinatura digital. Abra o PowerShell na pasta de download
 Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 ```
 
-Hash SHA-256 esperado para a versão 3.0.0
+Hash SHA-256 esperado para a versão 3.0.1
 
 ```text
-C9679E3352D73F79941A0F9DE5EFD7171DA92EB8291B43607D67226163157D4F
+2F23AC628D1048B7AEAB0E10446A4A5106C19F95A8154692F2390B10F63AB897
 ```
 
 Se o valor for diferente, não execute o arquivo. Baixe outra cópia deste repositório.
@@ -112,6 +112,10 @@ Se o valor for diferente, não execute o arquivo. Baixe outra cópia deste repos
 No **Windows Terminal** ou no **console clássico do Windows**, dê foco à área de entrada antes de parar a gravação. O SayGoose digita uma linha sem pressionar Enter nem alterar a área de transferência. Confira o comando antes de executá-lo.
 
 No terminal, quebras de linha, tabulações e caracteres de controle viram espaços. O histórico mantém a formatação original. Evite ditar dados sigilosos. Para o Windows, um pedido de senha no terminal pode parecer uma entrada comum.
+
+## Novidades da versão 3.0.1
+
+As frases de teste não vão para o histórico nem para outros aplicativos, mesmo quando você usa Tab para selecionar um botão. O instalador usa um caminho temporário mais curto para verificar os arquivos.
 
 ## Novidades da versão 3.0.0
 
@@ -161,7 +165,7 @@ Em **Settings → Dictation**, escolha um modelo local e clique em **Download**.
 
 ## Atualizações automáticas
 
-**Usa a versão 2.0.3 ou anterior?** Encerre o aplicativo pela bandeja e [instale a versão 3.0.0](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) uma vez para ativar as atualizações automáticas.
+**Usa a versão 2.0.3 ou anterior?** Encerre o aplicativo pela bandeja e [instale a versão 3.0.1](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) uma vez para ativar as atualizações automáticas.
 
 Desde a versão 2.0.4, o app instalado consulta o GitHub ao iniciar e uma vez por dia. O SayGoose verifica uma lista assinada e baixa em segundo plano só os arquivos alterados do app. A verificação não envia gravações, transcrições nem entradas do dicionário. O ditado local funciona offline.
 
@@ -193,6 +197,6 @@ Consulte **History** e confira se o campo é editável. O SayGoose restringe a i
 
 ---
 
-[Baixar para Windows](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [Compilar o código-fonte](docs/BUILD.pt-BR.md) · [Componentes de terceiros](docs/COMPONENTS.pt-BR.md) · [Relatar um erro](https://github.com/corpsense/saygoose/issues) · [English](README.md)
+[Baixar para Windows](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [Compilar o código-fonte](docs/BUILD.pt-BR.md) · [Componentes de terceiros](docs/COMPONENTS.pt-BR.md) · [Relatar um erro](https://github.com/corpsense/saygoose/issues) · [English](README.md)
 
 [Versões anteriores](https://github.com/corpsense/saygoose/releases)

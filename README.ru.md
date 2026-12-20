@@ -16,9 +16,9 @@
 
 **Офлайн-диктовка для Windows.** Зажмите сочетание клавиш, произнесите фразу и отпустите клавиши. Пока говорите, можно переключать окна. Текст появится там, где стоит курсор.
 
-<a href="https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="Скачать SayGoose 3.0.0 для Windows"></a>
+<a href="https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="Скачать SayGoose 3.0.1 для Windows"></a>
 
-[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
+[SayGoose 3.0.1 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
 
 <p align="center">
   <a href="#migration">Обновление</a> &nbsp; · &nbsp;
@@ -43,7 +43,7 @@
 
 Установщик для Windows не подписан Authenticode. Приложение проверяет подпись манифеста обновлений.
 
-[SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGoose-press.zip)
 
 <a id="start"></a>
 
@@ -51,7 +51,7 @@
 
 ![Setup · Windows](docs/images/saygoose/setup.png)
 
-1. [Скачайте установщик](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe). Для русского интерфейса выберите **Русский**. Оставьте **Высокая точность** с Whisper Turbo (около 1,83 ГБ) или выберите **Быстрый режим** с Tiny для слабого ПК (около 283 МБ). Нажмите **Установить**.
+1. [Скачайте установщик](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe). Для русского интерфейса выберите **Русский**. Оставьте **Высокая точность** с Whisper Turbo (около 1,83 ГБ) или выберите **Быстрый режим** с Tiny для слабого ПК (около 283 МБ). Нажмите **Установить**.
 2. Запустите **SayGoose** из меню «Пуск». Нажмите **Пробная диктовка**, чтобы проверить микрофон и увидеть результат внутри приложения.
 3. Откройте Блокнот. Удерживайте <kbd>Ctrl</kbd> + <kbd>Win</kbd>, произнесите фразу и отпустите клавиши. Проверьте текст перед отправкой. SayGoose сам не нажимает Enter.
 
@@ -70,10 +70,10 @@
 Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 ```
 
-Контрольная сумма версии 3.0.0
+Контрольная сумма версии 3.0.1
 
 ```text
-C9679E3352D73F79941A0F9DE5EFD7171DA92EB8291B43607D67226163157D4F
+2F23AC628D1048B7AEAB0E10446A4A5106C19F95A8154692F2390B10F63AB897
 ```
 
 Если сумма отличается, не запускайте файл. Скачайте его заново из этого репозитория.
@@ -108,6 +108,10 @@ C9679E3352D73F79941A0F9DE5EFD7171DA92EB8291B43607D67226163157D4F
 В **Windows Terminal** или **классической консоли Windows** выберите нужную панель перед остановкой записи. SayGoose вводит одну строку без нажатия Enter и без изменения буфера обмена. Проверьте текст перед выполнением команды.
 
 В консоли переносы строк, табуляция и управляющие символы заменяются пробелами. В истории сохраняется исходное форматирование. Не диктуйте секреты. Запрос пароля в терминале может выглядеть для Windows как обычный ввод.
+
+## Новое в 3.0.1
+
+Пробная фраза не попадает в историю или другое приложение, даже если клавишей Tab выбрать кнопку. Для проверки файлов установщик использует более короткий временный путь.
 
 ## Новое в 3.0.0
 
@@ -159,7 +163,7 @@ C9679E3352D73F79941A0F9DE5EFD7171DA92EB8291B43607D67226163157D4F
 
 ## Автоматические обновления
 
-**Установлена 2.0.3 или более ранняя версия?** Выйдите из приложения через трей и один раз [установите 3.0.0](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe), чтобы включить автообновления.
+**Установлена 2.0.3 или более ранняя версия?** Выйдите из приложения через трей и один раз [установите 3.0.1](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe), чтобы включить автообновления.
 
 Начиная с 2.0.4 установленная программа проверяет GitHub при запуске и раз в сутки. SayGoose проверяет подпись списка файлов и в фоне скачивает только изменившиеся файлы приложения. Записи, текст и словарь при этом никуда не отправляются. Локальная диктовка работает и без интернета.
 
@@ -191,6 +195,6 @@ C9679E3352D73F79941A0F9DE5EFD7171DA92EB8291B43607D67226163157D4F
 
 ---
 
-[Скачать для Windows](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [Собрать из исходников](docs/BUILD.ru.md) · [Сторонние компоненты](docs/COMPONENTS.ru.md) · [Сообщить об ошибке](https://github.com/corpsense/saygoose/issues) · [English](README.md)
+[Скачать для Windows](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [Собрать из исходников](docs/BUILD.ru.md) · [Сторонние компоненты](docs/COMPONENTS.ru.md) · [Сообщить об ошибке](https://github.com/corpsense/saygoose/issues) · [English](README.md)
 
 [Предыдущие версии](https://github.com/corpsense/saygoose/releases)

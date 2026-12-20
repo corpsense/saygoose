@@ -7,7 +7,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 import psutil
-from PySide6.QtCore import QEasingCurve, QIODevice, QPropertyAnimation, QSaveFile, QSize, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QEasingCurve, QIODevice, QPropertyAnimation, QSaveFile, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -62,6 +62,7 @@ class Hub(QMainWindow):
         self.home_dirty = False
         self.current = 0
         self.practice = None
+        self.shortcut_error = ""
         self.samples = []
         self.status = "…"
         self.tray = QSystemTrayIcon(tray_icon(panel_is_light()), self)
@@ -409,6 +410,7 @@ class Hub(QMainWindow):
         dlg = Settings(self, section)
         before = self.store.cfg.copy()
         if dlg.exec():
+            self.shortcut_error = ""
             self.update_preferences(before)
             if any(
                 self.store.cfg[k] != before[k]
@@ -442,6 +444,10 @@ class Hub(QMainWindow):
         self.home_dirty = False
         cfg = self.dictation_cfg()
         any_history = bool(self.store.records(limit=1))
+        missing = cfg["engine"] == "local" and not models.ready(effective(cfg)["model"])
+        unbound = bool(self.shortcut_error or not (cfg["hold"] or cfg["toggle"]))
+        can_try = not missing and not unbound
+        first_run = not any_history and not self.private
         self.body.addLayout(
             row(
                 label(
@@ -453,14 +459,22 @@ class Hub(QMainWindow):
                 None,
                 button(
                     self.t("Пробная диктовка", "Try dictating"), self.practice_window, "primary"
-                ),
+                ) if can_try and not first_run else None,
             )
         )
         top = layout(vertical=False, gap=20)
         col = layout(gap=16)
-        local = cfg["engine"] == "local"
-        missing = local and not models.ready(effective(cfg)["model"])
-        if self.private and not missing:
+        if unbound:
+            banner = Banner(
+                self.t("Настройте клавишу записи", "Set a recording shortcut"),
+                self.shortcut_error or self.t(
+                    "Выберите клавишу для удержания или записи без рук.",
+                    "Choose a shortcut for hold-to-talk or hands-free dictation.",
+                ),
+                self.t("Настроить клавиши", "Edit shortcuts"),
+                lambda: self.settings(4),
+            )
+        elif self.private and not missing:
             banner = Banner(
                 self.t("Инкогнито до выхода", "Incognito until quit"),
                 self.t(
@@ -472,10 +486,10 @@ class Hub(QMainWindow):
             )
         elif missing:
             banner = Banner(
-                self.t("Выберите модель", "Choose a model"),
+                self.t("Настройте распознавание", "Set up dictation"),
                 self.t(
-                    "Для диктовки без интернета загрузите Whisper.",
-                    "Download Whisper to dictate offline.",
+                    "Загрузите модель один раз, чтобы диктовать без интернета.",
+                    "Download a model once to dictate offline on this computer.",
                 ),
                 self.t("Выбрать модель", "Choose model"),
                 lambda: self.settings(2),
@@ -490,14 +504,9 @@ class Hub(QMainWindow):
             )
             if not cfg["hold"]:
                 toggle = cfg["toggle"]
-                if toggle:
-                    title = self.t(f"Нажмите {toggle} и говорите", f"Press {toggle} to dictate")
-                    desc = self.t("Выберите поле и нажмите ещё раз для вставки.",
-                                  "Choose a field and press again to insert.")
-                else:
-                    title = self.t("Назначьте клавишу для записи", "Set a recording shortcut")
-                    desc = self.t("Выберите удержание или старт и стоп.",
-                                  "Choose hold to talk or hands-free.")
+                title = self.t(f"Нажмите {toggle} и говорите", f"Press {toggle} to dictate")
+                desc = self.t("Выберите поле и нажмите ещё раз для вставки.",
+                              "Choose a field and press again to insert.")
             elif native.is_modifier_pair(cfg["hold"]):
                 pair = cfg["hold"].replace("+", " + ")
                 desc = self.t(
@@ -505,7 +514,10 @@ class Hub(QMainWindow):
                     f"Choose a field and release to insert. Double-tap {pair} for hands-free. Press once more to finish.",
                 )
             banner = Banner(
-                title, desc, self.t("Настроить клавиши", "Edit shortcuts"), lambda: self.settings(4)
+                title, desc,
+                self.t("Пробная диктовка", "Try dictating") if first_run
+                else self.t("Настроить клавиши", "Edit shortcuts"),
+                self.practice_window if first_run else lambda: self.settings(4),
             )
         col.addWidget(banner)
         setup = panel()
@@ -523,11 +535,16 @@ class Hub(QMainWindow):
         lines.addLayout(
             row(
                 (label(mic, "", True), 1),
-                button(self.t("Проверить", "Test"), lambda: self.settings(1), "flat"),
+                button(
+                    self.t("Микрофон", "Microphone") if available else self.t("Выбрать", "Choose"),
+                    lambda: self.settings(1), "flat",
+                    self.t("Выбрать и проверить микрофон", "Choose and test your microphone"),
+                ),
             )
         )
         lines.addWidget(panel("line"))
-        self.engine_label = label(self.status, "muted", True)
+        status = self.t("Модель не загружена", "No model downloaded") if missing else self.status
+        self.engine_label = label(status, "muted", True)
         lines.addLayout(
             row(
                 (self.engine_label, 1),
@@ -551,6 +568,31 @@ class Hub(QMainWindow):
         stats = panel("stats")
         stats.setMinimumWidth(185)
         right = layout(stats, pad=20, gap=6)
+        if first_run and unbound:
+            self.body.addLayout(top)
+            return
+        if first_run:
+            right.addWidget(label(self.t("КЛАВИШИ", "SHORTCUTS"), "section"))
+            for key, ru, en in (
+                ("hold", "Удерживать для записи", "Hold to talk"),
+                ("toggle", "Начать и остановить", "Start or stop"),
+                ("cancel", "Отменить диктовку", "Cancel dictation"),
+            ):
+                if cfg[key] and not self.shortcut_error:
+                    right.addStretch()
+                    right.addWidget(label(cfg[key].replace("+", " + "), "title", True))
+                    right.addWidget(label(self.t(ru, en), "muted", True))
+            right.addStretch()
+            right.addWidget(button(self.t("Изменить", "Edit shortcuts"), lambda: self.settings(4),
+                                   "flat", self.t("Изменить клавиши", "Edit shortcuts")))
+            top.addWidget(stats, 3)
+            self.body.addLayout(top)
+            if can_try:
+                self.body.addWidget(label(self.t(
+                    "В пробном окне можно тренироваться без сохранения фраз в истории.",
+                    "Try a phrase in the practice window. It won’t be saved to your history.",
+                ), "muted", True))
+            return
         self.period = Choice()
         self.period.setAccessibleName(self.t("Период статистики", "Statistics period"))
         for days, ru, en in (
@@ -628,8 +670,8 @@ class Hub(QMainWindow):
                      if hold and (toggle or pair)
                      else self.t("Проба завершена", "Practice complete"))
             hint = self.t(
-                "Теперь попробуйте в другом приложении. Выберите поле до конца диктовки.",
-                "Try another app next. Choose a text field before you stop dictating.",
+                "Закройте пробу и выберите поле в другом приложении. Повторите диктовку там.",
+                "Close practice, select a field in another app and dictate there.",
             )
         if cancel and (hold or toggle):
             hint += self.t(f" Для отмены нажмите {cancel}.", f" Press {cancel} to cancel.")
@@ -638,11 +680,23 @@ class Hub(QMainWindow):
 
     def practice_window(self):
         if self.practice is not None:
-            self.practice.show()
+            self.practice.showNormal()
             self.practice.activateWindow()
             return
+        if self.active:
+            self.notify(self.t("Сначала завершите запись", "Finish dictation first"))
+            return
+        cfg = self.dictation_cfg()
+        if self.shortcut_error or not (cfg["hold"] or cfg["toggle"]):
+            self.settings(4)
+            return
+        if cfg["engine"] == "local" and not models.ready(effective(cfg)["model"]):
+            self.settings(2)
+            return
+        self.abort()  # Disarm pending field selection, repeat retries and double taps.
         d = QDialog(self)
         self.practice = d
+        d.installEventFilter(self)
         d.resize(620, 430)
         d.setWindowTitle(self.t("Пробная диктовка", "Try dictating"))
         box = layout(d, pad=24, gap=15)
@@ -660,17 +714,14 @@ class Hub(QMainWindow):
         )
         box.addWidget(self.practice_input)
         self.practice_metrics = label(
-            self.t(
-                "Пробные фразы не записываются в историю.",
-                "Practice phrases are excluded from history.",
-            ),
+            self.practice_notice(),
             "muted",
             True,
         )
         box.addWidget(self.practice_metrics)
         box.addLayout(
             row(
-                button(self.t("Очистить", "Clear"), self.practice_input.clear),
+                button(self.t("Очистить", "Clear"), self.clear_practice),
                 button(self.t("Задержки", "Latency"), self.latency_window, "flat"),
                 None,
                 button(self.t("Готово", "Done"), d.close, "primary"),
@@ -678,6 +729,36 @@ class Hub(QMainWindow):
         )
         d.finished.connect(self.end_practice)
         d.show()
+        self.practice_input.setFocus()
+
+    def practice_ready(self):
+        d = self.practice
+        return d is not None and d.isVisible() and not d.isMinimized() and d.isActiveWindow()
+
+    def eventFilter(self, obj, event):
+        if obj is self.practice and (
+            event.type() == QEvent.Hide
+            or (event.type() == QEvent.WindowStateChange and obj.isMinimized())
+        ):
+            self.cancel_practice()
+        return super().eventFilter(obj, event)
+
+    def practice_notice(self):
+        cfg = self.dictation_cfg()
+        if cfg["engine"] != "local" or cfg["edit"] == "openai":
+            return self.t(
+                "Включена облачная обработка. Пробные фразы не сохраняются в истории.",
+                "Cloud processing is on. Practice phrases are excluded from history.",
+            )
+        return self.t(
+            "Пробные фразы не записываются в историю.",
+            "Practice phrases are excluded from history.",
+        )
+
+    def clear_practice(self):
+        self.cancel_practice()
+        self.practice_input.clear()
+        self.practice_metrics.setText(self.practice_notice())
         self.practice_input.setFocus()
 
     def latency_window(self):
@@ -761,11 +842,15 @@ class Hub(QMainWindow):
         d.exec()
         d.deleteLater()
 
-    def end_practice(self, *args):
+    def cancel_practice(self):
+        self.last_tap = None
         if self.active and getattr(self.active, "practice", False):
             self.abort()
             self.overlay.hide()
             self.overlay.clock.stop()
+
+    def end_practice(self, *args):
+        self.cancel_practice()
         self.practice.deleteLater()
         self.practice = None
 
