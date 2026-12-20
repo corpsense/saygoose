@@ -1,6 +1,6 @@
 [English](performance.md) · [Русский](performance.ru.md) · [Українська](performance.uk.md) · [Deutsch](performance.de.md) · **Português (Brasil)** · [Español](performance.es.md)
 
-# Flow 2.6.0 · Reconhecimento de fala local
+# 2.6.0 · Reconhecimento de fala local
 
 18 de dezembro de 2026. Windows x64, Ryzen 7 7700, 16 processadores lógicos. GigaAM v4 na CPU, perfil Balanced. Usamos os dez clipes mais curtos de 92 amostras locais de teste do FLEURS ru_ru. Cada clipe rodou em um novo processo com aquecimento, uma decodificação inicial e três repetições do mesmo áudio. O cache de arquivos do Windows não foi limpo.
 

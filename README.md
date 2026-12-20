@@ -16,12 +16,12 @@
 
 **Offline voice typing for Windows.** Hold a shortcut, speak, then release to paste your words at the cursor. Switch windows while you talk. Review the text before sending.
 
-<a href="https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="Download SayGoose 3.0.0 for Windows"></a>
+<a href="https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="Download SayGoose 3.0.0 for Windows"></a>
 
-[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
+[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
 
 <p align="center">
-  <a href="#migration">Upgrading from Flow</a> &nbsp; · &nbsp;
+  <a href="#migration">Update an existing installation</a> &nbsp; · &nbsp;
   <a href="#start">Get started</a> &nbsp; · &nbsp;
   <a href="#keys">Shortcuts</a> &nbsp; · &nbsp;
   <a href="#models">Models</a> &nbsp; · &nbsp;
@@ -33,17 +33,17 @@
 
 Practice session with synthetic speech. SayGoose recognises the audio on this PC and inserts the result. [MP4 · 9 s](docs/media/SayGoose.mp4)
 
-[Compare tools](docs/choose.md) · [Benchmarks](docs/performance.md) · [Press kit](docs/press/README.md) · [Feedback or bug report](https://github.com/corpsense/whisper_local/issues/new/choose)
+[Compare tools](docs/choose.md) · [Benchmarks](docs/performance.md) · [Press kit](docs/press/README.md) · [Feedback or bug report](https://github.com/corpsense/saygoose/issues/new/choose)
 
 <a id="migration"></a>
 
-## Flow is now SayGoose.
+## Upgrading to SayGoose
 
-Already using Flow 2.10.0? Go to **Settings → Updates → Check now**. Install the update, or quit from the tray when prompted. Your settings, history, shortcuts, dictionary, snippets and downloaded models stay in place. To refresh the Windows shortcut and app name, quit Flow and run the new installer over it. Choose the model you already have and leave **Apply this mode to my existing dictation settings** off.
+Already using version 2.10.0? Go to **Settings → Updates → Check now**. Install the update, or quit from the tray when prompted. Your settings, history, shortcuts, dictionary, snippets and downloaded models stay in place. To refresh the Windows shortcut and app name, quit the app and run the new installer over it. Choose the model you already have and leave **Apply this mode to my existing dictation settings** off.
 
 The Windows installer has no Authenticode signature. The app verifies the signature on each update manifest.
 
-[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGoose-press.zip)
 
 <a id="start"></a>
 
@@ -51,7 +51,7 @@ The Windows installer has no Authenticode signature. The app verifies the signat
 
 ![Setup · Windows](docs/images/saygoose/setup.png)
 
-1. [Download SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe). Keep **High accuracy** with Whisper Turbo (about 1.83 GB), or choose **Fast** with Tiny for a slower PC (about 283 MB). Click **Install**.
+1. [Download SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe). Keep **High accuracy** with Whisper Turbo (about 1.83 GB), or choose **Fast** with Tiny for a slower PC (about 283 MB). Click **Install**.
 2. Click **Open SayGoose** and choose **Try dictating**. You can now dictate offline in English. SayGoose detects the spoken language automatically.
 3. Open Notepad, hold <kbd>Ctrl</kbd> + <kbd>Win</kbd>, say a sentence and release the keys. SayGoose pastes the text and leaves it for you to review before sending.
 
@@ -111,7 +111,7 @@ Line breaks, tabs and control characters become spaces in the terminal. History 
 
 ## New in 3.0.0
 
-- Flow is now SayGoose. Your shortcuts, dictionary, models and history stay in place.
+- Your shortcuts, dictionary, models and history stay in place.
 - The goose moves its beak with your voice. In **Settings → Widget**, turn off the motion or hide the goose.
 
 ![SayGoose · Widget](docs/images/widget-en.png)
@@ -157,7 +157,7 @@ Go to **Settings → Dictation**, choose a local model and click **Download**. E
 
 ## Automatic updates
 
-**Using 2.0.3 or earlier?** Quit Flow from the tray, then [install 3.0.0](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) once to enable automatic updates.
+**Using 2.0.3 or earlier?** Quit the app from the tray, then [install 3.0.0](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) once to enable automatic updates.
 
 Starting with 2.0.4, installed copies check GitHub at startup and once a day. SayGoose verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
 
@@ -176,7 +176,7 @@ Under **Settings → Updates**, turn off **Install on quit** for notifications o
 
 ## Privacy and local storage
 
-**Local only** is on by default. SayGoose keeps text history for 30 days and leaves audio storage off. You can change both in **Settings → Privacy**. Models and user data live in `%LOCALAPPDATA%\FlowVoice`.
+**Local only** is on by default. SayGoose keeps text history for 30 days and leaves audio storage off. You can change both in **Settings → Privacy**. Models and user data are stored on this PC.
 
 Cloud transcription and editing are optional. If you enable cloud processing and supply your own OpenAI API key, SayGoose sends the relevant audio or text to OpenAI. Windows Credential Manager stores your key.
 
@@ -189,137 +189,6 @@ Check **History** and make sure the selected field is editable. SayGoose restric
 
 ---
 
-[Download for Windows](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [Build from source](docs/BUILD.md) · [Third-party components](docs/COMPONENTS.md) · [Report an issue](https://github.com/corpsense/whisper_local/issues) · [Русский](README.ru.md)
+[Download for Windows](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe) · [Build from source](docs/BUILD.md) · [Third-party components](docs/COMPONENTS.md) · [Report an issue](https://github.com/corpsense/saygoose/issues) · [Русский](README.ru.md)
 
-<details>
-<summary>Flow release history</summary>
-
-## New in 2.10.0
-
-- The new Settings layout puts shortcuts, microphone selection and dictation language within easy reach. Test your microphone right beside the device picker.
-- Speech models have short descriptions. Hardware controls and memory options are under **Dictation → Advanced**.
-- Preview the recording widget’s size and position before saving. Use ↑ and ↓ to change sections, Tab to enter one, and Ctrl+S to save.
-- This update keeps your model, shortcuts, dictionary and history. No new model download is required.
-
-## New in 2.9.1
-
-- Record Ctrl + Alt or any pair of Ctrl, Alt, Shift and Win by releasing the keys. A third key is optional.
-- With a pair assigned to Hold to talk, hold for a short phrase or double-tap for hands-free recording. Press the pair once more to finish. Use left Alt for Ctrl + Alt to avoid AltGr.
-
-## New in 2.9.0
-
-- New installations default to High accuracy with Whisper Turbo for multilingual dictation. Setup downloads only one model. Fast with Tiny remains available for less powerful PCs.
-- Without CUDA, your installed Turbo model runs on the CPU even when Small or Tiny is also present. Recognition can take several seconds. NVIDIA acceleration remains optional.
-- Updates keep your saved model and skip model downloads. To switch from Small, open **Settings → Dictation → Speech model → Whisper Turbo**, choose **Download** if needed (about 1.62 GB), then **Save**.
-
-## New in 2.8.1
-
-- Transcription settings open on the same local model shown on Home. When Flow automatically uses Small or Tiny without CUDA, a note explains which model you saved.
-- Saving other settings keeps your original model preference. To keep using the current model even with CUDA, select it in the list and choose **Save**.
-- Removed the extra mode panel from settings. Setup choices and automatic language detection are unchanged.
-
-## New in 2.8.0
-
-- New installations default to Mixed languages with Whisper Small. Fast uses Whisper Tiny for slower PCs. Both detect the spoken language automatically and transcribe without translation.
-- Setup explains the download size and when NVIDIA acceleration helps. CUDA stays off by default.
-- Updates keep your preferences and skip model downloads. To switch, open **Settings → Dictation → Speech model → Whisper Small**, click **Download** if needed (about 486 MB) and choose **Save**.
-- Without CUDA, Auto prefers an installed Small over Tiny for saved Turbo and Large v3 profiles. Explicit CPU selections are respected.
-- Flow now waits for held keys to be released even after a slow transcription.
-
-## New in 2.7.1
-
-- Flow checks for the installed CUDA libraries before trying NVIDIA acceleration. CPU-only setups skip the GPU probe, even on PCs with an NVIDIA card.
-- Without CUDA, Auto uses an installed Whisper Tiny when an older profile selects Turbo or Large v3. This also covers a saved CUDA setting. Your model preference stays intact.
-- To run the selected model on the CPU regardless of speed, choose **Settings → Dictation → Advanced → Hardware → CPU**. No additional downloads are required for this update.
-
-## New in 2.7.0
-
-- Setup and new profiles start in English. Select Russian in Setup or switch languages later in Settings.
-- Whisper Tiny is ready for offline English dictation after setup. The base download is about 283 MB. GigaAM is available separately for Russian.
-- Updates keep your interface language and installed models. If you previously used GigaAM, choose **Settings → Dictation → Whisper Tiny**, download it and save to dictate in English.
-
-## New in 2.6.1
-
-- The network installer supports `--silent`. Quit Flow from the tray first. This installs the CPU build for the current user without opening Flow.
-- Windows now displays the installed version and publisher. Existing users can run the new installer once to add these details.
-- New recognition benchmarks, press resources and feedback forms are available.
-
-## New in 2.6.0
-
-- Choose a single key or a combination in **Settings → Shortcuts**. Letters, digits, Space, arrows, function keys and individual modifiers are supported. Windows may reserve some keys. A global shortcut can prevent typing that key in other apps.
-- Click **×** beside any action and save to disable it. You can clear all four shortcuts. Clearing Cancel also disables Esc during recording and while waiting to paste.
-- Hold a lone Ctrl, Shift, Alt or Win for about 160 ms without further input to dictate. Other actions fire on release. The original Ctrl + Win hold and double-tap gestures still work.
-
-## New in 2.5.0
-
-- Installed copies show a small update card above Incognito in the sidebar. Choose **Update now** to verify the files, install and restart Flow. Closing the card hides that version until the next launch. Automatic installation on quit follows your settings.
-- Flow now marks Ctrl + Win as a shortcut to reduce accidental Start menu activation when you release Win. Both Windows keys are supported. Windows accessibility settings stay unchanged.
-
-## New in 2.4.0
-
-- If no field is selected when you stop, you can click a field during transcription. If insertion fails, Flow waits up to 30 seconds for a click in an editable field. Switching windows alone won’t insert text.
-- A successful insertion, Esc or a new dictation ends the wait. History follows your settings. Incognito and practice sessions never queue text. Before entering secrets in a terminal, cancel the prompt with Esc. Terminals may not report password prompts to Windows.
-- Flow retries temporary Windows accessibility failures and allows up to three seconds for shortcut keys to be released.
-
-## New in 2.3.7
-
-- Keyboard focus follows the selected Settings page. Tab now moves out of multiline fields. Windows accessibility tools can identify the microphone meter, API key field and editors.
-- Flow releases closed history, dictionary, snippet and app profile dialogs. Opening Flow a second time shows the tray hint in your selected language.
-
-## New in 2.3.6
-
-Fresh installations skip unused Qt development tools and Qt Quick components. In our Windows x64 check, the base app took **452 MB before first launch**, excluding models. Setup still downloads the same verified packages. App updates leave your installed libraries and models in place.
-
-## New in 2.3.5
-
-Flow retries an interrupted update request once. If GitHub serves a file from an older release, Flow requests it again using the expected SHA-256 from the signed manifest. If verification still fails, your current version stays active.
-
-## New in 2.3.4
-
-- Reconnected a microphone? Go to **Settings → Audio → Refresh devices**. Flow keeps the selected input even when it’s temporarily unavailable. Leaving Audio stops the microphone test.
-- When Windows signals sleep, Flow cancels the current dictation. Start a new one with your shortcut after waking up.
-- If a disconnected audio output can’t restore its volume immediately, Flow retries for up to 15 seconds while running. Your manual volume changes take priority.
-
-## New in 2.3.3
-
-- Moving your dictionary to another PC keeps the same pronunciation priority. If an export fails, your previous JSON file stays intact.
-- Editing an entry can no longer silently replace a different dictionary entry or snippet. You can still confirm a merge when importing.
-- App-specific replacements accept names like `Code.exe`. A trailing comma no longer makes a rule apply when app context is off.
-
-## New in 2.3.2
-
-- Flow watches the selected field after recording stops. If it detects a change within the same window, it skips the paste even if you return to the original field.
-- Clipboard restoration checks for a newer copy. Standard Windows multiline Edit controls with vertical scrolling can receive text directly when the clipboard contains an image or file list. Other unsupported targets may skip the paste.
-- Local formatting now protects dictionary spellings, links, email addresses and inline code. A Russian negative statement like “В пятницу нет в наличии бумаги” keeps its date.
-
-## New in 2.3.1
-
-Long links and app names now fit in History, Dictionary and Snippets. In a narrow window, the middle of a long link is shortened on screen. Copy in History still gives you the full text.
-
-Fixed saving and clearing an optional OpenAI API key in Windows Credential Manager. Local dictation works without a key.
-
-## New in 2.3
-
-**Uninstall from Windows.** Quit Flow from the tray, open Settings → Apps, find Flow and select Uninstall. By default, your settings, history, dictionary, OpenAI key and models stay on the PC. To delete them too, select the checkbox and confirm a second time. Other user files and backup folders from prior installations stay on disk.
-
-Setup 2.3 or later registers the Windows uninstall entry. If you received the app update through the built-in channel from an older installation, run the new installer once to add that entry.
-
-## New in 2.2.1
-
-- Flow can type into Chrome `contenteditable` blocks when Windows confirms a writable text range. Password, read-only and focus checks stay in place.
-- Open **Settings → Updates** to restore the previous version. The option appears after an update when an installed copy can verify its previous files on disk. Confirm, then reopen Flow. Your settings, history, dictionary and models stay in place. Automatic installation turns off until you enable it again.
-
-## New in 2.2
-
-- Open **Settings → Dictation → Advanced → Check my PC** for an estimate based on available memory, CUDA support, language and installed models. No downloads. Choose Apply, review the settings and save. Use Whisper for English.
-- Enable app context in Privacy and choose Local rules under **AI processing**. In **Application rules**, select single-line text, skip the automatic final period or keep just your dictionary and snippets. Exact snippet matches retain their formatting.
-- Setup retries interrupted package ranges within the current installation and checks SHA-256. Internet access is still required during setup.
-
-## New in 2.1
-
-- Practice short phrases and hands-free recording in two steps. The overlay shows the actual stop shortcut, including custom bindings.
-- Filter Home statistics by today, 7 days, 30 days or all saved history.
-- Turn on **Game mode** from the tray or General settings. The overlay updates at up to 15 fps. Flow unloads the model after 30 seconds idle, even in Always ready. The next dictation may take longer.
-- Turn on **Incognito** in the sidebar or tray until you switch it off or quit. It requires an installed local model. Flow keeps these dictations out of cloud processing, history, audio storage and repeat. Text goes directly to the target in one line without using the clipboard. **If no eligible field is focused when you stop, the text cannot be recovered.** Previous history stays available. The destination app can still save text.
-
-</details>
+[Earlier releases](https://github.com/corpsense/saygoose/releases)

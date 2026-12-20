@@ -2,7 +2,7 @@
 param([ValidateSet("clean","upgrade")][string]$Scenario)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
-    $env:GITHUB_REPOSITORY -ne 'corpsense/whisper_local' -or !$Scenario -or $env:FLOW_HOME) {
+    $env:GITHUB_REPOSITORY -ne 'corpsense/saygoose' -or !$Scenario -or $env:FLOW_HOME) {
     throw 'Disposable Windows runner required'
 }
 $base = "$env:LOCALAPPDATA\Programs\FlowVoice"
@@ -42,7 +42,7 @@ $compat = "$PWD\download\FlowSetup.exe"
 if ((Get-FileHash $setup).Hash -ne (Get-FileHash $compat).Hash) {throw 'Aliases differ'}
 if ($Scenario -eq 'upgrade') {
     $old = "$env:RUNNER_TEMP\Flow210.exe"
-    curl.exe --retry 3 -fsSL "https://github.com/corpsense/whisper_local/releases/download/v2.10.0/FlowSetup.exe" -o $old
+    curl.exe --retry 3 -fsSL "https://github.com/corpsense/saygoose/releases/download/v2.10.0/FlowSetup.exe" -o $old
     if ($LASTEXITCODE -or (Get-FileHash $old).Hash -ne '59ED0DE30E3617D3542CCC65CBF465C63B8F03CAC11900D538BE7F69534F3B5A') {throw 'Wrong baseline'}
     Invoke-VerifiedProcess $old '--silent'
     Test-MenuEntry Flow

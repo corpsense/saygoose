@@ -1,6 +1,6 @@
 [English](performance.md) · [Русский](performance.ru.md) · [Українська](performance.uk.md) · **Deutsch** · [Português (Brasil)](performance.pt-BR.md) · [Español](performance.es.md)
 
-# Flow 2.6.0 · Lokale Spracherkennung
+# 2.6.0 · Lokale Spracherkennung
 
 18. Dezember 2026. Windows x64, Ryzen 7 7700, 16 logische Prozessoren. GigaAM v4 auf der CPU, Profil Balanced. Getestet wurden die zehn kürzesten von 92 lokalen FLEURS-ru_ru-Testaufnahmen. Jede lief in einem eigenen Prozess mit Aufwärmphase, erster Dekodierung und drei Wiederholungen derselben Aufnahme. Der Windows-Dateicache wurde nicht geleert.
 

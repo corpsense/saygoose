@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   windows:
-    if: github.repository == 'corpsense/whisper_local' && startsWith(github.ref_name, 'release/saygoose-')
+    if: github.repository == 'corpsense/saygoose' && startsWith(github.ref_name, 'release/saygoose-')
     runs-on: windows-2022
     timeout-minutes: 30
     strategy:
@@ -36,7 +36,7 @@ jobs:
           .\tests\windows_release.ps1 -Scenario $env:SCENARIO
 
   publish:
-    if: github.repository == 'corpsense/whisper_local' && startsWith(github.ref_name, 'publish/saygoose-')
+    if: github.repository == 'corpsense/saygoose' && startsWith(github.ref_name, 'publish/saygoose-')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency: saygoose-release
@@ -79,7 +79,7 @@ jobs:
             exit 1
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "SayGoose $version · Flow is now SayGoose" --notes-file "$notes" \
+            --title "SayGoose $version" --notes-file "$notes" \
             SayGooseSetup.exe SHA256SUMS.txt SayGoose-press.zip
           mkdir check
           gh api "$repo/releases?per_page=50" |

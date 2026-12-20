@@ -8,13 +8,13 @@ Setup opens in English with optional Russian. High accuracy (Whisper Turbo) down
 
 **20-second demo.** Open Notepad. Hold Ctrl + Win and say “Remind me to check the mockups tomorrow at ten.” Click a blank line and release the keys. Show the real recognition time. Use a demo profile with no private information.
 
-[GitHub](https://github.com/corpsense/whisper_local) · [Windows](https://github.com/corpsense/whisper_local/releases/latest) · [Project feedback](https://github.com/corpsense/whisper_local/issues/new/choose)
+[GitHub](https://github.com/corpsense/saygoose) · [Windows](https://github.com/corpsense/saygoose/releases/latest) · [Project feedback](https://github.com/corpsense/saygoose/issues/new/choose)
 
 - [Logo · SVG](saygoose-light.svg) · [SVG ◐](saygoose-dark.svg)
 - [Light theme · PNG](../images/light-en.png)
 - [Dark theme · PNG](../images/dark-en.png)
 - [Video · MP4, 9 s](../media/SayGoose.mp4)
-- [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
+- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGoose-press.zip)
 - [GIF](../media/SayGoose.gif)
 
 [Back to SayGoose](../../README.md)

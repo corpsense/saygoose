@@ -11,7 +11,7 @@ internal static class UninstallDialogProbe {
     static int Main(string[] args) {
         if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
             Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true" ||
-            Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") != "corpsense/whisper_local" ||
+            Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") != "corpsense/saygoose" ||
             args.Length != 1) return 2;
 
         string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);

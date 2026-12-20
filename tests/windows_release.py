@@ -10,7 +10,7 @@ from pathlib import Path
 if not (
     os.environ.get("GITHUB_ACTIONS") == "true"
     and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
-    and os.environ.get("GITHUB_REPOSITORY") == "corpsense/whisper_local"
+    and os.environ.get("GITHUB_REPOSITORY") == "corpsense/saygoose"
     and sys.platform == "win32"
     and __debug__
 ):

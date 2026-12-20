@@ -8,13 +8,13 @@ El instalador se abre en inglés y permite elegir ruso. High accuracy (Whisper T
 
 **Demostración de 20 segundos.** Abre el Bloc de notas. Mantén pulsadas Ctrl + Win y di «Recuérdame revisar los diseños mañana a las diez». Haz clic en una línea vacía y suelta las teclas. Muestra el tiempo real de reconocimiento. Usa un perfil de demostración sin datos personales.
 
-[GitHub](https://github.com/corpsense/whisper_local) · [Windows](https://github.com/corpsense/whisper_local/releases/latest) · [Comentarios sobre el proyecto](https://github.com/corpsense/whisper_local/issues/new/choose)
+[GitHub](https://github.com/corpsense/saygoose) · [Windows](https://github.com/corpsense/saygoose/releases/latest) · [Comentarios sobre el proyecto](https://github.com/corpsense/saygoose/issues/new/choose)
 
 - [Logotipo · SVG](saygoose-light.svg) · [SVG ◐](saygoose-dark.svg)
 - [Tema claro · PNG](../images/light-en.png)
 - [Tema oscuro · PNG](../images/dark-en.png)
 - [Vídeo · MP4, 9 s](../media/SayGoose.mp4)
-- [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
+- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGoose-press.zip)
 - [GIF](../media/SayGoose.gif)
 
 [Volver a SayGoose](../../README.es.md)
