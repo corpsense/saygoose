@@ -72,18 +72,33 @@ if ($Scenario -eq 'upgrade') {
     $key = Get-ItemPropertyValue $uninstall UninstallString
     if ($key -ne ('"'+$launcher+'" --uninstall')) {throw 'Bad uninstaller command'}
     Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+    $launcherHash=(Get-FileHash -LiteralPath $launcher).Hash
+    $verifiedId=$null
     Start-Process -FilePath $launcher -ArgumentList '--uninstall' -WindowStyle Hidden
     foreach($button in @('Uninstall SayGoose','OK')){
         $clicked=$false
         for($i=0;$i -lt 120 -and !$clicked;$i++){
             Start-Sleep -Milliseconds 250
-            foreach($helper in Get-Process -Name 'FlowRemove-*' -ErrorAction SilentlyContinue){
-                if (!$helper.MainWindowHandle -or [IO.Path]::GetDirectoryName($helper.Path) -ne $env:TEMP.TrimEnd('\')) { continue }
-                $window=[Windows.Automation.AutomationElement]::FromHandle($helper.MainWindowHandle)
-                $filter=New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty,$button)
+            if (!$verifiedId) {
+                foreach($helper in Get-Process -Name 'FlowRemove-*' -ErrorAction SilentlyContinue){
+                    # Windows may expand the DOS short path for TEMP. Match the exact launcher bytes.
+                    if ($helper.Path -and (Get-FileHash -LiteralPath $helper.Path).Hash -eq $launcherHash) {
+                        $verifiedId=[int]$helper.Id
+                        Write-Output 'PASS uninstaller image'
+                        break
+                    }
+                }
+            }
+            if (!$verifiedId) {continue}
+            $pidFilter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$verifiedId)
+            $windows=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,$pidFilter)
+            foreach($window in $windows){
+                if ($i % 20 -eq 1) {Write-Output ("Uninstaller dialog " + $window.Current.Name)}
+                $filter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$button)
                 $el=$window.FindFirst([Windows.Automation.TreeScope]::Descendants,$filter)
-                if($el){
+                if ($el -and $el.Current.IsEnabled) {
                     $el.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+                    Write-Output "PASS $button"
                     $clicked=$true
                     break
                 }
