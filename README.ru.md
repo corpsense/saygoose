@@ -16,13 +16,12 @@
 
 **Офлайн-диктовка для Windows.** Зажмите сочетание клавиш, произнесите фразу и отпустите клавиши. Пока говорите, можно переключать окна. Текст появится там, где стоит курсор.
 
-> **Flow теперь называется SayGoose.** [Flow → SayGoose](#migration)
-
 <a href="https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="Скачать SayGoose 3.0.0 для Windows"></a>
 
-[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · <code>saygoose.com</code> · [MIT](LICENSE)
+[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
 
 <p align="center">
+  <a href="#migration">Переход с Flow</a> &nbsp; · &nbsp;
   <a href="#start">Установка</a> &nbsp; · &nbsp;
   <a href="#keys">Горячие клавиши</a> &nbsp; · &nbsp;
   <a href="#models">Модели</a> &nbsp; · &nbsp;
@@ -55,6 +54,8 @@
 1. [Скачайте установщик](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe). Для русского интерфейса выберите **Русский**. Оставьте **Высокая точность** с Whisper Turbo (около 1,83 ГБ) или выберите **Быстрый режим** с Tiny для слабого ПК (около 283 МБ). Нажмите **Установить**.
 2. Запустите **SayGoose** из меню «Пуск». Нажмите **Пробная диктовка**, чтобы проверить микрофон и увидеть результат внутри приложения.
 3. Откройте Блокнот. Удерживайте <kbd>Ctrl</kbd> + <kbd>Win</kbd>, произнесите фразу и отпустите клавиши. Проверьте текст перед отправкой. SayGoose сам не нажимает Enter.
+
+Если на процессоре распознавание занимает много времени, попробуйте **Быстрый режим**. Если звука нет, выберите микрофон в разделе **Настройки → Звук** и запустите проверку.
 
 Установщик скачивает одну выбранную модель и компоненты с Python.org, PyPI и Hugging Face. CUDA ускоряет распознавание на совместимых видеокартах NVIDIA и добавляет около 1,5 ГБ. Если сомневаетесь, оставьте галочку снятой. Оба режима работают на процессоре без интернета после установки.
 

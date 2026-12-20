@@ -13,12 +13,14 @@ py -3.12 installer\build.py
 Get-FileHash download\SayGooseSetup.exe -Algorithm SHA256
 ```
 
+A compilação também gera uma cópia idêntica com o nome antigo para testes de compatibilidade. Apenas SayGooseSetup.exe é publicado.
+
 A compilação sobrescreve `download\SayGooseSetup.exe`. Ao publicar uma versão, atualize o SHA-256 em todas as traduções do README e no original. Os carimbos de data e hora podem variar entre compilações.
 
 ## Como funciona a instalação
 
 - [build.py](../installer/build.py) compila o [inicializador](../installer/Launcher.cs), reúne os arquivos listados explicitamente em `app/` e incorpora o pacote ao [instalador](../installer/Setup.cs).
-- O instalador verifica o SHA-256 do Python integrado. [bootstrap.py](../installer/bootstrap.py) baixa os pacotes de [wheels.json](../installer/wheels.json), confere o SHA-256 e usa [runtime_layout.py](../installer/runtime_layout.py) para extrair Qt Widgets, SVG, traduções e plugins de plataforma do wheel da versão fixada do PySide6. As demais bibliotecas são instaladas offline a partir dos wheels baixados. A pasta temporária do pip é removida. Ao atualizar o PySide6, confira a estrutura do wheel e teste os dois instaladores.
+- O instalador verifica o SHA-256 do Python integrado. [bootstrap.py](../installer/bootstrap.py) baixa os pacotes de [wheels.json](../installer/wheels.json), confere o SHA-256 e usa [runtime_layout.py](../installer/runtime_layout.py) para extrair Qt Widgets, SVG, traduções e plugins de plataforma do wheel da versão fixada do PySide6. As demais bibliotecas são instaladas offline a partir dos wheels baixados. A pasta temporária do pip é removida. Ao atualizar o PySide6, confira a estrutura do wheel e teste os dois modos de reconhecimento no instalador.
 - O SayGoose verifica todos os arquivos do modelo (cinco para Whisper Turbo, quatro para Tiny) pela revisão fixada e pelos hashes SHA-256. O instalador inicia em inglês. Escolher russo define a interface do novo perfil. O SayGoose é instalado em `%LOCALAPPDATA%\Programs\FlowVoice`, com configurações e modelos em `%LOCALAPPDATA%\FlowVoice`. Encerre o SayGoose pela bandeja antes de reinstalar. A pasta anterior fica ao lado da nova com o sufixo `-previous`.
 
 ## Verificação

@@ -13,12 +13,14 @@ py -3.12 installer\build.py
 Get-FileHash download\SayGooseSetup.exe -Algorithm SHA256
 ```
 
+The build creates a byte-identical copy under the old filename for compatibility tests. Only SayGooseSetup.exe is published.
+
 The build overwrites `download\SayGooseSetup.exe`. Update the SHA-256 digest in all six language versions of the README when publishing a new version. Timestamps can differ across builds.
 
 ## How setup works
 
 - [build.py](../installer/build.py) compiles the [launcher](../installer/Launcher.cs), collects the files listed explicitly under `app/` and embeds the archive in the [installer](../installer/Setup.cs).
-- The installer verifies the SHA-256 digest of embedded Python. [bootstrap.py](../installer/bootstrap.py) downloads the packages listed in [wheels.json](../installer/wheels.json), verifies their SHA-256 digests and uses [runtime_layout.py](../installer/runtime_layout.py) to unpack Qt Widgets, SVG, translations and platform plugins from the pinned PySide6 wheel. Other libraries are installed offline from the downloaded wheels. The temporary pip directory is discarded. Review the wheel layout and test both installers when updating PySide6.
+- The installer verifies the SHA-256 digest of embedded Python. [bootstrap.py](../installer/bootstrap.py) downloads the packages listed in [wheels.json](../installer/wheels.json), verifies their SHA-256 digests and uses [runtime_layout.py](../installer/runtime_layout.py) to unpack Qt Widgets, SVG, translations and platform plugins from the pinned PySide6 wheel. Other libraries are installed offline from the downloaded wheels. The temporary pip directory is discarded. Review the wheel layout and test both recognition modes in the installer when updating PySide6.
 - SayGoose checks all files of the selected model (five for Whisper Turbo, four for Tiny) against a pinned revision and SHA-256 digests. Setup defaults to English. Choosing Russian sets the interface for a new profile. Setup installs SayGoose in `%LOCALAPPDATA%\Programs\FlowVoice` and stores settings and models separately in `%LOCALAPPDATA%\FlowVoice`. Quit SayGoose from the tray before reinstalling. The previous application directory stays alongside the new one with a `-previous` suffix.
 
 ## Verification

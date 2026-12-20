@@ -13,12 +13,14 @@ py -3.12 installer\build.py
 Get-FileHash download\SayGooseSetup.exe -Algorithm SHA256
 ```
 
+Для перевірки сумісності збірка створює ідентичну копію зі старою назвою. У релізі публікується лише SayGooseSetup.exe.
+
 Збирання перезаписує `download\SayGooseSetup.exe`. Перед випуском оновіть SHA-256 у всіх мовних версіях README. Часові позначки збірок можуть різнитися.
 
 ## Як працює інсталятор
 
 - [build.py](../installer/build.py) компілює [модуль запуску](../installer/Launcher.cs), збирає явно перелічені файли з `app/` і вбудовує архів в [інсталятор](../installer/Setup.cs).
-- Інсталятор перевіряє SHA-256 вбудованого Python. [bootstrap.py](../installer/bootstrap.py) завантажує пакети з [wheels.json](../installer/wheels.json), перевіряє SHA-256 і за допомогою [runtime_layout.py](../installer/runtime_layout.py) розпаковує Qt Widgets, SVG, переклади й платформні модулі з пакета wheel зафіксованої версії PySide6. Решта бібліотек встановлюється офлайн із завантажених wheel. Тимчасовий каталог pip видаляється. Оновлюючи PySide6, перевірте структуру wheel і обидва інсталятори.
+- Інсталятор перевіряє SHA-256 вбудованого Python. [bootstrap.py](../installer/bootstrap.py) завантажує пакети з [wheels.json](../installer/wheels.json), перевіряє SHA-256 і за допомогою [runtime_layout.py](../installer/runtime_layout.py) розпаковує Qt Widgets, SVG, переклади й платформні модулі з пакета wheel зафіксованої версії PySide6. Решта бібліотек встановлюється офлайн із завантажених wheel. Тимчасовий каталог pip видаляється. Оновлюючи PySide6, перевірте структуру wheel і обидва режими розпізнавання в інсталяторі.
 - SayGoose перевіряє всі файли моделі (п’ять для Whisper Turbo, чотири для Tiny) за фіксованою ревізією та SHA-256. Типова мова інсталятора — англійська. Вибір російської задає інтерфейс нового профілю. Програма встановлюється в `%LOCALAPPDATA%\Programs\FlowVoice`, налаштування й моделі зберігаються в `%LOCALAPPDATA%\FlowVoice`. Перед повторним встановленням вийдіть із SayGoose через трей. Попередня папка програми залишається поруч із суфіксом `-previous`.
 
 ## Перевірка

@@ -13,12 +13,14 @@ py -3.12 installer\build.py
 Get-FileHash download\SayGooseSetup.exe -Algorithm SHA256
 ```
 
+La compilación también genera una copia idéntica con el nombre anterior para pruebas de compatibilidad. Solo se publica SayGooseSetup.exe.
+
 La compilación sobrescribe `download\SayGooseSetup.exe`. Al publicar una versión, actualiza el SHA-256 en todos los idiomas del README. Las marcas de tiempo pueden variar entre compilaciones.
 
 ## Cómo funciona la instalación
 
 - [build.py](../installer/build.py) compila el [lanzador](../installer/Launcher.cs), reúne los archivos enumerados explícitamente en `app/` e integra el paquete en el [instalador](../installer/Setup.cs).
-- El instalador verifica el SHA-256 de Python integrado. [bootstrap.py](../installer/bootstrap.py) descarga los paquetes de [wheels.json](../installer/wheels.json), comprueba los SHA-256 y usa [runtime_layout.py](../installer/runtime_layout.py) para extraer Qt Widgets, SVG, traducciones y complementos de plataforma del wheel de la versión fijada de PySide6. Las demás bibliotecas se instalan sin conexión desde los wheels descargados. Se elimina la carpeta temporal de pip. Al actualizar PySide6, revisa la estructura del wheel y prueba ambos instaladores.
+- El instalador verifica el SHA-256 de Python integrado. [bootstrap.py](../installer/bootstrap.py) descarga los paquetes de [wheels.json](../installer/wheels.json), comprueba los SHA-256 y usa [runtime_layout.py](../installer/runtime_layout.py) para extraer Qt Widgets, SVG, traducciones y complementos de plataforma del wheel de la versión fijada de PySide6. Las demás bibliotecas se instalan sin conexión desde los wheels descargados. Se elimina la carpeta temporal de pip. Al actualizar PySide6, revisa la estructura del wheel y prueba los dos modos de reconocimiento en el instalador.
 - SayGoose verifica todos los archivos del modelo (cinco para Whisper Turbo, cuatro para Tiny) según una revisión fija y los valores SHA-256. El instalador se inicia en inglés. Elegir ruso define la interfaz del nuevo perfil. SayGoose se instala en `%LOCALAPPDATA%\Programs\FlowVoice` y guarda ajustes y modelos en `%LOCALAPPDATA%\FlowVoice`. Cierra SayGoose desde la bandeja antes de reinstalar. La carpeta anterior se conserva junto a la nueva con el sufijo `-previous`.
 
 ## Verificación

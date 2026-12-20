@@ -20,13 +20,12 @@
   Почніть говорити, перейдіть до потрібного вікна й відпустіть клавіші.<br>SayGoose розпізнає мовлення на вашому комп’ютері та вставить текст у позицію курсора.
 </p>
 
-> **Flow тепер називається SayGoose.** [Flow → SayGoose](#migration)
-
 <a href="https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="SayGoose 3.0.0 для Windows"></a>
 
-[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · <code>saygoose.com</code> · [MIT](LICENSE)
+[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
 
 <p align="center">
+  <a href="#migration">Перехід із Flow</a> &nbsp; · &nbsp;
   <a href="#start">Перші кроки</a> &nbsp; · &nbsp;
   <a href="#keys">Гарячі клавіші</a> &nbsp; · &nbsp;
   <a href="#models">Моделі</a> &nbsp; · &nbsp;
@@ -59,6 +58,8 @@
 1. [Завантажте SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe). Залиште **High accuracy** з Whisper Turbo (близько 1,83 ГБ) або виберіть **Fast** з Tiny для слабшого комп’ютера (близько 283 МБ). Натисніть **Install**.
 2. Натисніть **Open SayGoose**, потім **Try dictating**. Тепер можна диктувати офлайн. SayGoose автоматично визначає мову.
 3. Відкрийте Блокнот, затисніть <kbd>Ctrl</kbd> + <kbd>Win</kbd>, промовте речення й відпустіть клавіші. SayGoose вставить текст, і ви зможете перевірити його перед надсиланням.
+
+Якщо розпізнавання на процесорі триває надто довго, спробуйте **Fast**. Якщо немає звуку, виберіть мікрофон у **Settings → Audio** та запустіть перевірку.
 
 Інсталятор завантажує одну модель і компоненти з Python.org, PyPI та Hugging Face. CUDA пришвидшує розпізнавання на сумісних відеокартах NVIDIA, але потребує ще близько 1,5 ГБ. Якщо сумніваєтеся, не вмикайте її. Обидва режими працюють офлайн на процесорі.
 

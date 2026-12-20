@@ -16,13 +16,12 @@
 
 **Offline voice typing for Windows.** Hold a shortcut, speak, then release to paste your words at the cursor. Switch windows while you talk. Review the text before sending.
 
-> **Flow is now SayGoose.** [Flow → SayGoose](#migration)
-
 <a href="https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="Download SayGoose 3.0.0 for Windows"></a>
 
-[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · <code>saygoose.com</code> · [MIT](LICENSE)
+[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
 
 <p align="center">
+  <a href="#migration">Upgrading from Flow</a> &nbsp; · &nbsp;
   <a href="#start">Get started</a> &nbsp; · &nbsp;
   <a href="#keys">Shortcuts</a> &nbsp; · &nbsp;
   <a href="#models">Models</a> &nbsp; · &nbsp;
@@ -55,6 +54,8 @@ The Windows installer has no Authenticode signature. The app verifies the signat
 1. [Download SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe). Keep **High accuracy** with Whisper Turbo (about 1.83 GB), or choose **Fast** with Tiny for a slower PC (about 283 MB). Click **Install**.
 2. Click **Open SayGoose** and choose **Try dictating**. You can now dictate offline in English. SayGoose detects the spoken language automatically.
 3. Open Notepad, hold <kbd>Ctrl</kbd> + <kbd>Win</kbd>, say a sentence and release the keys. SayGoose pastes the text and leaves it for you to review before sending.
+
+If dictation is slow on your CPU, try **Fast**. If there is no sound, select your microphone in **Settings → Audio** and run the test.
 
 Setup downloads one model and components from Python.org, PyPI and Hugging Face. CUDA speeds up recognition on compatible NVIDIA graphics cards and adds about 1.5 GB. Leave it off if unsure. Both modes work offline on your CPU after setup.
 

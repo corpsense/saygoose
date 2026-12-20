@@ -20,13 +20,12 @@
   Empieza a hablar, cambia de ventana y suelta las teclas.<br>SayGoose transcribe la voz en tu equipo e inserta el texto donde esté el cursor.
 </p>
 
-> **Flow ahora se llama SayGoose.** [Flow → SayGoose](#migration)
-
 <a href="https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="SayGoose 3.0.0 para Windows"></a>
 
-[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · <code>saygoose.com</code> · [MIT](LICENSE)
+[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
 
 <p align="center">
+  <a href="#migration">Migrar desde Flow</a> &nbsp; · &nbsp;
   <a href="#start">Primeros pasos</a> &nbsp; · &nbsp;
   <a href="#keys">Atajos</a> &nbsp; · &nbsp;
   <a href="#models">Modelos</a> &nbsp; · &nbsp;
@@ -59,6 +58,8 @@ El instalador para Windows no tiene firma Authenticode. La aplicación verifica 
 1. [Descarga SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe). Deja **High accuracy** con Whisper Turbo (unos 1,83 GB) o elige **Fast** con Tiny para equipos menos potentes (unos 283 MB). Pulsa **Install**.
 2. Pulsa **Open SayGoose** y luego **Try dictating**. Ya puedes dictar sin conexión. SayGoose detecta automáticamente el idioma que hablas.
 3. Abre el Bloc de notas, mantén pulsadas <kbd>Ctrl</kbd> + <kbd>Win</kbd>, di una frase y suelta las teclas. SayGoose inserta el texto para que lo revises antes de enviarlo.
+
+Si el reconocimiento en la CPU tarda mucho, prueba **Fast**. Si no hay sonido, selecciona el micrófono en **Settings → Audio** y pruébalo.
 
 El instalador descarga un modelo y componentes de Python.org, PyPI y Hugging Face. CUDA acelera el reconocimiento en tarjetas NVIDIA compatibles y añade unos 1,5 GB a la descarga. Si tienes dudas, déjalo desactivado. Ambos modos funcionan sin conexión en la CPU tras la instalación.
 

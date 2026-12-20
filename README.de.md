@@ -20,13 +20,12 @@
   Sprich los, wechsle das Fenster und lass die Tasten los.<br>SayGoose wandelt deine Sprache direkt auf dem PC in Text um und fügt den Text an der Cursorposition ein.
 </p>
 
-> **Flow heißt jetzt SayGoose.** [Flow → SayGoose](#migration)
-
 <a href="https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="SayGoose 3.0.0 für Windows"></a>
 
-[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · <code>saygoose.com</code> · [MIT](LICENSE)
+[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
 
 <p align="center">
+  <a href="#migration">Umstieg von Flow</a> &nbsp; · &nbsp;
   <a href="#start">Erste Schritte</a> &nbsp; · &nbsp;
   <a href="#keys">Tastenkürzel</a> &nbsp; · &nbsp;
   <a href="#models">Modelle</a> &nbsp; · &nbsp;
@@ -59,6 +58,8 @@ Das Windows-Installationsprogramm hat keine Authenticode-Signatur. Die App prüf
 1. [Lade SayGooseSetup.exe herunter](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe). Lass **High accuracy** mit Whisper Turbo (ca. 1,83 GB) ausgewählt oder wähle für einen langsameren PC **Fast** mit Tiny (ca. 283 MB). Klicke auf **Install**.
 2. Klicke auf **Open SayGoose** und dann auf **Try dictating**. Jetzt kannst du offline diktieren. SayGoose erkennt die gesprochene Sprache automatisch.
 3. Öffne den Windows-Editor, halte <kbd>Ctrl</kbd> + <kbd>Win</kbd> gedrückt, sag einen Satz und lass die Tasten los. SayGoose fügt den Text ein. Du kannst ihn vor dem Senden prüfen.
+
+Bei langsamer CPU-Erkennung hilft der Modus **Fast**. Falls kein Ton ankommt, wähle unter **Settings → Audio** dein Mikrofon aus und teste es.
 
 Das Installationsprogramm lädt ein Modell und Komponenten von Python.org, PyPI und Hugging Face herunter. CUDA beschleunigt die Erkennung auf kompatiblen NVIDIA-Grafikkarten und benötigt zusätzlich ca. 1,5 GB. Lass CUDA im Zweifel aus. Beide Modi funktionieren danach offline auf der CPU.
 

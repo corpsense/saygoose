@@ -13,12 +13,14 @@ py -3.12 installer\build.py
 Get-FileHash download\SayGooseSetup.exe -Algorithm SHA256
 ```
 
+Für Kompatibilitätstests entsteht eine identische Kopie unter dem alten Dateinamen. Veröffentlicht wird nur SayGooseSetup.exe.
+
 Der Build überschreibt `download\SayGooseSetup.exe`. Aktualisiere vor einer Veröffentlichung den SHA-256-Wert in allen Sprachversionen der README. Zeitstempel können je nach Build abweichen.
 
 ## So funktioniert das Setup
 
 - [build.py](../installer/build.py) kompiliert das [Startprogramm](../installer/Launcher.cs), sammelt die ausdrücklich aufgeführten Dateien aus `app/` und bettet das Archiv ins [Installationsprogramm](../installer/Setup.cs) ein.
-- Das Setup prüft den SHA-256-Wert des eingebetteten Python. [bootstrap.py](../installer/bootstrap.py) lädt die Pakete aus [wheels.json](../installer/wheels.json), prüft SHA-256 und entpackt mit [runtime_layout.py](../installer/runtime_layout.py) Qt Widgets, SVG, Übersetzungen und Plattform-Plugins aus dem festgelegten PySide6-Wheel. Weitere Bibliotheken werden offline aus den geladenen Wheels installiert. Das temporäre pip-Verzeichnis wird entfernt. Prüfe bei PySide6-Updates die Wheel-Struktur und teste beide Installer.
+- Das Setup prüft den SHA-256-Wert des eingebetteten Python. [bootstrap.py](../installer/bootstrap.py) lädt die Pakete aus [wheels.json](../installer/wheels.json), prüft SHA-256 und entpackt mit [runtime_layout.py](../installer/runtime_layout.py) Qt Widgets, SVG, Übersetzungen und Plattform-Plugins aus dem festgelegten PySide6-Wheel. Weitere Bibliotheken werden offline aus den geladenen Wheels installiert. Das temporäre pip-Verzeichnis wird entfernt. Prüfe bei PySide6-Updates die Wheel-Struktur und teste beide Erkennungsmodi im Installationsprogramm.
 - SayGoose prüft alle Modelldateien (fünf für Whisper Turbo, vier für Tiny) anhand einer festen Revision und der SHA-256-Werte. Das Setup startet auf Englisch. Die Wahl von Russisch legt die Oberfläche für ein neues Profil fest. SayGoose liegt in `%LOCALAPPDATA%\Programs\FlowVoice`, Einstellungen und Modelle in `%LOCALAPPDATA%\FlowVoice`. Beende SayGoose vor einer Neuinstallation über den Infobereich. Der bisherige Programmordner bleibt daneben mit dem Zusatz `-previous` erhalten.
 
 ## Überprüfung

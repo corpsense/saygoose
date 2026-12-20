@@ -20,13 +20,12 @@
   Comece a falar, mude de janela e solte as teclas.<br>O SayGoose transcreve a fala no seu PC e insere o texto onde estiver o cursor.
 </p>
 
-> **O Flow agora se chama SayGoose.** [Flow → SayGoose](#migration)
-
 <a href="https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="SayGoose 3.0.0 para Windows"></a>
 
-[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · <code>saygoose.com</code> · [MIT](LICENSE)
+[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [saygoose.com](https://saygoose.com) · [MIT](LICENSE)
 
 <p align="center">
+  <a href="#migration">Migração do Flow</a> &nbsp; · &nbsp;
   <a href="#start">Primeiros passos</a> &nbsp; · &nbsp;
   <a href="#keys">Atalhos</a> &nbsp; · &nbsp;
   <a href="#models">Modelos</a> &nbsp; · &nbsp;
@@ -59,6 +58,8 @@ O instalador para Windows não tem assinatura Authenticode. O aplicativo verific
 1. [Baixe o SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe). Mantenha **High accuracy** com Whisper Turbo (cerca de 1,83 GB) ou escolha **Fast** com Tiny para um PC mais lento (cerca de 283 MB). Clique em **Install**.
 2. Clique em **Open SayGoose** e em **Try dictating**. Já dá para ditar offline. O SayGoose detecta automaticamente o idioma falado.
 3. Abra o Bloco de Notas, segure <kbd>Ctrl</kbd> + <kbd>Win</kbd>, diga uma frase e solte as teclas. O SayGoose insere o texto para você revisar antes de enviar.
+
+Se o reconhecimento na CPU demorar muito, experimente **Fast**. Se não houver som, selecione o microfone em **Settings → Audio** e faça o teste.
 
 O instalador baixa um modelo e componentes do Python.org, PyPI e Hugging Face. O CUDA acelera o reconhecimento em placas NVIDIA compatíveis e acrescenta cerca de 1,5 GB ao download. Na dúvida, deixe essa opção desativada. Depois da instalação, os dois modos funcionam offline na CPU.
 
