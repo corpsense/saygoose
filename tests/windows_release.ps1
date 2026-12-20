@@ -71,47 +71,15 @@ if ($Scenario -eq 'upgrade') {
     if ($command -ne ('"'+$base+'\.tools\py\pythonw.exe" "'+$base+'\main.py" --tray')) {throw 'Bad Run command'}
     $key = Get-ItemPropertyValue $uninstall UninstallString
     if ($key -ne ('"'+$launcher+'" --uninstall')) {throw 'Bad uninstaller command'}
-    Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
-    $launcherHash=(Get-FileHash -LiteralPath $launcher).Hash
-    $verifiedId=$null
-    Start-Process -FilePath $launcher -ArgumentList '--uninstall' -WindowStyle Hidden
-    foreach($button in @('Uninstall SayGoose','OK')){
-        $clicked=$false
-        for($i=0;$i -lt 120 -and !$clicked;$i++){
-            Start-Sleep -Milliseconds 250
-            if (!$verifiedId) {
-                foreach($helper in Get-Process -Name 'FlowRemove-*' -ErrorAction SilentlyContinue){
-                    # Windows may expand the DOS short path for TEMP. Match the exact launcher bytes.
-                    if ($helper.Path -and (Get-FileHash -LiteralPath $helper.Path).Hash -eq $launcherHash) {
-                        $verifiedId=[int]$helper.Id
-                        Write-Output 'PASS uninstaller image'
-                        break
-                    }
-                }
-            }
-            if (!$verifiedId) {continue}
-            $pidFilter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty,$verifiedId)
-            $windows=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,$pidFilter)
-            foreach($window in $windows){
-                if ($i % 20 -eq 1) {Write-Output ("Uninstaller dialog " + $window.Current.Name)}
-                # The title bar and the confirmation button both read "Uninstall SayGoose".
-                $byName=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$button)
-                $byType=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button)
-                $filter=[Windows.Automation.AndCondition]::new($byName,$byType)
-                $el=$window.FindFirst([Windows.Automation.TreeScope]::Descendants,$filter)
-                if ($el -and $el.Current.IsEnabled) {
-                    $action=$null
-                    if ($el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$action)) {
-                        $action.Invoke()
-                    } else {throw "Button has no invoke action"}
-                    Write-Output "PASS $button"
-                    $clicked=$true
-                    break
-                }
-            }
-        }
-        if(!$clicked){throw "Missing uninstall button $button"}
-    }
+    # Use the actual installed helper within a WinForms test host inside this disposable VM.
+    $helper=Join-Path $env:RUNNER_TEMP 'FlowRemove-qa.exe'
+    $probe=Join-Path $env:RUNNER_TEMP 'UninstallDialogProbe.exe'
+    Copy-Item -LiteralPath $launcher -Destination $helper
+    if ((Get-FileHash $helper).Hash -ne (Get-FileHash $launcher).Hash) {throw 'Bad helper image'}
+    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 "/out:$probe" "$PSScriptRoot\UninstallDialogProbe.cs"
+    if ($LASTEXITCODE) {throw 'Probe failed to compile'}
+    & $probe $helper
+    if ($LASTEXITCODE) {throw "Uninstall failed with $LASTEXITCODE"}
     Start-Sleep 2
     foreach($path in @($launcher,$uninstall,"$menu\SayGoose.lnk")){
         if(Test-Path -LiteralPath $path){throw "Uninstall left $path"}
