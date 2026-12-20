@@ -94,10 +94,16 @@ if ($Scenario -eq 'upgrade') {
             $windows=[Windows.Automation.AutomationElement]::RootElement.FindAll([Windows.Automation.TreeScope]::Children,$pidFilter)
             foreach($window in $windows){
                 if ($i % 20 -eq 1) {Write-Output ("Uninstaller dialog " + $window.Current.Name)}
-                $filter=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$button)
+                # The title bar and the confirmation button both read "Uninstall SayGoose".
+                $byName=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty,$button)
+                $byType=[Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ControlTypeProperty,[Windows.Automation.ControlType]::Button)
+                $filter=[Windows.Automation.AndCondition]::new($byName,$byType)
                 $el=$window.FindFirst([Windows.Automation.TreeScope]::Descendants,$filter)
                 if ($el -and $el.Current.IsEnabled) {
-                    $el.GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+                    $action=$null
+                    if ($el.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern,[ref]$action)) {
+                        $action.Invoke()
+                    } else {throw "Button has no invoke action"}
                     Write-Output "PASS $button"
                     $clicked=$true
                     break
