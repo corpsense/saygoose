@@ -16,7 +16,7 @@ $python = "$base\.tools\py\python.exe"
 foreach ($path in @($base,$data,"$menu\Flow.lnk","$menu\SayGoose.lnk",$uninstall)) {
     if (Test-Path -LiteralPath $path) { throw "Non-empty VM at $path" }
 }
-if (Get-ItemPropertyValue $run FlowVoice -ErrorAction SilentlyContinue) { throw 'Existing Run entry' }
+if ((Get-ItemProperty -LiteralPath $run -ErrorAction SilentlyContinue).FlowVoice) { throw 'Existing Run entry' }
 $env:PYTHONUTF8='1'
 $env:PYTHONDONTWRITEBYTECODE='1'
 function Invoke-VerifiedProcess($file,$argument) {
@@ -95,7 +95,7 @@ if ($Scenario -eq 'upgrade') {
     foreach($path in @($launcher,$uninstall,"$menu\SayGoose.lnk")){
         if(Test-Path -LiteralPath $path){throw "Uninstall left $path"}
     }
-    if(Get-ItemPropertyValue $run FlowVoice -ErrorAction SilentlyContinue){throw 'Run entry not removed'}
+    if((Get-ItemProperty -LiteralPath $run -ErrorAction SilentlyContinue).FlowVoice){throw 'Run entry not removed'}
     if(!(Test-Path -LiteralPath "$data\flow.sqlite") -or !(Test-Path -LiteralPath "$data\models\turbo\model.bin")){throw 'Data lost'}
     Write-Output 'PASS uninstall with data retention'
 }
