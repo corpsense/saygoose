@@ -23,7 +23,7 @@ class Launcher
             process.WaitForExit();
             return process.ExitCode;
         } catch(Exception e) {
-            MessageBox.Show(e.Message,"Flow");
+            MessageBox.Show(e.Message,"SayGoose");
             return 1;
         }
     }

@@ -29,7 +29,7 @@ import models
 import native
 from engine_host import effective
 from settings import Choice, Settings
-from visual import Banner, button, glyph, label, layout, logo, panel, row, scroll, theme
+from visual import brand_label, panel_is_light, tray_icon, Banner, button, glyph, label, layout, logo, panel, row, scroll, theme
 
 
 def preview_label(text: str, limit: int):
@@ -50,7 +50,7 @@ class Hub(QMainWindow):
     def __init__(self, store):
         super().__init__()
         self.store = store
-        self.setWindowTitle("Flow")
+        self.setWindowTitle("SayGoose")
         self.setWindowIcon(logo())
         self.resize(1138, 750)
         self.setMinimumSize(940, 600)
@@ -64,7 +64,7 @@ class Hub(QMainWindow):
         self.practice = None
         self.samples = []
         self.status = "…"
-        self.tray = QSystemTrayIcon(self.windowIcon(), self)
+        self.tray = QSystemTrayIcon(tray_icon(panel_is_light()), self)
         self.tray.activated.connect(
             lambda reason: (
                 self.open_window()
@@ -72,7 +72,7 @@ class Hub(QMainWindow):
                 else None
             )
         )
-        self.tray.setToolTip("Flow")
+        self.tray.setToolTip("SayGoose")
         self.processed.connect(self.after_process)
         self.build()
         self.meters = {}
@@ -134,7 +134,7 @@ class Hub(QMainWindow):
         self.private_action.setChecked(self.private)
         self.game_action.setChecked(self.store.cfg["game"])
         self.private_button.setChecked(self.private)
-        self.tray.setToolTip("Flow · " + self.private_action.text() if self.private else "Flow")
+        self.tray.setToolTip("SayGoose · " + self.private_action.text() if self.private else "SayGoose")
 
     def toggle_private(self):
         if self.active or self.practice or QApplication.activeModalWidget():
@@ -221,7 +221,14 @@ class Hub(QMainWindow):
     def t(self, ru, en):
         return ru if self.store.cfg["ui"] == "ru" else en
 
+    def changeEvent(self, event):
+        from PySide6.QtCore import QEvent
+        super().changeEvent(event)
+        if hasattr(self, "tray") and event.type() in (QEvent.ThemeChange, QEvent.ApplicationPaletteChange):
+            self.tray.setIcon(tray_icon(panel_is_light()))
+
     def system_theme(self, *args):
+        self.tray.setIcon(tray_icon(panel_is_light()))
         if self.store.cfg["theme"] == "system":
             self.build()
 
@@ -239,9 +246,7 @@ class Hub(QMainWindow):
         aside.setFixedWidth(198)
         left = layout(aside, gap=4)
         left.addSpacing(11)
-        mark = label("")
-        mark.setPixmap(self.windowIcon().pixmap(26, 26))
-        left.addLayout(row(label(" "), mark, label("Flow", "brand"), None))
+        left.addLayout(row(label(" "), brand_label(self.dark), None))
         left.addSpacing(21)
         self.tabs = []
         self.titles = [
@@ -260,7 +265,7 @@ class Hub(QMainWindow):
                     self.toggle_private,
                     "nav",
                     self.t(
-                        "До выхода из Flow, без истории и повтора",
+                        "До выхода из SayGoose, без истории и повтора",
                         "Until quit, no history or repeat",
                     ),
                 )
@@ -285,7 +290,7 @@ class Hub(QMainWindow):
         if hasattr(self, "menu"):
             self.menu.deleteLater()
         self.menu = QMenu(self)
-        self.menu.addAction(self.t("Открыть Flow", "Open Flow"), self.open_window)
+        self.menu.addAction(self.t("Открыть SayGoose", "Open SayGoose"), self.open_window)
         self.private_action = self.menu.addAction(self.t("Инкогнито", "Incognito"))
         self.private_action.setCheckable(True)
         self.private_action.triggered.connect(self.toggle_private)
@@ -334,7 +339,7 @@ class Hub(QMainWindow):
         if not data or data["version"] == self.dismissed_version:
             self.update_card.hide()
             return
-        version = "Flow " + data["version"]
+        version = "SayGoose " + data["version"]
         title = self.offer_title
         title.setText(title.fontMetrics().elidedText(version, Qt.ElideRight, 112))
         title.setToolTip(version)
@@ -353,7 +358,7 @@ class Hub(QMainWindow):
         self.update_button.setEnabled(state != "downloading")
         self.update_button.setToolTip(
             self.t("Открыть страницу проекта", "Open project page") if state == "developer"
-            else self.t("Установить обновление и перезапустить Flow", "Install the update and restart Flow")
+            else self.t("Установить обновление и перезапустить SayGoose", "Install the update and restart SayGoose")
         )
         self.update_card.show()
 
@@ -431,7 +436,7 @@ class Hub(QMainWindow):
 
     def notify(self, msg):
         if self.tray.isVisible():
-            self.tray.showMessage("Flow", msg, QSystemTrayIcon.Information, 3500)
+            self.tray.showMessage("SayGoose", msg, QSystemTrayIcon.Information, 3500)
 
     def home(self):
         self.home_dirty = False
@@ -442,7 +447,7 @@ class Hub(QMainWindow):
                 label(
                     self.t("Диктовка", "Dictation")
                     if any_history or self.private
-                    else self.t("Добро пожаловать в Flow", "Welcome to Flow"),
+                    else self.t("Добро пожаловать в SayGoose", "Welcome to SayGoose"),
                     "title",
                 ),
                 None,
@@ -604,8 +609,8 @@ class Hub(QMainWindow):
         elif hold and "hold" not in self.practiced:
             title = self.t("Короткая фраза", "Short phrase")
             hint = self.t(
-                f"Зажмите {hold}, скажите «Привет, Flow» и отпустите.",
-                f"Hold {hold}, say “Hello, Flow” and release.",
+                f"Зажмите {hold}, скажите «Привет, SayGoose» и отпустите.",
+                f"Hold {hold}, say “Hello, SayGoose” and release.",
             )
         elif (toggle or pair) and "toggle" not in self.practiced:
             title = self.t("Без удержания", "Hands-free")
@@ -679,7 +684,7 @@ class Hub(QMainWindow):
         import numpy as np
 
         d = QDialog(self.practice or self)
-        d.setWindowTitle(self.t("Задержки", "Latency") + " · Flow")
+        d.setWindowTitle(self.t("Задержки", "Latency") + " · SayGoose")
         d.resize(575, min(620, self.screen().availableGeometry().height() - 60))
         box = layout(d, pad=24, gap=15)
         box.addWidget(label(self.t("Скорость диктовки", "Dictation speed"), "title"))
@@ -914,7 +919,7 @@ class Hub(QMainWindow):
     def confirm(self, text):
         return (
             QMessageBox.question(
-                self, "Flow", text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+                self, "SayGoose", text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No
             )
             == QMessageBox.Yes
         )
@@ -1027,7 +1032,7 @@ class Hub(QMainWindow):
             try:
                 self.store.put(kind, [data])
             except ValueError as e:
-                QMessageBox.warning(d, "Flow", str(e))
+                QMessageBox.warning(d, "SayGoose", str(e))
                 return
             d.accept()
 
@@ -1050,7 +1055,7 @@ class Hub(QMainWindow):
 
     def exchange(self, load):
         chooser = QFileDialog.getOpenFileName if load else QFileDialog.getSaveFileName
-        path, _ = chooser(self, "Flow", "dictionary.json", "JSON (*.json)")
+        path, _ = chooser(self, "SayGoose", "dictionary.json", "JSON (*.json)")
         if not path:
             return
         try:
@@ -1084,7 +1089,7 @@ class Hub(QMainWindow):
                     raise OSError()
         except (ValueError, RecursionError):
             QMessageBox.warning(
-                self, "Flow",
+                self, "SayGoose",
                 self.t(
                     "Проверьте формат JSON и записи словаря. Данные не изменены.",
                     "Check the JSON format and dictionary entries. No changes were made.",
@@ -1092,7 +1097,7 @@ class Hub(QMainWindow):
             )
         except (OSError, sqlite3.Error):
             QMessageBox.warning(
-                self, "Flow",
+                self, "SayGoose",
                 self.t(
                     "Не удалось открыть или сохранить словарь. Проверьте доступ к файлу.",
                     "Could not open or save the dictionary. Check file permissions.",

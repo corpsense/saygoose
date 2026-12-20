@@ -27,4 +27,4 @@ The **Transcription** settings page downloads converted [Whisper](https://github
 - [Small](https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120)
 - [Large v3](https://huggingface.co/Systran/faster-whisper-large-v3)
 
-[Back to Flow](../README.md)
+[Back to SayGoose](../README.md)

@@ -1,8 +1,8 @@
 [English](README.md) · [Русский](README.ru.md) · [Українська](README.uk.md) · **Deutsch** · [Português (Brasil)](README.pt-BR.md) · [Español](README.es.md)
 
-# Flow · Pressemappe
+# SayGoose · Pressemappe
 
-**Flow** ist eine kostenlose Open-Source-Diktierapp für Windows 10 und 11 x64. Sprich los, wechsle das Fenster und lass Ctrl + Win los. Flow fügt den Text ein, ohne ihn zu senden. Drücke das Kürzel zweimal, um freihändig zu diktieren.
+**SayGoose** ist eine kostenlose Open-Source-Diktierapp für Windows 10 und 11 x64. Sprich los, wechsle das Fenster und lass Ctrl + Win los. SayGoose fügt den Text ein, ohne ihn zu senden. Drücke das Kürzel zweimal, um freihändig zu diktieren.
 
 Das Setup startet auf Englisch, Russisch ist wählbar. High accuracy (Whisper Turbo) lädt insgesamt etwa 1,83 GB herunter, Fast (Whisper Tiny) etwa 283 MB. Beide funktionieren danach offline. Cloud-Verarbeitung ist optional.
 
@@ -10,11 +10,11 @@ Das Setup startet auf Englisch, Russisch ist wählbar. High accuracy (Whisper Tu
 
 [GitHub](https://github.com/corpsense/whisper_local) · [Windows](https://github.com/corpsense/whisper_local/releases/latest) · [Projektfeedback](https://github.com/corpsense/whisper_local/issues/new/choose)
 
-- [Logo · SVG](flow.svg)
+- [Logo · SVG](saygoose-light.svg) · [SVG ◐](saygoose-dark.svg)
 - [Helles Design · PNG](../images/light-en.png)
 - [Dunkles Design · PNG](../images/dark-en.png)
-- [Video · MP4, 30 s](https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4)
-- [Komplette Pressemappe herunterladen · ZIP](https://github.com/corpsense/whisper_local/releases/download/v2.9.1/Flow-press.zip)
-- [GIF](../media/Flow-Preview.gif)
+- [Video · MP4, 9 s](../media/SayGoose.mp4)
+- [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
+- [GIF](../media/SayGoose.gif)
 
-[Zurück zu Flow](../../README.de.md)
+[Zurück zu SayGoose](../../README.de.md)

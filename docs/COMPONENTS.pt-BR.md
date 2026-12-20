@@ -27,4 +27,4 @@ A página **Transcription** permite baixar modelos [Whisper](https://github.com/
 - [Small](https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120)
 - [Large v3](https://huggingface.co/Systran/faster-whisper-large-v3)
 
-[Voltar ao Flow](../README.pt-BR.md)
+[Voltar ao SayGoose](../README.pt-BR.md)

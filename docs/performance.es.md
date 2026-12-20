@@ -19,4 +19,4 @@ Las primeras pasadas dieron un 2,56 % de error por palabra y un 0,52 % por cará
 
 [Mediciones originales sin audio ni transcripciones](measurements.json)
 
-[Volver a Flow](../README.es.md)
+[Volver a SayGoose](../README.es.md)

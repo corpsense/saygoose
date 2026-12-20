@@ -82,6 +82,7 @@ class Capture:
         self.cancel = threading.Event()
         self.frames = queue.Queue(maxsize=3000)
         self.meter = 0
+        self.meter_at = 0.0
         self.first = None
         self.painted = None
         self.hands_free = False
@@ -102,6 +103,7 @@ class Capture:
             self.error = True
         x = data[:, 0].copy()
         self.meter = float(np.sqrt(np.mean(x * x)))
+        self.meter_at = time.perf_counter()
         try:
             self.frames.put_nowait(x)
         except queue.Full:

@@ -7,24 +7,24 @@
   <a href="README.es.md" title="Español"><img src="docs/images/language-es.svg" width="84" alt="Español"></a>
 </p>
 
-<p align="center">
-  <img src="docs/images/flow.svg" width="100%" alt="Flow">
-</p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/saygoose/dark.png">
+  <img src="docs/images/saygoose/light.png" width="100%" alt="SayGoose. Your voice, in writing.">
+</picture>
+
+# SayGoose
 
 <h3 align="center">Digitação por voz gratuita e de código aberto para Windows</h3>
 
 <p align="center">
-  Comece a falar, mude de janela e solte as teclas.<br>O Flow transcreve a fala no seu PC e insere o texto onde estiver o cursor.
+  Comece a falar, mude de janela e solte as teclas.<br>O SayGoose transcreve a fala no seu PC e insere o texto onde estiver o cursor.
 </p>
 
-<p align="center">
-  <a href="https://github.com/corpsense/whisper_local/releases/download/v2.10.0/FlowSetup.exe"><img width="292" src="docs/images/download-pt-BR.svg" alt="Baixar para Windows x64"></a>
-</p>
+> **O Flow agora se chama SayGoose.** [Flow → SayGoose](#migration)
 
-<p align="center">
-  <b>v2.10.0</b> &nbsp; · &nbsp; Windows 10 / 11 x64 &nbsp; · &nbsp; <a href="https://github.com/corpsense/whisper_local/releases/download/v2.10.0/FlowSetup.exe">FlowSetup.exe</a> · 2 MB &nbsp; · &nbsp; <a href="LICENSE">MIT</a><br>
-  <sub>A instalação e o download dos modelos exigem internet. Depois, dite offline sem conta nem chave de API.</sub>
-</p>
+<a href="https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe"><img width="218" src="docs/images/saygoose/download.png" alt="SayGoose 3.0.0 para Windows"></a>
+
+[SayGoose 3.0.0 · Windows 10 / 11 x64 · 2.10 MiB](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · <code>saygoose.com</code> · [MIT](LICENSE)
 
 <p align="center">
   <a href="#start">Primeiros passos</a> &nbsp; · &nbsp;
@@ -34,21 +34,31 @@
   <a href="docs/BUILD.pt-BR.md">Compilar o código-fonte</a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4"><img src="docs/media/Flow-Preview.gif" width="100%" alt="O Flow em ação. A onda sonora se transforma em uma frase. Em seguida aparecem o dicionário e os trechos de texto."></a>
-  <br>
-  <a href="https://github.com/corpsense/whisper_local/raw/refs/heads/main/docs/media/Flow.mp4"><b>Vídeo completo com som</b></a> &nbsp; · &nbsp; 30 segundos &nbsp; · &nbsp; 1080p60 &nbsp; · &nbsp; MP4 · 12 MB
-</p>
+[![Demonstração com voz sintética e reconhecimento local.](docs/media/SayGoose.gif)](docs/media/SayGoose.mp4)
+
+Demonstração com voz sintética e reconhecimento local. [MP4 · 9 s](docs/media/SayGoose.mp4)
 
 [Comparar ferramentas](docs/choose.pt-BR.md) · [Testes de desempenho](docs/performance.pt-BR.md) · [Kit de imprensa](docs/press/README.pt-BR.md) · [Enviar feedback ou relatar um erro](https://github.com/corpsense/whisper_local/issues/new/choose)
+
+<a id="migration"></a>
+
+## O Flow agora se chama SayGoose.
+
+No Flow 2.10.0, abra **Settings → Updates → Check now**. Seus ajustes, histórico, atalhos, dicionário, trechos e modelos são mantidos. Para atualizar o atalho do Windows, saia do Flow pela bandeja e instale o SayGoose por cima. Escolha o modelo já instalado e deixe desmarcada a opção de aplicar o modo aos ajustes atuais.
+
+Os dois nomes correspondem ao mesmo instalador sem assinatura Authenticode. O aplicativo continua verificando a assinatura do manifesto de atualização.
+
+[SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/FlowSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGoose-press.zip)
 
 <a id="start"></a>
 
 ## Seu primeiro ditado
 
-1. [Baixe o FlowSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v2.10.0/FlowSetup.exe). Mantenha **High accuracy** com Whisper Turbo (cerca de 1,83 GB) ou escolha **Fast** com Tiny para um PC mais lento (cerca de 283 MB). Clique em **Install**.
-2. Clique em **Open Flow** e em **Try dictating**. Já dá para ditar offline. O Flow detecta automaticamente o idioma falado.
-3. Abra o Bloco de Notas, segure <kbd>Ctrl</kbd> + <kbd>Win</kbd>, diga uma frase e solte as teclas. O Flow insere o texto para você revisar antes de enviar.
+![Setup · Windows](docs/images/saygoose/setup.png)
+
+1. [Baixe o SayGooseSetup.exe](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe). Mantenha **High accuracy** com Whisper Turbo (cerca de 1,83 GB) ou escolha **Fast** com Tiny para um PC mais lento (cerca de 283 MB). Clique em **Install**.
+2. Clique em **Open SayGoose** e em **Try dictating**. Já dá para ditar offline. O SayGoose detecta automaticamente o idioma falado.
+3. Abra o Bloco de Notas, segure <kbd>Ctrl</kbd> + <kbd>Win</kbd>, diga uma frase e solte as teclas. O SayGoose insere o texto para você revisar antes de enviar.
 
 O instalador baixa um modelo e componentes do Python.org, PyPI e Hugging Face. O CUDA acelera o reconhecimento em placas NVIDIA compatíveis e acrescenta cerca de 1,5 GB ao download. Na dúvida, deixe essa opção desativada. Depois da instalação, os dois modos funcionam offline na CPU.
 
@@ -60,13 +70,13 @@ A interface está disponível em inglês e russo. Para usar o russo, selecione *
 O instalador não tem assinatura digital. Abra o PowerShell na pasta de downloads e execute o comando abaixo.
 
 ```powershell
-Get-FileHash .\FlowSetup.exe -Algorithm SHA256
+Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 ```
 
-Hash SHA-256 esperado para a versão 2.10.0
+Hash SHA-256 esperado para a versão 3.0.0
 
 ```text
-59ED0DE30E3617D3542CCC65CBF465C63B8F03CAC11900D538BE7F69534F3B5A
+C9679E3352D73F79941A0F9DE5EFD7171DA92EB8291B43607D67226163157D4F
 ```
 
 Se o valor for diferente, não execute o arquivo. Baixe outra cópia deste repositório.
@@ -75,7 +85,7 @@ Se o valor for diferente, não execute o arquivo. Baixe outra cópia deste repos
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark-en.png">
-  <img src="docs/images/light-en.png" alt="Tela inicial do Flow com Whisper Turbo na CPU" width="100%">
+  <img src="docs/images/light-en.png" alt="Tela inicial do SayGoose com Whisper Turbo na CPU" width="100%">
 </picture>
 
 <a id="keys"></a>
@@ -98,9 +108,94 @@ Se o valor for diferente, não execute o arquivo. Baixe outra cópia deste repos
 
 ## Ditado no terminal
 
-No **Windows Terminal** ou no **console clássico do Windows**, dê foco à área de entrada antes de parar a gravação. O Flow digita uma linha sem pressionar Enter nem alterar a área de transferência. Confira o comando antes de executá-lo.
+No **Windows Terminal** ou no **console clássico do Windows**, dê foco à área de entrada antes de parar a gravação. O SayGoose digita uma linha sem pressionar Enter nem alterar a área de transferência. Confira o comando antes de executá-lo.
 
 No terminal, quebras de linha, tabulações e caracteres de controle viram espaços. O histórico mantém a formatação original. Evite ditar dados sigilosos. Para o Windows, um pedido de senha no terminal pode parecer uma entrada comum.
+
+## Novidades da versão 3.0.0
+
+- O Flow agora se chama SayGoose. As configurações e os modelos são mantidos.
+- O ganso mexe o bico quando você fala. Você pode desativar a animação ou ocultar o ganso.
+
+![SayGoose · Widget](docs/images/widget-en.png)
+
+## Personalize o SayGoose
+
+| [Configurações gerais](docs/images/general-en.png) | [Atalhos do teclado](docs/images/keys-en.png) |
+| :---: | :---: |
+| <img src="docs/images/general-en.png" alt="Início automático, bandeja, idioma e tema"> | <img src="docs/images/keys-en.png" alt="Personalização dos atalhos"> |
+
+- **Atalhos.** Clique no campo, pressione as teclas desejadas, solte e salve.
+- **Áudio.** Por padrão, o SayGoose reduz o volume de fundo em 50% durante a gravação e o restaura ao parar.
+- **Dicionário e trechos.** Adicione nomes e termos frequentes. Associe uma frase curta falada a uma resposta longa.
+- **Segundo plano.** Inicie o SayGoose ao entrar no Windows e deixe-o na bandeja. O modo de economia de energia reduz o consumo em repouso.
+- **Aparência.** Escolha o tema [claro](docs/images/light-en.png), [escuro](docs/images/dark-en.png) ou do sistema.
+
+<a id="models"></a>
+
+## Ditado em inglês e russo
+
+O Whisper mantém cada frase no idioma falado. Em **Settings → Dictation**, escolha **Auto · no translation** e mantenha **Detect language after pauses** ativado. Para mudar de idioma na mesma gravação, pause por pouco mais de um segundo entre frases. Mudanças no meio da frase são mais difíceis de detectar.
+
+Ao atualizar da versão 2.0.1 ou anterior, a configuração antiga de russo muda uma vez para Auto. Para fixar o idioma, escolha inglês ou russo novamente e salve.
+
+<details>
+<summary>Mostrar configurações do Whisper</summary>
+
+![Detecção automática de idioma do Whisper](docs/images/transcription-en.png)
+
+</details>
+
+## Escolha do modelo
+
+| Modelo | Indicação | Disponibilidade |
+| :--- | :--- | :--- |
+| **Whisper Tiny** | Mais rápido, menos preciso ao misturar idiomas | Fast · 78 MB |
+| **Whisper Small** | Ditado em vários idiomas | Opcional · 486 MB |
+| **GigaAM v4** | Ditado em russo na CPU | Download opcional |
+| **Whisper Turbo** | Ditado multilíngue | High accuracy · padrão · 1,62 GB |
+| **Whisper Large v3** | Para PCs mais potentes | Opcional · 3,09 GB |
+
+Em **Settings → Dictation**, escolha um modelo local e clique em **Download**. Cada modelo funciona offline após o download. Para acelerar o Whisper em uma GPU NVIDIA compatível, selecione CUDA na instalação. Isso adiciona cerca de 1,5 GB.
+
+## Atualizações automáticas
+
+**Usa a versão 2.0.3 ou anterior?** Encerre o Flow pela bandeja e [instale a versão 3.0.0](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) uma vez para ativar as atualizações automáticas.
+
+Desde a versão 2.0.4, o app instalado consulta o GitHub ao iniciar e uma vez por dia. O SayGoose verifica uma lista assinada e baixa em segundo plano só os arquivos alterados do app. A verificação não envia gravações, transcrições nem entradas do dicionário. O ditado local funciona offline.
+
+Quando a atualização estiver pronta, escolha **Quit** na bandeja. Fechar a janela pode deixar o SayGoose em execução. Ao reabrir, a nova versão mantém configurações, histórico, dicionário e modelos.
+
+Em **Settings → Updates**, desative **Install on quit** para receber só avisos. Desative **Check automatically** para interromper as consultas em segundo plano. **Check now** está sempre disponível.
+
+<details>
+<summary>Mostrar configurações de atualização</summary>
+
+![Preferências de atualização do SayGoose](docs/images/update-en.png)
+
+</details>
+
+<a id="privacy"></a>
+
+## Privacidade e armazenamento local
+
+**Local only** vem ativado. Por padrão, o SayGoose guarda o histórico de texto por 30 dias e não armazena áudio. Altere as duas opções em **Settings → Privacy**. Modelos e dados do usuário ficam em `%LOCALAPPDATA%\FlowVoice`.
+
+Transcrição e edição na nuvem são opcionais. Se você ativá-las com sua própria chave de API da OpenAI, o SayGoose enviará o áudio ou texto correspondente à OpenAI. A chave fica no Gerenciador de Credenciais do Windows.
+
+<details>
+<summary>E se o texto não aparecer?</summary>
+
+Consulte **History** e confira se o campo é editável. O SayGoose restringe a inserção em campos de senha e controles incompatíveis. Enquanto o aviso estiver visível, clique no campo desejado. Depois, use <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F8</kbd> para inserir o último ditado de novo.
+
+</details>
+
+---
+
+[Baixar para Windows](https://github.com/corpsense/whisper_local/releases/download/v3.0.0/SayGooseSetup.exe) · [Compilar o código-fonte](docs/BUILD.pt-BR.md) · [Componentes de terceiros](docs/COMPONENTS.pt-BR.md) · [Relatar um erro](https://github.com/corpsense/whisper_local/issues) · [English](README.md)
+
+<details>
+<summary>Histórico do Flow</summary>
 
 ## Novidades da versão 2.10.0
 
@@ -230,77 +325,4 @@ A partir da versão 2.3, o instalador registra a desinstalação no Windows. Se 
 - Ative **Game mode** na bandeja ou em General. O indicador usa até 15 quadros por segundo. Após 30 segundos sem uso, o Flow libera o modelo mesmo em Always ready. O próximo ditado pode demorar mais.
 - Ative **Incognito** na barra lateral ou bandeja até desativar ou sair. É preciso ter um modelo local instalado. Não há nuvem, histórico, gravação em disco nem repetição. O texto vai direto ao campo em uma linha, sem área de transferência. **Se nenhum campo válido estiver ativo ao parar, não será possível recuperar o texto.** O histórico anterior continua disponível. O app de destino pode salvar o texto.
 
-## Personalize o Flow
-
-| [Configurações gerais](docs/images/general-en.png) | [Atalhos do teclado](docs/images/keys-en.png) |
-| :---: | :---: |
-| <img src="docs/images/general-en.png" alt="Início automático, bandeja, idioma e tema"> | <img src="docs/images/keys-en.png" alt="Personalização dos atalhos"> |
-
-- **Atalhos.** Clique no campo, pressione as teclas desejadas, solte e salve.
-- **Áudio.** Por padrão, o Flow reduz o volume de fundo em 50% durante a gravação e o restaura ao parar.
-- **Dicionário e trechos.** Adicione nomes e termos frequentes. Associe uma frase curta falada a uma resposta longa.
-- **Segundo plano.** Inicie o Flow ao entrar no Windows e deixe-o na bandeja. O modo de economia de energia reduz o consumo em repouso.
-- **Aparência.** Escolha o tema [claro](docs/images/light-en.png), [escuro](docs/images/dark-en.png) ou do sistema.
-
-<a id="models"></a>
-
-## Ditado em inglês e russo
-
-O Whisper mantém cada frase no idioma falado. Em **Settings → Dictation**, escolha **Auto · no translation** e mantenha **Detect language after pauses** ativado. Para mudar de idioma na mesma gravação, pause por pouco mais de um segundo entre frases. Mudanças no meio da frase são mais difíceis de detectar.
-
-Ao atualizar da versão 2.0.1 ou anterior, a configuração antiga de russo muda uma vez para Auto. Para fixar o idioma, escolha inglês ou russo novamente e salve.
-
-<details>
-<summary>Mostrar configurações do Whisper</summary>
-
-![Detecção automática de idioma do Whisper](docs/images/transcription-en.png)
-
 </details>
-
-## Escolha do modelo
-
-| Modelo | Indicação | Disponibilidade |
-| :--- | :--- | :--- |
-| **Whisper Tiny** | Mais rápido, menos preciso ao misturar idiomas | Fast · 78 MB |
-| **Whisper Small** | Ditado em vários idiomas | Opcional · 486 MB |
-| **GigaAM v4** | Ditado em russo na CPU | Download opcional |
-| **Whisper Turbo** | Ditado multilíngue | High accuracy · padrão · 1,62 GB |
-| **Whisper Large v3** | Para PCs mais potentes | Opcional · 3,09 GB |
-
-Em **Settings → Dictation**, escolha um modelo local e clique em **Download**. Cada modelo funciona offline após o download. Para acelerar o Whisper em uma GPU NVIDIA compatível, selecione CUDA na instalação. Isso adiciona cerca de 1,5 GB.
-
-## Atualizações automáticas
-
-**Usa a versão 2.0.3 ou anterior?** Encerre o Flow pela bandeja e [instale a versão 2.10.0](https://github.com/corpsense/whisper_local/releases/download/v2.10.0/FlowSetup.exe) uma vez para ativar as atualizações automáticas.
-
-Desde a versão 2.0.4, o app instalado consulta o GitHub ao iniciar e uma vez por dia. O Flow verifica uma lista assinada e baixa em segundo plano só os arquivos alterados do app. A verificação não envia gravações, transcrições nem entradas do dicionário. O ditado local funciona offline.
-
-Quando a atualização estiver pronta, escolha **Quit** na bandeja. Fechar a janela pode deixar o Flow em execução. Ao reabrir, a nova versão mantém configurações, histórico, dicionário e modelos.
-
-Em **Settings → Updates**, desative **Install on quit** para receber só avisos. Desative **Check automatically** para interromper as consultas em segundo plano. **Check now** está sempre disponível.
-
-<details>
-<summary>Mostrar configurações de atualização</summary>
-
-![Preferências de atualização do Flow](docs/images/update-en.png)
-
-</details>
-
-<a id="privacy"></a>
-
-## Privacidade e armazenamento local
-
-**Local only** vem ativado. Por padrão, o Flow guarda o histórico de texto por 30 dias e não armazena áudio. Altere as duas opções em **Settings → Privacy**. Modelos e dados do usuário ficam em `%LOCALAPPDATA%\FlowVoice`.
-
-Transcrição e edição na nuvem são opcionais. Se você ativá-las com sua própria chave de API da OpenAI, o Flow enviará o áudio ou texto correspondente à OpenAI. A chave fica no Gerenciador de Credenciais do Windows.
-
-<details>
-<summary>E se o texto não aparecer?</summary>
-
-Consulte **History** e confira se o campo é editável. O Flow restringe a inserção em campos de senha e controles incompatíveis. Enquanto o aviso estiver visível, clique no campo desejado. Depois, use <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F8</kbd> para inserir o último ditado de novo.
-
-</details>
-
----
-
-[Baixar para Windows](https://github.com/corpsense/whisper_local/releases/download/v2.10.0/FlowSetup.exe) · [Compilar o código-fonte](docs/BUILD.pt-BR.md) · [Componentes de terceiros](docs/COMPONENTS.pt-BR.md) · [Relatar um erro](https://github.com/corpsense/whisper_local/issues) · [English](README.md)

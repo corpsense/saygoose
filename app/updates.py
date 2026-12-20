@@ -17,7 +17,7 @@ import channel
 from channel import number
 from storage import ROOT
 
-VERSION = "2.10.0"
+VERSION = "3.0.0"
 APP = Path(__file__).resolve().parent
 PUBLIC = channel.BASE / "release.pub"
 INSTALLED = channel.BASE == (Path(os.environ["LOCALAPPDATA"]) / "Programs" / "FlowVoice").resolve()
@@ -159,7 +159,7 @@ def fetch_module(source: str, name: str, item: dict, partial: Path, stop: thread
 
 def stage_files(source, data, stop):
     if not INSTALLED:
-        raise ValueError("Update requires installed Flow")
+        raise ValueError("Update requires installed SayGoose")
     folder = channel.directory(data)
     if folder == APP or folder.resolve() != folder:
         raise ValueError("Invalid staging directory")
@@ -294,7 +294,7 @@ def launch(path, data, automatic):
         raise ValueError("Invalid release")
     if "format" in data:
         if not INSTALLED:
-            raise ValueError("Update requires installed Flow")
+            raise ValueError("Update requires installed SayGoose")
         channel.verify(path, data)
         # Keep at most one previous signed revision. Don't delete a staged
         # upgrade that is being reinstalled after an explicit rollback.

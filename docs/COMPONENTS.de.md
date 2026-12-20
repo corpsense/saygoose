@@ -27,4 +27,4 @@ Unter **Transcription** kannst du konvertierte [Whisper](https://github.com/open
 - [Small](https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120)
 - [Large v3](https://huggingface.co/Systran/faster-whisper-large-v3)
 
-[Zurück zu Flow](../README.de.md)
+[Zurück zu SayGoose](../README.de.md)

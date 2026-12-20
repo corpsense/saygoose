@@ -55,6 +55,8 @@ DEFAULTS = dict(
     position="bottom",
     size=100,
     motion=True,
+    goose=True,
+    goose_motion=True,
     sounds=False,
     baseline=40,
 )

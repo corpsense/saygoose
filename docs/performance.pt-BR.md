@@ -19,4 +19,4 @@ As primeiras passagens tiveram 2,56% de erro por palavra e 0,52% por caractere p
 
 [Medições brutas sem áudio nem transcrições](measurements.json)
 
-[Voltar ao Flow](../README.pt-BR.md)
+[Voltar ao SayGoose](../README.pt-BR.md)

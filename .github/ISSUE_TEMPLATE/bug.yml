@@ -21,8 +21,8 @@ body:
   - type: input
     id: environment
     attributes:
-      label: "Версии Flow и Windows, модель / Flow and Windows versions, speech model"
-      placeholder: "Flow 2.6.1, Windows 11, GigaAM v4"
+      label: "Версии SayGoose и Windows, модель / SayGoose and Windows versions, speech model"
+      placeholder: "SayGoose 3.0.0, Windows 11, GigaAM v4"
   - type: input
     id: target
     attributes:

@@ -15,6 +15,6 @@ body:
   - type: textarea
     id: outcome
     attributes:
-      label: "Как это могло бы работать? / How could Flow help?"
+      label: "Как это могло бы работать? / How could SayGoose help?"
     validations:
       required: true

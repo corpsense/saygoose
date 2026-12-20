@@ -176,13 +176,13 @@ class Flow(Hub):
                     self.show_offer(data[1], "ready")
                 version = data[1]["version"]
                 status(
-                    f"Доступно обновление {version}. Установка при выходе из Flow.",
-                    f"Update {version} is ready. It will install when you quit Flow.",
+                    f"Доступно обновление {version}. Установка при выходе из SayGoose.",
+                    f"Update {version} is ready. It will install when you quit SayGoose.",
                 )
             return
         if not data:
             if dialog:
-                status("Установлена последняя версия.", "Flow is up to date.")
+                status("Установлена последняя версия.", "SayGoose is up to date.")
             elif not self.pending_update:
                 self.show_offer(None)
             return
@@ -210,10 +210,10 @@ class Flow(Hub):
             if (
                 QMessageBox.question(
                     dialog,
-                    "Flow",
+                    "SayGoose",
                     self.t(
-                        f"Скачать Flow {version} ({size:.2f} МБ) и выйти для установки?",
-                        f"Download Flow {version} ({size:.2f} MB) and quit to install?",
+                        f"Скачать SayGoose {version} ({size:.2f} МБ) и выйти для установки?",
+                        f"Download SayGoose {version} ({size:.2f} MB) and quit to install?",
                     ),
                 )
                 != QMessageBox.Yes
@@ -303,10 +303,10 @@ class Flow(Hub):
         if (
             QMessageBox.question(
                 dialog,
-                "Flow",
+                "SayGoose",
                 self.t(
-                    f"Вернуться к Flow {version} и выйти? История, словарь и модели сохранятся. Автоустановка отключится. После выхода откройте Flow снова.",
-                    f"Restore Flow {version} and quit? History, dictionary and models will stay. Automatic installation will turn off. Reopen Flow after it quits.",
+                    f"Вернуться к SayGoose {version} и выйти? История, словарь и модели сохранятся. Автоустановка отключится. После выхода откройте SayGoose снова.",
+                    f"Restore SayGoose {version} and quit? History, dictionary and models will stay. Automatic installation will turn off. Reopen SayGoose after it quits.",
                 ),
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No,
@@ -325,8 +325,8 @@ class Flow(Hub):
                 self.store.save({"auto_apply": was_enabled})
             dialog.update_status.setText(
                 self.t(
-                    "Не удалось проверить предыдущую версию. Flow не изменён.",
-                    "Previous version could not be verified. Flow is unchanged.",
+                    "Не удалось проверить предыдущую версию. SayGoose не изменён.",
+                    "Previous version could not be verified. SayGoose is unchanged.",
                 )
             )
             return
@@ -829,7 +829,7 @@ class Flow(Hub):
             except Exception:
                 QMessageBox.warning(
                     self,
-                    "Flow",
+                    "SayGoose",
                     self.t("Не удалось запустить обновление", "Could not start update"),
                 )
         QApplication.quit()
@@ -837,7 +837,7 @@ class Flow(Hub):
 
 def main():
     app = QApplication(sys.argv)
-    app.setApplicationName("Flow")
+    app.setApplicationName("SayGoose")
     app.setQuitOnLastWindowClosed(False)
     ROOT.mkdir(parents=True, exist_ok=True)
     lock = QLockFile(str(ROOT / "flow.lock"))
@@ -845,18 +845,18 @@ def main():
         english = profile_language(ROOT) == "en"
         if lock.error() == QLockFile.LockError.LockFailedError:
             message = (
-                "Flow is already running. Open it from the system tray."
+                "SayGoose is already running. Open it from the system tray."
                 if english
-                else "Flow уже работает. Откройте приложение из трея."
+                else "SayGoose уже работает. Откройте приложение из трея."
             )
-            QMessageBox.information(None, "Flow", message)
+            QMessageBox.information(None, "SayGoose", message)
         else:
             message = (
-                "Cannot lock the Flow profile. Check folder permissions and free space."
+                "Cannot lock the SayGoose profile. Check folder permissions and free space."
                 if english
-                else "Не удалось заблокировать профиль Flow. Проверьте права на папку и место на диске."
+                else "Не удалось заблокировать профиль SayGoose. Проверьте права на папку и место на диске."
             )
-            QMessageBox.warning(None, "Flow", message)
+            QMessageBox.warning(None, "SayGoose", message)
             return 1
         return
     new_profile = not (ROOT / "flow.sqlite").exists()
@@ -917,8 +917,8 @@ def main():
             updates.restart()
         except OSError:
             QMessageBox.warning(
-                None, "Flow", window.t("Обновление установлено. Откройте Flow снова.",
-                                       "Update installed. Open Flow again.")
+                None, "SayGoose", window.t("Обновление установлено. Откройте SayGoose снова.",
+                                       "Update installed. Open SayGoose again.")
             )
     return code
 

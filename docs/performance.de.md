@@ -19,4 +19,4 @@ Im ersten Durchlauf betrug die Wortfehlerrate 2,56 % und die Zeichenfehlerrate 0
 
 [Rohdaten ohne Audio oder Transkripte](measurements.json)
 
-[Zurück zu Flow](../README.de.md)
+[Zurück zu SayGoose](../README.de.md)

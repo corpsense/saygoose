@@ -28,7 +28,7 @@ import models
 import native
 from engine_host import effective
 from storage import DEFAULTS, MODELS
-from visual import button, label, layout, panel, row, scroll
+from visual import brand_label, button, label, layout, panel, row, scroll
 from visual import glyph as svg_icon
 
 
@@ -106,8 +106,49 @@ class WidgetPreview(QWidget):
     def __init__(self, dialog):
         super().__init__()
         self.dialog = dialog
+        from PySide6.QtCore import QVariantAnimation
+        from overlay import Gesture
+
+        self.pose = Gesture()
+        self.gesture = QVariantAnimation(self)
+        self.gesture.setStartValue(0.0)
+        self.gesture.setEndValue(1.0)
+        self.gesture.setDuration(510)
+        self.gesture.valueChanged.connect(self.step)
         self.setFixedHeight(138)
         self.setAccessibleName(dialog.t("Положение виджета", "Widget placement"))
+
+    def step(self):
+        from time import perf_counter
+
+        self.pose.advance(perf_counter())
+        self.update()
+
+    def gesture_to(self, state):
+        from time import perf_counter
+        from overlay import Gesture, reduced_motion
+
+        c = self.dialog.controls
+        self.gesture.stop()
+        if (
+            state == "idle"
+            or not all(c[k].isChecked() for k in ("goose", "motion", "goose_motion"))
+            or c["game"].isChecked()
+            or reduced_motion()
+        ):
+            self.pose = Gesture()
+            self.update()
+            return
+        self.pose.enter(state, perf_counter())
+        self.gesture.start()
+
+    def enterEvent(self, event):
+        self.gesture_to("hover")
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.gesture_to("returning")
+        super().leaveEvent(event)
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -126,17 +167,25 @@ class WidgetPreview(QWidget):
         pos = controls["position"].currentData()
         x = {"left": 14 + 52 * factor, "bottom": w / 2, "right": w - 14 - 52 * factor}[pos]
         p.translate(x, h - 14 - 14 * factor if pos == "bottom" else h / 2)
-        p.scale(factor, factor)
-        p.setBrush(QColor("#101010"))
-        p.drawRoundedRect(QRectF(-52, -14, 104, 28), 14, 14)
+        p.scale(factor * 104 / 154, factor * 104 / 154)
+        p.translate(-77, -19)
+        p.setBrush(QColor("#141414"))
+        p.drawRoundedRect(QRectF(0, 0, 154, 38), 19, 19)
         p.setBrush(QColor("#ffffff"))
-        for i, size in enumerate((3, 6, 9, 5, 12, 16, 9, 6, 10, 5, 3)):
-            p.drawRoundedRect(QRectF(-40 + i * 3, -size / 2, 1.9, size), 1, 1)
+        has_goose = controls["goose"].isChecked()
+        if has_goose:
+            self.pose.paint(p)
+        for i, size in enumerate(
+            (5, 9, 14, 11, 8, 7, 10, 16, 7, 4, 12, 19, 14, 6, 9, 18, 14, 7, 9, 6, 4)
+        ):
+            if has_goose and i < 5:
+                continue
+            p.drawRoundedRect(QRectF(16 + 3.5 * i, 19 - size / 2, 2.4, size), 1.2, 1.2)
         p.setPen(QColor("#ffffff"))
         font = p.font()
-        font.setPixelSize(11)
+        font.setPixelSize(13)
         p.setFont(font)
-        p.drawText(QRectF(-4, -13, 46, 26), Qt.AlignCenter, "00:08")
+        p.drawText(QRectF(93, 0, 54, 38), Qt.AlignCenter, "00:08")
         p.end()
 
 
@@ -442,7 +491,7 @@ class Settings(QDialog):
         self.jobs = set()
         self.stop = threading.Event()
         self.check = None
-        self.setWindowTitle(self.t("Настройки", "Settings") + " · Flow")
+        self.setWindowTitle(self.t("Настройки", "Settings") + " · SayGoose")
         self.dark = getattr(parent, "dark", False)
         self.setStyleSheet(preferences_style(self.dark))
         screen = parent.screen().availableGeometry()
@@ -460,10 +509,8 @@ class Settings(QDialog):
         brand = QWidget()
         logo_row = layout(brand, vertical=False, gap=9)
         logo_row.setContentsMargins(11, 10, 0, 18)
-        mark = label("")
-        mark.setPixmap(glyph("wave", self.dark).pixmap(22, 22))
-        logo_row.addWidget(mark)
-        logo_row.addWidget(label("Flow", "brand"), 1)
+        logo_row.addWidget(brand_label(self.dark))
+        logo_row.addStretch()
         side.addWidget(brand)
         frame.addWidget(rail)
         main = layout(gap=0)
@@ -687,7 +734,7 @@ class Settings(QDialog):
             self.t("Проверить сейчас", "Check now"),
             lambda: self.owner.check_release(self.release_source(), self),
         )
-        self.action_line(label("Flow " + updates.VERSION, "headline"), None, self.check_update)
+        self.action_line(label("SayGoose " + updates.VERSION, "headline"), None, self.check_update)
         self.update_status = StatusLabel(getattr(self.owner, "update_notice", ""))
         self.box.addWidget(self.update_status)
         check = self.field(
@@ -743,13 +790,13 @@ class Settings(QDialog):
                     button(self.t("Приложения Windows", "Windows apps"), self.open_apps), None
                 )
                 self.note(
-                    "Для удаления выйдите из Flow через трей и выберите Flow в списке приложений.",
-                    "To uninstall, quit Flow from the tray and select Flow in Windows Apps.",
+                    "Для удаления выйдите из SayGoose через трей и выберите SayGoose в списке приложений.",
+                    "To uninstall, quit SayGoose from the tray and select SayGoose in Windows Apps.",
                 )
             else:
                 self.note(
-                    "Для удаления через Windows установите Flow 2.3 или новее поверх текущей версии.",
-                    "Run the Flow 2.3 or later installer once to enable Windows uninstall.",
+                    "Для удаления через Windows установите SayGoose поверх текущей версии.",
+                    "Run the SayGoose installer once to enable Windows uninstall.",
                 )
 
     def open_apps(self):
@@ -824,11 +871,11 @@ class Settings(QDialog):
             ),
         )
         self.group("Запуск и работа в фоне", "Startup and background")
-        self.field("startup", "Запускать при входе в Windows", "Start Flow when I sign in")
+        self.field("startup", "Запускать при входе в Windows", "Start SayGoose when I sign in")
         self.field(
             "background",
-            "Оставлять Flow в трее",
-            "Keep Flow in the system tray",
+            "Оставлять SayGoose в трее",
+            "Keep SayGoose in the system tray",
             detail=self.t(
                 "После закрытия окна можно продолжать диктовать.",
                 "Keep dictating after closing the window.",
@@ -1251,7 +1298,7 @@ class Settings(QDialog):
             saved = models.label(preferred)
             note = self.t(
                 f"{saved} не установлена. Пока используется {running} на CPU.",
-                f"{saved} is missing. Flow is using {running} on CPU.",
+                f"{saved} is missing. SayGoose is using {running} on CPU.",
             )
         elif name in ("turbo", "large-v3") and active["device"] == "cpu":
             note = self.t(
@@ -1260,8 +1307,8 @@ class Settings(QDialog):
             )
         elif device == "cuda" and not models.cuda_installed():
             note = self.t(
-                "CUDA не установлена. Flow использует CPU.",
-                "CUDA is not installed. Flow will use the CPU.",
+                "CUDA не установлена. SayGoose использует CPU.",
+                "CUDA is not installed. SayGoose will use the CPU.",
             )
         self.cpu_note.setText(note)
         self.cpu_note.setVisible(local and not eco and name != models.GIGA and bool(note))
@@ -1368,7 +1415,7 @@ class Settings(QDialog):
             name != self.cfg["model"]
             and name in models.REPOS
             and QMessageBox.question(
-                self, "Flow", self.t("Удалить модель ", "Remove model ") + name + "?"
+                self, "SayGoose", self.t("Удалить модель ", "Remove model ") + name + "?"
             )
             == QMessageBox.Yes
         ):
@@ -1651,7 +1698,23 @@ class Settings(QDialog):
         self.field("size", "Размер", "Size", (70, 170))
         self.controls["size"].valueChanged.connect(lambda: self.preview.update())
         self.controls["position"].currentIndexChanged.connect(lambda: self.preview.update())
-        self.field("motion", "Анимации", "Animations")
+        goose = self.field("goose", "Показывать гуся", "Show the goose")
+        animated = self.field(
+            "goose_motion",
+            "Анимировать гуся",
+            "Animate the goose",
+            detail=self.t("Клюв двигается в такт голосу.", "The beak follows your voice."),
+        )
+        motion = self.field("motion", "Анимации виджета", "Widget animations")
+
+        def update_goose():
+            self.rows["goose_motion"].setVisible(goose.isChecked())
+            animated.setEnabled(motion.isChecked() and not self.controls["game"].isChecked())
+            self.preview.gesture_to("idle")
+
+        for control in (goose, animated, motion, self.controls["game"]):
+            control.toggled.connect(update_goose)
+        update_goose()
         self.field("sounds", "Звуковые уведомления", "Sounds")
 
     def privacy(self):
@@ -1679,8 +1742,8 @@ class Settings(QDialog):
             "Сохранять диктовки",
             "Keep dictation history",
             detail=self.t(
-                "Инкогнито в трее отключает историю и облако до выхода из Flow.",
-                "Incognito in the tray turns off history and cloud processing until you quit Flow.",
+                "Инкогнито в трее отключает историю и облако до выхода из SayGoose.",
+                "Incognito in the tray turns off history and cloud processing until you quit SayGoose.",
             ),
         )
         self.field(
@@ -1815,7 +1878,7 @@ class Settings(QDialog):
             except ValueError:
                 pass
             QMessageBox.warning(
-                self, "Flow", str(e) if isinstance(e, ValueError) else type(e).__name__
+                self, "SayGoose", str(e) if isinstance(e, ValueError) else type(e).__name__
             )
             return
         self.accept()

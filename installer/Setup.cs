@@ -49,7 +49,7 @@ class Installer
         info.EnvironmentVariables["FLOW_SETUP_LANGUAGE"] = russian ? "ru" : "en";
         info.EnvironmentVariables["FLOW_SETUP_MODE"] = fast ? "fast" : "quality";
         info.EnvironmentVariables["PYTHONIOENCODING"] = "utf-8";
-        status(T("Downloading Flow components…", "Загружаем компоненты Flow…"));
+        status(T("Downloading SayGoose components…", "Загружаем компоненты SayGoose…"));
         using (var child = Process.Start(info)) {
             var errors = child.StandardError.ReadToEndAsync();
             string line;
@@ -57,7 +57,7 @@ class Installer
             child.WaitForExit();
             if (child.ExitCode != 0) {
                 string message = errors.Result.Trim();
-                throw new IOException(T("Could not install Flow. Check your connection and try again.\n", "Не удалось подготовить Flow. Проверьте подключение и повторите установку.\n") +
+                throw new IOException(T("Could not install SayGoose. Check your connection and try again.\n", "Не удалось подготовить SayGoose. Проверьте подключение и повторите установку.\n") +
                     message.Substring(Math.Max(0, message.Length - 500)));
             }
         }
@@ -88,7 +88,7 @@ class Installer
             Maintenance.Prepare(stage);
             if (Directory.Exists(root)) {
                 if (!File.Exists(Path.Combine(root, "Flow.exe")) || File.Exists(Path.Combine(data, "flow.lock")))
-                    throw new IOException(T("The Flow folder is in use. Quit Flow and try again.", "Папка FlowVoice занята. Закройте Flow и повторите установку."));
+                    throw new IOException(T("The SayGoose folder is in use. Quit SayGoose and try again.", "Папка приложения занята. Закройте SayGoose и повторите установку."));
                 Directory.Move(root, previous);
             }
             try { Directory.Move(stage, root); }
@@ -105,12 +105,8 @@ class Installer
             if(key!=null && key.GetValue("FlowVoice")!=null)
                 key.SetValue("FlowVoice","\""+Path.Combine(root,"Flow.exe")+"\" --tray");
         }
-        status(T("Adding Flow to the Start menu…", "Добавляем ярлык в меню «Пуск»…"));
-        dynamic shell=Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
-        dynamic shortcut=shell.CreateShortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),"Flow.lnk"));
-        shortcut.TargetPath=Path.Combine(root,"Flow.exe");
-        shortcut.WorkingDirectory=root;
-        shortcut.Save();
+        status(T("Adding SayGoose to the Start menu…", "Добавляем ярлык в меню «Пуск»…"));
+        Maintenance.MenuShortcut();
     }
     // WinGet installs the default CPU build for this user without opening Flow.
     static int InstallSilent(bool verify) {
@@ -181,7 +177,7 @@ class Installer
         using (var guard = new System.Threading.Mutex(true, @"Local\FlowVoiceWebSetup", out owner)) {
             if (!owner) {
                 if (silent) return 1618;
-                MessageBox.Show("Flow Setup is already running.", "Flow");
+                MessageBox.Show("SayGoose Setup is already running.", "SayGoose");
                 return 1;
             }
             try { return silent ? InstallSilent(false) : ShowInstaller(); }
@@ -191,10 +187,11 @@ class Installer
 
     static int ShowInstaller() {
         Application.EnableVisualStyles();
-        var form=new Form{Text="Flow",ClientSize=new Size(540,422),StartPosition=FormStartPosition.CenterScreen,
+        var form=new Form{Text="SayGoose",ClientSize=new Size(540,422),StartPosition=FormStartPosition.CenterScreen,
             FormBorderStyle=FormBorderStyle.FixedDialog,MaximizeBox=false,Font=new Font("Segoe UI",10)};
         form.Icon=Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        var heading=new Label{Location=new Point(24,18),AutoSize=true,Font=new Font("Segoe UI",15,FontStyle.Bold)};
+        Maintenance.Brand(form);
+        var heading=new Label{Location=new Point(72,18),AutoSize=true,Font=new Font("Segoe UI",15,FontStyle.Bold)};
         var language=new ComboBox{Location=new Point(376,21),Width=140,
             DropDownStyle=ComboBoxStyle.DropDownList,AccessibleName="Language"};
         language.Items.AddRange(new object[]{"English","Русский"});
@@ -208,10 +205,10 @@ class Installer
         var apply=new CheckBox{Location=new Point(24,303),AutoSize=true,
             Visible=File.Exists(Path.Combine(data,"flow.sqlite"))};
         var info=new Label{Location=new Point(24,345),Size=new Size(332,66)};
-        var button=new Button{Location=new Point(376,352),Size=new Size(140,38)};
+        var button=new Button{Location=new Point(360,352),Size=new Size(156,38)};
         Action refresh=()=>{
             russian=language.SelectedIndex==1;
-            heading.Text=T("Install Flow", "Установка Flow");
+            heading.Text=T("Install SayGoose", "Установка SayGoose");
             mixed.Text=T("High accuracy  ·  Recommended", "Высокая точность  ·  Рекомендуем");
             detail.Text=T("Whisper Turbo for mixed languages, names and technical terms. Works offline. Recognition can take longer on a CPU.",
                           "Whisper Turbo для смешанной речи, имён и терминов. Работает без интернета. На CPU распознавание может занять больше времени.");
@@ -234,6 +231,7 @@ class Installer
         gpu.CheckedChanged+=(s,e)=>refresh();
         language.SelectedIndex=0;
         form.Controls.AddRange(new Control[]{heading,language,mixed,detail,light,speed,gpu,help,apply,info,button});
+        Maintenance.Primary(button);
         bool ready=false;
         form.FormClosing+=(s,e)=>{if(!button.Enabled)e.Cancel=true;};
         button.Click+=async(s,e)=>{
@@ -245,13 +243,13 @@ class Installer
             gpu.Enabled=language.Enabled=light.Enabled=mixed.Enabled=apply.Enabled=false;
             try {
                 if(File.Exists(Path.Combine(data,"flow.lock")))
-                    throw new IOException(T("Quit Flow from the system tray before installing.", "Сначала выйдите из Flow через значок в трее."));
+                    throw new IOException(T("Quit SayGoose from the system tray before installing.", "Сначала выйдите из SayGoose через значок в трее."));
                 await Task.Run(()=>Install(false,cuda,msg=>form.BeginInvoke((Action)(()=>info.Text=msg))));
-                heading.Text=T("Flow is ready", "Flow установлен");
-                info.Text=T("Open Flow now or find it in the Start menu.", "Приложение доступно через меню «Пуск».");
-                button.Text=T("Open Flow", "Запустить");
+                heading.Text=T("SayGoose is ready", "SayGoose установлен");
+                info.Text=T("Open SayGoose now or find it in the Start menu.", "Приложение доступно через меню «Пуск».");
+                button.Text=T("Open SayGoose", "Запустить");
                 ready=true;
-            } catch(Exception err){MessageBox.Show(err.Message,"Flow");refresh();}
+            } catch(Exception err){MessageBox.Show(err.Message,"SayGoose");refresh();}
             finally{button.Enabled=true;gpu.Enabled=language.Enabled=light.Enabled=mixed.Enabled=apply.Enabled=!ready;}
         };
         Application.Run(form);

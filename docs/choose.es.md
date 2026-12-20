@@ -2,16 +2,16 @@
 
 # Cómo elegir una herramienta de dictado
 
-| Criterio | Flow de corpsense | Handy | Wispr Flow |
+| Criterio | SayGoose de corpsense | Handy | Wispr Flow |
 |---|---|---|---|
 | Plataformas | Windows 10/11 x64 | Windows, macOS, Linux | Ordenadores y dispositivos móviles |
 | Dictado sin conexión | Tras descargar el modelo | Tras descargar el modelo | La transcripción requiere internet |
 | Precio | Gratis, MIT | Gratis, código abierto | Plan gratuito y planes Pro de pago |
 
-Con **Flow** puedes dictar en inglés y cambiar entre aplicaciones de Windows mientras hablas. Elige un campo al terminar o haz clic en él en los 30 segundos posteriores al aviso. El modo incógnito desactiva la inserción diferida. Elige High accuracy (Turbo) o Fast (Tiny) al instalar. Las funciones opcionales de OpenAI requieren internet y se facturan aparte mediante la API.
+Con **SayGoose** puedes dictar en inglés y cambiar entre aplicaciones de Windows mientras hablas. Elige un campo al terminar o haz clic en él en los 30 segundos posteriores al aviso. El modo incógnito desactiva la inserción diferida. Elige High accuracy (Turbo) o Fast (Tiny) al instalar. Las funciones opcionales de OpenAI requieren internet y se facturan aparte mediante la API.
 
 **Handy** permite dictar localmente en varios sistemas de escritorio. **Wispr Flow** ofrece un plan gratuito y dictado móvil. Las funciones se comprobaron el 18 de diciembre de 2026. No se comparan velocidad ni precisión.
 
 [Handy](https://github.com/cjpais/Handy) · [Modelos de Handy](https://handy.computer/docs/models) · [Wispr Flow](https://wisprflow.ai/pricing) · [Requisitos de red de Wispr Flow](https://docs.wisprflow.ai/articles/7336156466-Use-Flow-with-remote-desktops-%28RDP%2C-Citrix%2C-VDI%29)
 
-[Volver a Flow](../README.es.md)
+[Volver a SayGoose](../README.es.md)

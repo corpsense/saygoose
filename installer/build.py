@@ -68,7 +68,7 @@ def build(thumbprint=None, timestamp=None):
     version = json.loads((APP / "release.json").read_bytes())["version"]
     if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version):
         raise ValueError("Invalid version")
-    output = PROJECT / "download" / "FlowSetup.exe"
+    output = PROJECT / "download" / "SayGooseSetup.exe"
     output.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
         launcher = Path(work) / "Flow.exe"
@@ -76,8 +76,9 @@ def build(thumbprint=None, timestamp=None):
         metadata.write_text(
             'using System.Reflection;\n'
             f'[assembly: AssemblyVersion("{version}.0")]\n'
-            '[assembly: AssemblyProduct("Flow")]\n'
-            '[assembly: AssemblyCompany("corpsense")]\n', encoding="ascii")
+            '[assembly: AssemblyProduct("SayGoose")]\n'
+            '[assembly: AssemblyTitle("SayGoose — Offline Voice Typing for Windows")]\n'
+            '[assembly: AssemblyCompany("corpsense")]\n', encoding="utf-8")
         compile_exe("Launcher", launcher, metadata)
         sign(launcher, thumbprint, timestamp)
         payload = Path(work) / "payload.zip"
@@ -92,7 +93,12 @@ def build(thumbprint=None, timestamp=None):
         compile_exe("Setup", candidate, metadata, "/resource:" + str(payload) + ",payload")
         sign(candidate, thumbprint, timestamp)
         shutil.copyfile(candidate, output)
-    print(output)
+    # The compatibility name must carry the same PE, timestamps and signature.
+    legacy = output.with_name("FlowSetup.exe")
+    shutil.copyfile(output, legacy)
+    if output.read_bytes() != legacy.read_bytes():
+        raise RuntimeError("Installer alias differs")
+    print(output, legacy)
 
 
 if __name__ == "__main__":

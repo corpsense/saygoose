@@ -1,82 +1,91 @@
-name: Publish Flow release
+name: Verify and release SayGoose
 on:
   push:
-    branches: [main]
-    paths:
-      - app/release.json
-      - .github/workflows/release.yml
-  workflow_dispatch:
-
+    branches:
+      - 'release/saygoose-*'
+      - 'publish/saygoose-*'
 permissions:
-  contents: write
-
-concurrency:
-  group: flow-release-${{ github.sha }}
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  publish:
-    if: github.repository == 'corpsense/whisper_local' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
+  windows:
+    if: github.repository == 'corpsense/whisper_local' && startsWith(github.ref_name, 'release/saygoose-')
+    runs-on: windows-2022
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario: [clean, upgrade]
     steps:
-      - name: Publish the verified installer from this commit
+      - name: Fetch exact commit with original line endings
         shell: bash
+        run: |
+          set -euo pipefail
+          git init -q
+          git config core.autocrlf false
+          git fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Install and verify in a disposable Windows VM
+        shell: powershell
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          Start-Service Audiosrv
+          .\tests\windows_release.ps1 -Scenario $env:SCENARIO
+
+  publish:
+    if: github.repository == 'corpsense/whisper_local' && startsWith(github.ref_name, 'publish/saygoose-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: saygoose-release
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Require successful Windows checks for this exact release candidate
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          fetch() {
-            echo "Fetching $1"
-            curl --fail --silent --show-error --retry 3 \
-              -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github.raw+json' \
-              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/$1?ref=$GITHUB_SHA" --output "$2"
-          }
-          fetch app/release.json release.json
-          version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' release.json)
+          repo="repos/$GITHUB_REPOSITORY"
+          branch="release/${GITHUB_REF_NAME#publish/}"
+          test "$(gh api "$repo/commits/$branch" --jq .sha)" = "$GITHUB_SHA"
+          gh api "$repo/actions/runs?head_sha=$GITHUB_SHA&event=push" |
+            jq -e --arg b "$branch" '[.workflow_runs[] | select(.head_branch==$b and .path==".github/workflows/release.yml")] | max_by(.id).conclusion=="success"'
+          git init -q
+          git fetch -q "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q --detach FETCH_HEAD
+          git merge-base --is-ancestor "$(gh api "$repo/commits/main" --jq .sha)" HEAD
+          version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' app/release.json)
+          test "$GITHUB_REF_NAME" = "publish/saygoose-$version"
           tag="v$version"
+          cp download/{SayGooseSetup.exe,FlowSetup.exe} .
+          cmp SayGooseSetup.exe FlowSetup.exe
+          sha256sum SayGooseSetup.exe FlowSetup.exe > SHA256SUMS.txt
+          digest=$(head -1 SHA256SUMS.txt | cut -d' ' -f1)
+          for file in README*.md; do
+            grep -Fxi "$digest" "$file"
+            grep -Fq "releases/download/$tag/SayGooseSetup.exe" "$file"
+          done
+          zip -q -r SayGoose-press.zip docs/press docs/images/saygoose docs/media/SayGoose.* docs/images/{home,dark,light-en,dark-en,widget-en,widget-ru}.png
+          unzip -tq SayGoose-press.zip
+          notes="docs/releases/$tag.md"
+          test -s "$notes"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release $tag already exists"
-            exit 0
+            echo "Release already exists. Review it before retrying." >&2
+            exit 1
           fi
-          fetch download/FlowSetup.exe FlowSetup.exe
-          fetch README.md README.md
-          fetch README.ru.md README.ru.md
-          sha256sum FlowSetup.exe > SHA256SUMS.txt
-          digest=$(cut -d' ' -f1 SHA256SUMS.txt)
-          for file in README.md README.ru.md; do
-            tr -d '\r' < "$file" | grep -Fxi "$digest"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
+            --title "SayGoose $version · Flow is now SayGoose" --notes-file "$notes" \
+            SayGooseSetup.exe FlowSetup.exe SHA256SUMS.txt SayGoose-press.zip
+          mkdir check
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir check
+          for file in SayGooseSetup.exe FlowSetup.exe SHA256SUMS.txt SayGoose-press.zip; do
+            cmp "$file" "check/$file"
           done
-          notes() {
-            awk -v heading="$1" '
-              { sub(/\r$/, "") }
-              $0 == heading { section = 1; next }
-              section && /^## / { exit }
-              section && NF { print; found = 1 }
-              END { if (!found) exit 1 }
-            ' "$2"
-          }
-          {
-            echo 'Windows 10 / 11 x64 · Download **FlowSetup.exe** below · Для установки скачайте **FlowSetup.exe**.'
-            echo
-            echo "## What's new"
-            echo
-            notes "## New in $version" README.md
-            echo
-            echo '## Что изменилось'
-            echo
-            notes "## Новое в $version" README.ru.md
-          } > notes.md
-          mkdir -p docs/{press,images,media}
-          for file in README.md README.ru.md flow.svg; do
-            fetch "docs/press/$file" "docs/press/$file"
-          done
-          for image in home.png dark.png light-en.png dark-en.png; do
-            fetch "docs/images/$image" "docs/images/$image"
-          done
-          fetch docs/media/Flow.mp4 docs/media/Flow.mp4
-          fetch docs/media/Flow-Preview.gif docs/media/Flow-Preview.gif
-          zip -qr Flow-press.zip docs
-          gh release create "$tag" FlowSetup.exe SHA256SUMS.txt Flow-press.zip \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "Flow $version" --notes-file notes.md
+          (cd check && sha256sum -c SHA256SUMS.txt)
+          test "$(gh api "$repo/commits/$branch" --jq .sha)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$(gh api "$repo/commits/main" --jq .sha)" HEAD
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --latest

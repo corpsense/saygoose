@@ -1,14 +1,143 @@
 from collections import deque
-from math import sin
+from math import cos, exp, pi, radians, sin
 from time import perf_counter
 
 import win32api
 import win32gui
 from PySide6.QtCore import QPointF, QPropertyAnimation, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QPainter, QPen
+from PySide6.QtGui import QColor, QCursor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QApplication, QWidget
 
 from visual import ui_family
+
+
+class Bill:
+    def __init__(self):
+        self.open = False
+        self.level = 0.0
+
+    def advance(self, x, dt_ms, enabled=True):
+        if not enabled:
+            self.open, self.level = False, 0.0
+            return 0.0
+        x = min(1.0, max(0.0, x))
+        self.open = x > (0.044 if self.open else 0.084)
+        dest = ((x - 0.044) / 0.956) ** 0.68 if self.open else 0.0
+        tau = 43.0 if dest > self.level else 91.0
+        self.level += (dest - self.level) * (1 - exp(-min(65.0, max(1.0, dt_ms)) / tau))
+        if abs(dest - self.level) < 0.002:
+            self.level = dest
+        return 21 * self.level
+
+
+def draw_goose(
+    p, x=6.0, y=7.0, size=24.0, tilt=0.0, jaw=0.0, blink=1.0, ink="#fbfaf6", accent="#ff903e"
+):
+    """Draw in existing logical coordinates. Does not own the painter."""
+    p.save()
+    try:
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setPen(Qt.NoPen)
+        p.translate(x, y)
+        p.scale(size / 110, size / 110)
+        p.translate(5, 5)
+        c, s = cos(radians(tilt)), sin(radians(tilt))
+
+        def r(u, v):
+            return QPointF(54 + c * (u - 54) - s * (v - 37), 37 + s * (u - 54) + c * (v - 37))
+
+        z = QPainterPath(QPointF(2, 58))
+        z.cubicTo(19, 62, 27, 61, 36, 55)
+        z.cubicTo(QPointF(43, 50), QPointF(43, 34), r(48, 18))
+        z.cubicTo(r(51, 8), r(56, 3), r(65, 3))
+        z.cubicTo(r(75, 3), r(78, 8), r(83, 14))
+        z.lineTo(r(78, 25))
+        z.cubicTo(r(66, 23), QPointF(63, 32), QPointF(63, 42))
+        z.cubicTo(63, 56, 84, 58, 84, 74)
+        z.cubicTo(84, 89, 69, 95, 48, 95)
+        z.cubicTo(25, 95, 10, 81, 2, 58)
+        z.closeSubpath()
+        z.moveTo(15, 68)
+        z.cubicTo(32, 71, 45, 64, 54, 54)
+        z.cubicTo(50, 69, 36, 78, 15, 68)
+        z.closeSubpath()
+        z.moveTo(31, 80)
+        z.cubicTo(46, 80, 54, 73, 60, 65)
+        z.quadTo(55, 85, 31, 80)
+        z.closeSubpath()
+        z.addEllipse(r(68, 14), 2.7, max(0.1, blink) * 2.7)
+        z.setFillRule(Qt.OddEvenFill)
+        p.fillPath(z, QColor(ink))
+        p.translate(54, 37)
+        p.rotate(tilt)
+        p.translate(-54, -37)
+        upper = QPainterPath(QPointF(81, 11))
+        upper.quadTo(87, 17, 96, 20)
+        upper.quadTo(99, 21, 98, 23)
+        upper.lineTo(78, 22)
+        p.fillPath(upper, QColor(accent))
+        p.translate(78, 21)
+        p.rotate(jaw)
+        p.translate(-78, -21)
+        lower = QPainterPath(QPointF(78, 21))
+        lower.lineTo(98, 22)
+        lower.quadTo(97, 27, 77, 25)
+        p.fillPath(lower, QColor(accent))
+    finally:
+        p.restore()
+
+
+def reduced_motion():
+    """Use Windows' client area preference without modifying it."""
+    import ctypes
+
+    enabled = ctypes.c_int(1)
+    ok = ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(enabled), 0)
+    return bool(ok and not enabled.value)
+
+
+class Gesture:
+    def __init__(self):
+        self.bill = Bill()
+        self.tilt = self.jaw = 0.0
+        self.blink = 1.0
+        self.state = "idle"
+        self.last = self.since = perf_counter()
+
+    def enter(self, state, now):
+        self.state = state
+        self.since = now
+        if state != "speaking":
+            self.bill.advance(0, 0, False)
+            self.jaw = 0.0
+        self.blink = 1.0
+
+    def advance(self, now, level=0.0):
+        dt = min(65, max(1, (now - self.last) * 1000))
+        self.last = now
+        age = (now - self.since) * 1000
+        state = self.state
+        goal = {"hover": -5, "listening": -9, "speaking": -6, "processing": 2}.get(state, 0)
+        if state == "success":
+            goal = 10 if age < 140 else 0
+        elif state == "error":
+            goal = -12 if age < 310 else -3
+        self.tilt += (goal - self.tilt) * (1 - exp(-dt / 66))
+        if abs(goal - self.tilt) < 0.025:
+            self.tilt = goal
+        if state in ("processing", "hover"):
+            self.blink = 1 - 0.89 * sin(pi * min(1, max(0, (age - 95) / 165))) ** 2
+        if state == "speaking":
+            self.jaw = self.bill.advance(level, dt)
+        return (
+            self.tilt != goal
+            or (state == "success" and age < 140)
+            or (state == "error" and age < 310)
+            or (state in ("hover", "processing") and age < 260)
+        )
+
+    def paint(self, p, x=6, y=7, size=24):
+        draw_goose(p, x, y, size, self.tilt, self.jaw, self.blink)
 
 
 class Overlay(QWidget):
@@ -24,7 +153,7 @@ class Overlay(QWidget):
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setFocusPolicy(Qt.NoFocus)
-        self.setWindowTitle("Flow · Dictation")
+        self.setWindowTitle("SayGoose · Dictation")
         self.fade = QPropertyAnimation(self, b"windowOpacity")
         self.fade.setDuration(125)
         self.fade.finished.connect(self.faded)
@@ -48,10 +177,15 @@ class Overlay(QWidget):
         self.font_ui.setWeight(QFont.Medium)
         self.envelope = 0.0
         self.started = 0
+        self.goose = Gesture()
+        self.show_goose = self.moving = False
 
     def animate(self, end):
         self.fade.stop()
         self.dest = end
+        if not end and self.moving:
+            self.goose.enter("returning", perf_counter())
+            self.clock.start(16)
         if self.cfg["motion"]:
             self.fade.setStartValue(self.windowOpacity())
             self.fade.setEndValue(float(end))
@@ -84,9 +218,11 @@ class Overlay(QWidget):
 
     def display(self, state, cfg, message="", capture=None):
         self.expiry.stop()
-        if cfg.get("game"):
+        if cfg.get("game") or reduced_motion():
             cfg = dict(cfg, motion=False)
-        self.setWindowTitle("Flow · запись" if cfg.get("ui") == "ru" else "Flow · Dictation")
+        self.setWindowTitle(
+            "SayGoose · запись" if cfg.get("ui") == "ru" else "SayGoose · Dictation"
+        )
         self.cfg, self.state, self.message = cfg, state, message
         if state == "listening":
             self.started = perf_counter()
@@ -96,6 +232,19 @@ class Overlay(QWidget):
             self.locate()
             self.wave = deque([0] * 21, maxlen=21)
         self.capture = capture
+        self.show_goose = cfg.get("goose", True)
+        self.moving = self.show_goose and cfg.get("goose_motion", True) and cfg["motion"]
+        if not self.moving or state == "listening":
+            self.goose = Gesture()
+        pose = {
+            "unavailable": "error",
+            "cancelled": "returning",
+            "saved": "returning",
+            "waiting": "returning",
+            "recording": "speaking",
+        }.get(state, state)
+        if self.moving:
+            self.goose.enter(pose, perf_counter())
         if self.monitor not in QApplication.screens():
             self.locate()
         area = self.monitor.availableGeometry()
@@ -111,6 +260,14 @@ class Overlay(QWidget):
             width = max(
                 100, metrics.horizontalAdvance(message) + (58 if state == "success" else 38)
             )
+        if message:
+            if (
+                state not in ("success", "error", "unavailable")
+                or (width + 26) * scale > area.width() - 24
+            ):
+                self.show_goose = self.moving = False
+            else:
+                width += 26
         self.resize(min(area.width() - 24, round(width * scale)), round(38 * scale))
         x, y = area.center().x() - self.width() // 2, area.bottom() - self.height() - 16
         if cfg["position"] != "bottom":
@@ -122,21 +279,45 @@ class Overlay(QWidget):
             self.show()
         self.animate(1)
         self.clock.stop()
-        if capture or (state == "processing" and cfg["motion"]):
+        if capture or self.moving or (state == "processing" and cfg["motion"]):
             self.clock.start(67 if cfg.get("game") else 16 if cfg["motion"] else 60)
         if state not in ("listening", "recording", "processing", "waiting"):
             self.expiry.start(500 if state in ("success", "cancelled") else 2600)
         self.update()
 
     def tick(self):
-        if self.capture and self.capture.first and self.state in ("listening", "recording"):
+        now = perf_counter()
+        target = 0.0
+        source = self.capture
+        if source and source.first and self.state in ("listening", "recording") and self.dest:
             self.state = "recording"
-            level = max(0, self.capture.meter - 0.0004)
+            fresh = now - getattr(source, "meter_at", now) <= 0.135
+            level = max(0, source.meter - 0.0004) if fresh else 0.0
             self.reference = max(0.012, self.reference * 0.976, level)
             target = min(1, (level / self.reference) ** 0.65)
             self.envelope += (target - self.envelope) * (0.58 if target > self.envelope else 0.21)
             self.wave.append(self.envelope)
+            if self.moving and self.goose.state in ("listening", "speaking"):
+                if not fresh:
+                    self.goose.enter("listening", now)
+                elif target > 0.084 and self.goose.state != "speaking":
+                    self.goose.enter("speaking", now)
+                elif target <= 0.044 and self.goose.state == "speaking" and self.goose.jaw == 0:
+                    self.goose.enter("listening", now)
+        if self.moving:
+            if source is None and self.goose.state == "speaking":
+                self.goose.enter("returning", now)
+            active = self.goose.advance(now, target)
+            if not active and not source and self.state != "processing":
+                self.clock.stop()
         self.update()
+
+    def hideEvent(self, event):
+        self.clock.stop()
+        self.expiry.stop()
+        self.capture = None
+        self.goose = Gesture()
+        super().hideEvent(event)
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -150,6 +331,10 @@ class Overlay(QWidget):
         p.setBrush(QColor("#fafafa"))
         p.setFont(self.font_ui)
         if self.message:
+            if self.show_goose:
+                self.goose.paint(p)
+                p.translate(24, 0)
+                width -= 24
             offset = 0
             if self.state == "success":
                 p.setPen(QPen(QColor("white"), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
@@ -162,9 +347,13 @@ class Overlay(QWidget):
             )
             p.drawText(QRectF(offset, 0, width - offset, 38), Qt.AlignCenter, message)
         elif self.state == "processing":
+            if self.show_goose:
+                self.goose.paint(p)
             for i in range(3):
                 dy = sin(perf_counter() * 10 - i) * 3 if self.cfg["motion"] else 0
-                p.drawEllipse(QRectF(width / 2 - 13 + i * 10, 16 + dy, 5, 5))
+                p.drawEllipse(
+                    QRectF((50 if self.show_goose else width / 2) - 13 + i * 10, 16 + dy, 5, 5)
+                )
         else:
             seconds = int(max(0, perf_counter() - self.started))
             if self.cfg.get("private"):
@@ -189,8 +378,12 @@ class Overlay(QWidget):
                 p.setPen(QColor("#fafafa"))
                 p.drawText(QRectF(173, 0, width - 186, 38), Qt.AlignCenter, self.stop_key)
                 p.setPen(Qt.NoPen)
+            if self.show_goose:
+                self.goose.paint(p)
             center = 52
             for i, v in enumerate(self.wave):
+                if self.show_goose and i < 5:
+                    continue
                 shade = 190 + int(65 * v)
                 p.setBrush(QColor(shade, shade, shade))
                 h = 3 + 20 * v
