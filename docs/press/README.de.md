@@ -14,7 +14,7 @@ Das Setup startet auf Englisch, Russisch ist wählbar. High accuracy (Whisper Tu
 - [Helles Design · PNG](../images/light-en.png)
 - [Dunkles Design · PNG](../images/dark-en.png)
 - [Video · MP4, 9 s](../media/SayGoose.mp4)
-- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGoose-press.zip)
+- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGoose-press.zip)
 - [GIF](../media/SayGoose.gif)
 
 [Zurück zu SayGoose](../../README.de.md)

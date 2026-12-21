@@ -139,7 +139,24 @@ def repair(text):
     return text
 
 
-def cleanup(text, style, *, add_period=True, dictionary=None):
+def initial_case(text, case, marker=None):
+    """Adjust one letter only, keeping masked spellings and identifiers intact."""
+    for i, char in enumerate(text):
+        if not char.isalpha():
+            continue
+        word = text[i:]
+        if marker and word.startswith("x" + marker):
+            return text
+        if not marker and ("`" in text[:i] or re.match(LITERAL, word, re.I)):
+            return text
+        if re.match(r"[a-z]+[A-Z_]", word):
+            return text
+        first = char.lower() if case == "lower" else char.upper()
+        return text[:i] + first + text[i + 1:]
+    return text
+
+
+def cleanup(text, style, *, add_period=True, dictionary=None, first_case=None):
     if style == "code":
         return replace_terms(text, dictionary or {})
     if re.fullmatch(LITERAL, text, flags=re.I):
@@ -160,6 +177,8 @@ def cleanup(text, style, *, add_period=True, dictionary=None):
         if re.fullmatch(LITERAL, last, flags=re.I) or last.endswith((".", "!", "?", "…")):
             add_period = False
     edited = format_text(masked, style, add_period)
+    if first_case:
+        edited = initial_case(edited, first_case, marker)
     if not saved:
         return edited
     return re.sub(rf"x{marker}(\d+){marker}x", lambda m: saved[int(m[1]) - 1], edited)
@@ -238,7 +257,10 @@ def process(raw, cfg, app, terms, snippets):
         options = cfg.get("formats", {}).get(app, ()) if app else ()
         if "verbatim" in options:
             return replace_terms(raw, dictionary), False
-        text = cleanup(raw, style, add_period="no_period" not in options, dictionary=dictionary)
+        text = cleanup(
+            raw, style, add_period="no_period" not in options, dictionary=dictionary,
+            first_case=cfg.get("first_case", "upper"),
+        )
         if style in ("document", "mail", "prompt"):
             text = re.sub(
                 r"(?i)([.!?]) (однако|кроме того|далее|с уважением|следующий шаг|при этом|итак|требования)\b",
@@ -261,4 +283,6 @@ def process(raw, cfg, app, terms, snippets):
                 raise ValueError()
         except Exception:
             return raw, True
+        if style != "code":
+            text = initial_case(text, cfg.get("first_case", "upper"))
     return text or raw, False

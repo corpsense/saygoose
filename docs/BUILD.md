@@ -6,7 +6,7 @@ Use 64-bit Python 3.12 and the C# compiler from .NET Framework 4.x at `%SystemRo
 
 The Windows installer has no Authenticode signature. The app verifies the signature on each update manifest.
 
-[SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGoose-press.zip)
+[SayGooseSetup.exe](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGooseSetup.exe) · [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SHA256SUMS.txt) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGoose-press.zip)
 
 ```powershell
 py -3.12 installer\build.py

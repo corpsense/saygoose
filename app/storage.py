@@ -38,6 +38,7 @@ DEFAULTS = dict(
     engine="local",
     cloud_model="gpt-4o-transcribe",
     edit="rules",
+    first_case="upper",
     style="natural",
     prompt="",
     chat_model="gpt-4.1-mini",

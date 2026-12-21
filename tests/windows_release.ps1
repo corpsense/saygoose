@@ -69,6 +69,8 @@ if (Test-Path -LiteralPath "$menu\Flow.lnk") {throw 'Duplicate shortcut'}
 Invoke-VerifiedProcess $launcher '--verify'
 & $python -B "$PSScriptRoot\practice_release.py"
 if ($LASTEXITCODE) {throw 'Practice privacy tests failed'}
+& $python -B "$PSScriptRoot\first_case.py"
+if ($LASTEXITCODE) {throw 'First letter tests failed'}
 if ($Scenario -in @('upgrade','upgrade300')) { Test-ProfilePhase over } else { Test-ProfilePhase first }
 $command = Get-ItemPropertyValue $run FlowVoice
 if ($Scenario -in @('upgrade','upgrade300')) {

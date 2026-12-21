@@ -79,18 +79,18 @@ db.db.close()
 if phase == "old":
     assert updates.VERSION == baseline
     new = updates.latest(str(candidate))
-    assert new == manifest and new["version"] == "3.0.1"
+    assert new == manifest and new["version"] == "3.0.2"
     folder = updates.stage(str(candidate), new, threading.Event())
     channel.activate(folder, new)
     assert channel.active() == folder
 elif phase == "rollback":
-    assert updates.VERSION == "3.0.1" and updates.rollback_version() == baseline
+    assert updates.VERSION == "3.0.2" and updates.rollback_version() == baseline
     updates.rollback(baseline)
     assert channel.active() is None
 elif phase == "restored":
     assert updates.VERSION == baseline and active is None
 elif phase in ("first", "over"):
-    assert updates.VERSION == "3.0.1" and active is None
+    assert updates.VERSION == "3.0.2" and active is None
     assert all(channel.matches(base / f, meta) for f, meta in manifest["files"].items())
     assert json.loads((base / "flow.original").read_bytes()) == manifest
     from PySide6.QtWidgets import QApplication

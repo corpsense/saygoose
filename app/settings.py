@@ -1435,6 +1435,19 @@ class Settings(QDialog):
             ),
         )
         self.field(
+            "first_case",
+            "Первая буква диктовки",
+            "First letter of dictation",
+            dict(
+                upper=self.t("А · Заглавная", "A · Uppercase"),
+                lower=self.t("а · Строчная", "a · Lowercase"),
+            ),
+            detail=self.t(
+                "Кроме кода, шаблонов и дословного ввода.",
+                "Except for code, snippets and verbatim text.",
+            ),
+        )
+        self.field(
             "style",
             "Стиль",
             "Style",
@@ -1477,6 +1490,7 @@ class Settings(QDialog):
 
     def update_editor(self):
         edit = self.controls["edit"].currentData()
+        self.rows["first_case"].setVisible(edit != "off")
         self.rows["style"].setVisible(edit != "off")
         self.cloud_editor.setVisible(edit == "openai")
         self.profile_area.setVisible(edit != "off")

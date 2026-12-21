@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe"><img src="docs/images/download-en.svg" width="234" alt="Download for Windows"></a>
+  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGooseSetup.exe"><img src="docs/images/download-en.svg" width="234" alt="Download for Windows"></a>
 </p>
 
 <p align="center">
-  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.1">v3.0.1</a> · 2.10&nbsp;MiB<br>
+  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.2">v3.0.2</a> · 2.10&nbsp;MiB<br>
   Unsigned installer · <a href="#verify">SHA-256</a>
 </p>
 
@@ -46,7 +46,7 @@
 <details>
 <summary>Verify the installer with SHA-256</summary>
 
-The installer has no publisher signature. Windows may show a SmartScreen warning. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SHA256SUMS.txt)
+The installer has no publisher signature. Windows may show a SmartScreen warning. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SHA256SUMS.txt)
 
 Open PowerShell in your download folder and run
 
@@ -54,10 +54,10 @@ Open PowerShell in your download folder and run
 Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 3.0.1 is
+The expected SHA-256 digest for version 3.0.2 is
 
 ```text
-2F23AC628D1048B7AEAB0E10446A4A5106C19F95A8154692F2390B10F63AB897
+8F41F663CC6ACAE6C1320C1E487D733E88503E8CDB0C504A615CFD9EC8D16426
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -176,15 +176,15 @@ Upgrading from 2.0.1 or earlier changes the old Russian speech setting to Auto o
 
 ## Updates
 
-**New in 3.0.1**<br>
-Practice phrases stay out of history and other apps, even when Tab moves focus to a button. Setup now verifies files using a shorter temporary path.
+**New in 3.0.2**<br>
+In **Settings → Text → First letter of dictation**, choose **A · Uppercase** (default) or **a · Lowercase**. Use lowercase to continue a sentence.
 
 If the update check fails, quit SayGoose from the tray and run the installer above over your current version. Select your existing model and leave **Apply this mode to my existing dictation settings** off.
 
 <details>
 <summary>Automatic updates</summary>
 
-**Using 2.0.3 or earlier?** Quit the app from the tray, then install 3.0.1 once to enable automatic updates.
+**Using 2.0.3 or earlier?** Quit the app from the tray, then install 3.0.2 once to enable automatic updates.
 
 Starting with 2.0.4, installed copies check GitHub at startup and once a day. SayGoose verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
 
@@ -217,4 +217,4 @@ Under **Settings → Updates**, turn off **Install on quit** for notifications o
 
 [Build from source](docs/BUILD.md) · [Third-party components](docs/COMPONENTS.md) · [MIT](LICENSE) · [Earlier releases](https://github.com/corpsense/saygoose/releases)
 
-[Press kit](docs/press/README.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGoose-press.zip)
+[Press kit](docs/press/README.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGoose-press.zip)

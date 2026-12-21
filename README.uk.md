@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe"><img src="docs/images/download-uk.svg" width="272" alt="Завантажити для Windows"></a>
+  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGooseSetup.exe"><img src="docs/images/download-uk.svg" width="272" alt="Завантажити для Windows"></a>
 </p>
 
 <p align="center">
-  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.1">v3.0.1</a> · 2.10&nbsp;MiB<br>
+  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.2">v3.0.2</a> · 2.10&nbsp;MiB<br>
   Інсталятор без підпису · <a href="#verify">SHA-256</a>
 </p>
 
@@ -44,7 +44,7 @@
 <details>
 <summary>Перевірка інсталятора за SHA-256</summary>
 
-Інсталятор не має цифрового підпису видавця. Windows може показати попередження SmartScreen. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SHA256SUMS.txt)
+Інсталятор не має цифрового підпису видавця. Windows може показати попередження SmartScreen. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SHA256SUMS.txt)
 
 Відкрийте PowerShell у папці завантажень і виконайте команду
 
@@ -52,10 +52,10 @@
 Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 ```
 
-Очікувана контрольна сума SHA-256 для версії 3.0.1
+Очікувана контрольна сума SHA-256 для версії 3.0.2
 
 ```text
-2F23AC628D1048B7AEAB0E10446A4A5106C19F95A8154692F2390B10F63AB897
+8F41F663CC6ACAE6C1320C1E487D733E88503E8CDB0C504A615CFD9EC8D16426
 ```
 
 Якщо сума не збігається, не запускайте файл. Завантажте його ще раз із цього репозиторію.
@@ -172,15 +172,15 @@ Whisper зберігає мову кожної фрази. У **Settings → Dic
 
 ## Оновлення
 
-**Що нового у версії 3.0.1**<br>
-Пробна фраза не потрапляє в історію чи іншу програму, навіть якщо клавішею Tab вибрати кнопку. Для перевірки файлів інсталятор використовує коротший тимчасовий шлях.
+**Що нового у версії 3.0.2**<br>
+У розділі **Settings → Text → First letter of dictation** можна починати диктування з великої літери (типово) або з малої, щоб продовжити речення.
 
 Якщо перевірка оновлень не спрацювала, вийдіть із SayGoose через трей і встановіть програму поверх поточної версії. Виберіть наявну модель і не застосовуйте режим до поточних налаштувань.
 
 <details>
 <summary>Автоматичні оновлення</summary>
 
-**Користуєтеся 2.0.3 або ранішою версією?** Вийдіть із програми через трей і один раз установіть 3.0.1, щоб увімкнути автоматичні оновлення.
+**Користуєтеся 2.0.3 або ранішою версією?** Вийдіть із програми через трей і один раз установіть 3.0.2, щоб увімкнути автоматичні оновлення.
 
 Від 2.0.4 встановлена програма перевіряє GitHub під час запуску й раз на день. SayGoose перевіряє підписаний список файлів і завантажує у фоні лише змінені файли програми. Записи, тексти та словник не надсилаються. Локальне диктування працює офлайн.
 
@@ -213,4 +213,4 @@ Whisper зберігає мову кожної фрази. У **Settings → Dic
 
 [Збирання з вихідного коду](docs/BUILD.uk.md) · [Сторонні компоненти](docs/COMPONENTS.uk.md) · [MIT](LICENSE) · [Попередні версії](https://github.com/corpsense/saygoose/releases)
 
-[Для преси](docs/press/README.uk.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGoose-press.zip)
+[Для преси](docs/press/README.uk.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGoose-press.zip)

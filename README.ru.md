@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGooseSetup.exe"><img src="docs/images/download-ru.svg" width="240" alt="Скачать для Windows"></a>
+  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGooseSetup.exe"><img src="docs/images/download-ru.svg" width="240" alt="Скачать для Windows"></a>
 </p>
 
 <p align="center">
-  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.1">v3.0.1</a> · 2.10&nbsp;MiB<br>
+  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.2">v3.0.2</a> · 2.10&nbsp;MiB<br>
   Установщик без подписи · <a href="#verify">SHA-256</a>
 </p>
 
@@ -46,7 +46,7 @@
 <details>
 <summary>Проверить установщик по SHA-256</summary>
 
-У установщика нет цифровой подписи издателя. Windows может показать предупреждение SmartScreen. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SHA256SUMS.txt)
+У установщика нет цифровой подписи издателя. Windows может показать предупреждение SmartScreen. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SHA256SUMS.txt)
 
 Из папки с загруженным файлом выполните в PowerShell
 
@@ -54,10 +54,10 @@
 Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 ```
 
-Контрольная сумма версии 3.0.1
+Контрольная сумма версии 3.0.2
 
 ```text
-2F23AC628D1048B7AEAB0E10446A4A5106C19F95A8154692F2390B10F63AB897
+8F41F663CC6ACAE6C1320C1E487D733E88503E8CDB0C504A615CFD9EC8D16426
 ```
 
 Если сумма отличается, не запускайте файл. Скачайте его заново из этого репозитория.
@@ -178,15 +178,15 @@ Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 
 ## Обновления
 
-**Новое в 3.0.1**<br>
-Пробная фраза не попадает в историю или другое приложение, даже если клавишей Tab выбрать кнопку. Для проверки файлов установщик использует более короткий временный путь.
+**Новое в 3.0.2**<br>
+В разделе **Настройки → Текст → Первая буква диктовки** выберите **А · Заглавная** (по умолчанию) или **а · Строчная**. Строчная удобна, когда вы продолжаете предложение.
 
 Если проверка обновлений не сработала, выйдите из SayGoose через трей и запустите установщик поверх текущей версии. Выберите уже скачанную модель и оставьте флажок применения режима к текущим настройкам выключенным.
 
 <details>
 <summary>Автоматические обновления</summary>
 
-**Установлена 2.0.3 или более ранняя версия?** Выйдите из приложения через трей и один раз установите 3.0.1, чтобы включить автообновления.
+**Установлена 2.0.3 или более ранняя версия?** Выйдите из приложения через трей и один раз установите 3.0.2, чтобы включить автообновления.
 
 Начиная с 2.0.4 установленная программа проверяет GitHub при запуске и раз в сутки. SayGoose проверяет подпись списка файлов и в фоне скачивает только изменившиеся файлы приложения. Записи, текст и словарь при этом никуда не отправляются. Локальная диктовка работает и без интернета.
 
@@ -219,4 +219,4 @@ Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 
 [Собрать из исходников](docs/BUILD.ru.md) · [Сторонние компоненты](docs/COMPONENTS.ru.md) · [MIT](LICENSE) · [Предыдущие версии](https://github.com/corpsense/saygoose/releases)
 
-[Пресс-кит](docs/press/README.ru.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.1/SayGoose-press.zip)
+[Пресс-кит](docs/press/README.ru.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGoose-press.zip)
