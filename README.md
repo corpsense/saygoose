@@ -39,6 +39,8 @@
 2. **Check your microphone.** Click **Try dictating**, say a few words, then close the practice window.
 3. **Open Notepad.** Hold <kbd>Ctrl</kbd> + <kbd>Win</kbd>, say “Let’s meet at ten” and release. Review the text before sending. SayGoose never presses Enter for you.
 
+[Offline dictation on a CPU — model choice and a Notepad test](https://saygoose.com/guides/offline-dictation/)
+
 <a id="verify"></a>
 
 <details>
@@ -119,6 +121,8 @@ Line breaks, tabs and control characters become spaces in the terminal. History 
 **Local only** is on by default. SayGoose keeps text history for 30 days and leaves audio storage off. You can change both in **Settings → Privacy**. Models and user data are stored on this PC.
 
 Cloud transcription and editing are optional. If you enable cloud processing and supply your own OpenAI API key, SayGoose sends the relevant audio or text to OpenAI. Windows Credential Manager stores your key.
+
+[Where text and audio are stored and how to test Incognito](https://saygoose.com/guides/privacy/)
 
 <a id="models"></a>
 
