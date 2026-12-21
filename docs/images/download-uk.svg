@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="292" height="54" viewBox="0 0 292 54" role="img" aria-label="Завантажити для Windows">
-  <rect x=".75" y=".75" width="290.5" height="52.5" rx="14" fill="#171717" stroke="#737373" stroke-width="1.5"/>
-  <path d="M22 17h9v9h-9zm11 0h9v9h-9zM22 28h9v9h-9zm11 0h9v9h-9z" fill="#fff"/>
-  <text x="146" y="33" font-family="Arial, sans-serif" font-size="14" font-weight="bold" fill="#fff" text-anchor="middle">Завантажити для Windows</text>
-  <path d="M260 18v13m-6-6 6 6 6-6m-13 11h14" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="272" height="48" viewBox="0 0 272 48" role="img" aria-label="Завантажити для Windows">
+  <rect width="272" height="48" rx="14" fill="#ff933f"/>
+  <path d="M28 14v14m-6-6 6 6 6-6M19 29v4h18v-4" stroke="#181819" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="150.5" y="30" text-anchor="middle" fill="#181819" font-family="Arial, sans-serif" font-size="16" font-weight="bold">Завантажити для Windows</text>
 </svg>
