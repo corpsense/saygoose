@@ -1,5 +1,5 @@
 # Only disposable GitHub-hosted Windows VMs may run this suite.
-param([ValidateSet("clean","upgrade","upgrade300")][string]$Scenario)
+param([ValidateSet("clean","upgrade","upgrade300","upgrade302")][string]$Scenario)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
     $env:GITHUB_REPOSITORY -ne 'corpsense/saygoose' -or !$Scenario -or $env:FLOW_HOME) {
@@ -40,8 +40,14 @@ function Test-MenuEntry($name) {
 $setup = "$PWD\download\SayGooseSetup.exe"
 $compat = "$PWD\download\FlowSetup.exe"
 if ((Get-FileHash $setup).Hash -ne (Get-FileHash $compat).Hash) {throw 'Aliases differ'}
-if ($Scenario -in @('upgrade','upgrade300')) {
-    if ($Scenario -eq 'upgrade300') {
+if ($Scenario -in @('upgrade','upgrade300','upgrade302')) {
+    if ($Scenario -eq 'upgrade302') {
+        $old = "$env:RUNNER_TEMP\SayGoose302.exe"
+        curl.exe --retry 3 -fsSL "https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGooseSetup.exe" -o $old
+        if ($LASTEXITCODE -or (Get-FileHash $old).Hash -ne '8F41F663CC6ACAE6C1320C1E487D733E88503E8CDB0C504A615CFD9EC8D16426') {throw 'Wrong baseline'}
+        Invoke-VerifiedProcess $old '--silent'
+        Test-MenuEntry SayGoose
+    } elseif ($Scenario -eq 'upgrade300') {
     $old = "$env:RUNNER_TEMP\SayGoose300.exe"
     curl.exe --retry 3 -fsSL "https://github.com/corpsense/saygoose/releases/download/v3.0.0/SayGooseSetup.exe" -o $old
     if ($LASTEXITCODE -or (Get-FileHash $old).Hash -ne 'C9679E3352D73F79941A0F9DE5EFD7171DA92EB8291B43607D67226163157D4F') {throw 'Wrong baseline'}
@@ -71,9 +77,9 @@ Invoke-VerifiedProcess $launcher '--verify'
 if ($LASTEXITCODE) {throw 'Practice privacy tests failed'}
 & $python -B "$PSScriptRoot\first_case.py"
 if ($LASTEXITCODE) {throw 'First letter tests failed'}
-if ($Scenario -in @('upgrade','upgrade300')) { Test-ProfilePhase over } else { Test-ProfilePhase first }
+if ($Scenario -in @('upgrade','upgrade300','upgrade302')) { Test-ProfilePhase over } else { Test-ProfilePhase first }
 $command = Get-ItemPropertyValue $run FlowVoice
-if ($Scenario -in @('upgrade','upgrade300')) {
+if ($Scenario -in @('upgrade','upgrade300','upgrade302')) {
     if ($command -ne ('"'+$launcher+'" --tray')) {throw 'Bad upgraded Run command'}
     Start-Process -FilePath $launcher -ArgumentList '--tray' -WindowStyle Hidden
     Start-Sleep 8

@@ -54,18 +54,86 @@ PRODUCTS = {
 
 
 def terms_for(entries, app):
-    items = {}
-    for e in reversed(entries):
+    # Store.terms returns newest first. Prioritize a scoped spelling over
+    # a global alias, then the most recent spelling at the same scope.
+    global_terms, scoped = {}, {}
+    for e in entries:
         if e["scope"] and (not app or app.casefold() not in scope_apps(e["scope"])):
             continue
+        target = scoped if e["scope"] else global_terms
         for key in e["phrase"].split("|"):
             key = key.strip().casefold()
-            if key and (e["scope"] or key not in items):
-                items[key] = e["value"]
-    return items
+            if key:
+                target.setdefault(key, e["value"])
+    return global_terms | scoped
 
 
-LITERAL = r"(?P<literal>https?://\S+|www\.\S+|(?<![\w.+-])[\w.+-]+@[\w.-]+\.\w+|\x60[^\x60\n]+\x60)"
+# Hide technical fragments before applying aliases, voice commands or punctuation.
+# Match the entire quoted path before shorter, unquoted fragments. Ordinary
+# quoted speech still receives the user's vocabulary substitutions.
+_PATH_HEAD = r"(?:[a-z]:[\\/]|\\\\|(?:\.{1,2}|~)?/|[\w.-]+[\\/])"
+_QUOTED_PATH = "|".join(
+    rf"{left}{_PATH_HEAD}[^{right}\r\n]*{right}"
+    for left, right in ('""', "''", "«»", "“”", "„“")
+)
+LITERAL = (
+    r"(?P<literal>https?://\S+|www\.\S+|(?<![\w.+-])[\w.+-]+@[\w.-]+\.\w+"
+    rf"|{_QUOTED_PATH}"
+    r"|\x60[^\x60\n]+\x60"
+    r"|(?<!\w)(?:[a-z]:[\\/]|\\\\|(?:\.{1,2}|~)?/)\S+"
+    r"|(?<!\w)[a-z_][\w.-]*[\\/]\S+"
+    r"|(?<!\w)(?:_\w+|[@$][\w.-]+|%[\w]+%|--[\w-]+(?:=\S+)?)"
+    r"|(?<!\w)(?:v\d+(?:\.\d+)+|[a-z][\w-]*\d[\w-]*|[a-z_]\w*_\w+)\b"
+    r"|(?<!\w)[a-z_]\w*(?:\.[\w-]+)+(?:\([^\n()]*\))?"
+    r"|(?<!\w)[a-z_]\w*\([^\n()]*\))"
+)
+# A program name alone does not make prose into a command. Require a CLI
+# argument, a known action, redirection or assignment syntax.
+COMMAND = re.compile(
+    r"^(?:[a-z_]\w*\s*=(?!=)"
+    r"|(?:git|npm|npx|pip|python3?|curl|docker|node|cmd|powershell|pwsh|dotnet|cargo|"
+    r"yarn|pnpm|kubectl|ssh)\s+(?:-[\w-]|[./]|[\w.-]+(?:[/\\@]|\.[a-z]\w*\b)|"
+    r'["\x27][^"\x27\r\n]*\.[a-z]\w*["\x27]|https?://)'
+    r"|git\s+(?:add|branch|checkout|clone|commit|config|diff|fetch|init|log|merge|pull|"
+    r"push|rebase|remote|reset|restore|show|stash|status|switch|tag)\b"
+    r"|(?:npm|pip|yarn|pnpm|cargo|docker|dotnet|kubectl)\s+"
+    r"(?:add|build|create|get|init|install|list|publish|remove|run|start|stop|test|update)\b"
+    r"|echo\s+[^\r\n]*[>|])", re.I
+)
+
+
+# Compare ordered tokens, not values. Losing a minus sign, changing decimal
+# places, or transforming a date into a clock must all reject a cloud rewrite.
+_NUMERIC = re.compile(
+    r"(?:[+\-−±$€£₽¥][ \t\u00a0\u202f]*){0,2}"
+    r"(?:\d+(?:[ '\u00a0\u202f]\d{3}(?!\d))*|[.,]\d+)"
+    r"(?:[.,:/\-–]\d+)*(?:[eE][+\-−]?\d+)?"
+    r"(?:[ \t\u00a0\u202f]*[%‰$€£₽¥])?"
+)
+
+
+def numeric_literals(text: str) -> tuple[str, ...]:
+    return tuple(_NUMERIC.findall(text))
+
+
+# Preserve explicit negation. A changed sentence may still be grammatical
+# and contain the right numbers. Reject the rewrite rather than guessing intent.
+_NEGATIVE = re.compile(
+    r"\b(?:не|нет|ни|никогда|нельзя|без|никак|никто|ничего|ничто|нигде|"
+    r"no|not|cannot|never|neither|nor|nothing|nobody|none|without)\b|n['’]t\b",
+    re.I,
+)
+
+
+def negatives(text):
+    return tuple(
+        "not" if value in ("cannot", "n't", "n’t") else value
+        for value in _NEGATIVE.findall(text.casefold())
+    )
+
+
+def literals(text):
+    return [m[0] for m in re.finditer(LITERAL, text, re.I)]
 
 
 def replace_terms(text: str, items: dict[str, str], protect=None) -> str:
@@ -94,8 +162,8 @@ def repair(text):
     weekday = r"(?:понедельник|вторник|среду|четверг|пятницу|субботу|воскресенье)"
     day = r"(?:сегодня|завтра|послезавтра|вчера)"
     hour = r"(?:[01]?\d|2[0-3]):[0-5]\d"
-    # Require a second date or time, not just another preposition after "нет".
-    text = re.sub(rf"(?i)(?<!не )\b{day}[, ]+нет[, ]+({day})\b", r"\1", text)
+    # Bare «нет» can negate both options. Only accept an explicit correction
+    # or a separate «Нет, ...» sentence pointing to a replacement time.
     clock = rf"(?:{HOUR}|[01]?\d|2[0-3])(?::[0-5]\d)?"
     text = re.sub(
         rf"(?i)(?<!не )\b(?:часов )?в {clock}[, ]+нет[, ]+давай лучше в (?={clock}\b)",
@@ -104,7 +172,7 @@ def repair(text):
     )
     for kind in (rf"(?:{day}|{weekday})", clock):
         text = re.sub(
-            rf"(?i)(?<!не )\b(в|на) {kind}\b[,\. ]+нет[, ]+\1 (?={kind}\b)",
+            rf"(?i)(?<!не )\b(в|на) {kind}\b\. +нет, +\1 (?={kind}[.!?]?\s*$)",
             r"\1 ",
             text,
         )
@@ -142,14 +210,18 @@ def repair(text):
 def initial_case(text, case, marker=None):
     """Adjust one letter only, keeping masked spellings and identifiers intact."""
     for i, char in enumerate(text):
+        # A leading number is already the start of the sentence (e.g. 21 апреля).
+        if char.isdecimal():
+            return text
         if not char.isalpha():
             continue
         word = text[i:]
         if marker and word.startswith("x" + marker):
             return text
-        if not marker and ("`" in text[:i] or re.match(LITERAL, word, re.I)):
+        if not marker and any(m.start() <= i < m.end() for m in re.finditer(LITERAL, text, re.I)):
             return text
-        if re.match(r"[a-z]+[A-Z_]", word):
+        # Acronyms and mixed-case identifiers such as API, РФ, GitHub or iOS.
+        if re.match(r"[a-zA-Zа-яА-ЯёЁ][a-zA-Zа-яА-ЯёЁ]*[A-ZА-ЯЁ_]", word):
             return text
         first = char.lower() if case == "lower" else char.upper()
         return text[:i] + first + text[i + 1:]
@@ -159,7 +231,7 @@ def initial_case(text, case, marker=None):
 def cleanup(text, style, *, add_period=True, dictionary=None, first_case=None):
     if style == "code":
         return replace_terms(text, dictionary or {})
-    if re.fullmatch(LITERAL, text, flags=re.I):
+    if COMMAND.match(text.lstrip()) or re.fullmatch(LITERAL, text, flags=re.I):
         return text
     # Keep the user's spelling opaque to built-in brands, numbers and voice commands.
     marker = "\ue000"
@@ -186,6 +258,12 @@ def cleanup(text, style, *, add_period=True, dictionary=None, first_case=None):
 
 def format_text(text: str, style: str, add_period: bool) -> str:
     text = repair(text)
+    if style in ("document", "mail", "prompt"):
+        text = re.sub(
+            r"(?i)([.!?]) (однако|кроме того|далее|с уважением|следующий шаг|при этом|итак|требования)\b",
+            r"\1\n\n\2",
+            text,
+        )
     text = re.sub(r"(?i)(?<!\w)(?:э[-э]+|м[-м]{2,}|эмм+)(?!\w)[, ]*", "", text).strip()
     text = re.sub(r"(?i)\b(я|мы|вот|это|мне)(?:[, ]+\1)+\b", r"\1", text)
     text = re.sub(r"(?i)\b(хотел[аи]?|хочу|можно),? +(?:ну|как бы),? +", r"\1 ", text)
@@ -201,18 +279,24 @@ def format_text(text: str, style: str, add_period: bool) -> str:
     text = numbers(text)
     text = replace_terms(text, PRODUCTS)
     text = re.sub(r"(?i)\b(открой|запусти) кодекс\b", r"\1 Codex", text)
-    items = re.split(
-        r"(?i)\b(?:первое|во-первых|второе|во-вторых|третье|в-третьих|четв[её]ртое|пятое)\b[,.: ]*(?:[—–-] +)?",
+    # Number lists only with ordered markers and explicit separators, infinitives
+    # or questions. Avoid turning ordinal comparisons into instructions.
+    markers = list(re.finditer(
+        r"(?i)\b(первое|во-первых|второе|во-вторых|третье|в-третьих|четв[её]ртое|пятое)\b[,.: ]*(?:[—–-] +)?",
         text,
-    )
-    if (
-        len(items) >= 3
-        and not re.search(
-            r"(?i)\b(?:первое|второе) (?:место|блюдо|число|лицо|поколение|окно|слово|название|полугодие|впечатление|издание)\b",
-            text,
-        )
-        and re.search(r"(?i)\b(?:первое|во-первых)\b.*\b(?:второе|во-вторых)\b", text)
-        and all(t.strip() for t in items[1:])
+    ))
+    order = {"первое": 1, "во-первых": 1, "второе": 2, "во-вторых": 2,
+             "третье": 3, "в-третьих": 3, "четвертое": 4, "пятое": 5}
+    if len(markers) >= 2:
+        items = [text[:markers[0].start()]]
+        items += [text[m.end():n.start()] for m, n in zip(markers, markers[1:])]
+        items.append(text[markers[-1].end():])
+    if len(markers) >= 2 and all(
+        order[m[1].casefold().replace("ё", "е")] == i
+        and items[i].strip(" ,;")
+        and (re.search(r"[,.:—–-]", m[0]) or
+             re.match(r"(?i)(?:\w+(?:ть|ться|ти|чь)|когда|где|что|как|зачем|кто|почему)\b", items[i]))
+        for i, m in enumerate(markers, 1)
     ):
         intro = items[0].strip(" .,–—:")
         intro = re.sub(
@@ -227,8 +311,8 @@ def format_text(text: str, style: str, add_period: bool) -> str:
                 item += "."
             lines.append(f"{i}. {item}")
         return (upper(intro) + "\n\n" if intro else "") + "\n".join(lines)
-    text = re.sub(r"(?i)\bновый абзац\b[ ,]*", "\n\n", text)
-    text = re.sub(r"(?i)\bновая строка\b[ ,]*", "\n", text)
+    text = re.sub(r"(?i)(?<![ \t])[ \t]*\bновый абзац\b[ ,]*", "\n\n", text)
+    text = re.sub(r"(?i)(?<![ \t])[ \t]*\bновая строка\b[ ,]*", "\n", text)
     text = re.sub(r"([!?.]\s+|\n+)([а-яё])", lambda m: m[1] + m[2].upper(), text)
     if text and text[-1].isalnum():
         if re.match(
@@ -241,7 +325,7 @@ def format_text(text: str, style: str, add_period: bool) -> str:
     return upper(text)
 
 
-def process(raw, cfg, app, terms, snippets):
+def process(raw, cfg, app, terms, snippets, *, cancel=None):
     app = app.casefold() if cfg["context"] else ""
     snippet = terms_for(snippets, app).get(raw.strip().rstrip(".!?").casefold())
     if snippet:
@@ -261,26 +345,30 @@ def process(raw, cfg, app, terms, snippets):
             raw, style, add_period="no_period" not in options, dictionary=dictionary,
             first_case=cfg.get("first_case", "upper"),
         )
-        if style in ("document", "mail", "prompt"):
-            text = re.sub(
-                r"(?i)([.!?]) (однако|кроме того|далее|с уважением|следующий шаг|при этом|итак|требования)\b",
-                r"\1\n\n\2",
-                text,
-            )
         if "single" in options:
             text = re.sub(r"[ \t]*[\r\n]+[ \t]*", " ", text).strip()
     if cfg["edit"] == "openai" and not cfg["local"]:
+        # Match local editing policy. A standalone command or identifier has
+        # no prose to edit. It must not be recased or sent for a rewrite.
+        if COMMAND.match(raw.lstrip()) or re.fullmatch(LITERAL, raw.strip(), flags=re.I):
+            return raw, False
         try:
             extra = json.loads(cfg["rules"]).get(app, "") if app else ""
             prompt = "\n".join([PROMPT, STYLE[style], cfg["prompt"], extra])
             original = text
-            text = cloud.edit(cfg, prompt, original)
+            if cancel is not None and cancel.is_set():
+                return raw, False
+            text = cloud.edit(cfg, prompt, original, cancel=cancel)
             # If a full phrase changed alphabet, keep the original transcription.
             for script in (r"[a-zA-Z]", r"[а-яА-ЯёЁ]"):
                 if len(re.findall(script, original)) >= 4 and not re.search(script, text):
                     return raw, True
             if not text or len(text) > len(raw) * 2 + 30:
                 raise ValueError()
+            if (numeric_literals(original) != numeric_literals(text)
+                    or literals(original) != literals(text)
+                    or negatives(original) != negatives(text)):
+                return raw, True
         except Exception:
             return raw, True
         if style != "code":

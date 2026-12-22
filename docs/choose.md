@@ -8,7 +8,7 @@
 | Offline dictation | After model download | After model download | Internet required for transcription |
 | Pricing | Free, MIT | Free, open source | Free and paid Pro plans |
 
-**SayGoose** lets you dictate in English and switch between Windows apps as you speak. Pick a field as you finish speaking, or click it within 30 seconds of the prompt. Incognito disables delayed insertion. Choose High accuracy (Turbo) or Fast (Tiny) during setup. Optional OpenAI features require a connection and separate API billing.
+**SayGoose** lets you dictate in English and switch between Windows apps as you speak. Choose the field before releasing the keys. If prompted, click a field within 30 seconds. This requires a cancel shortcut and is unavailable in Incognito. Choose High accuracy (Turbo) or Fast (Tiny) during setup. Optional OpenAI features require a connection and separate API billing.
 
 Consider **Handy** for local dictation across multiple desktop operating systems. **Wispr Flow** offers a free plan and mobile dictation. This feature comparison was checked on 18 December 2026 and does not rank transcription speed or accuracy.
 

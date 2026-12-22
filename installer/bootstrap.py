@@ -1,17 +1,18 @@
 """Install hash-pinned wheels into a fresh copy of the embedded Python runtime."""
 
+import errno
 import hashlib
 import json
 import os
 from http.client import IncompleteRead
-import shutil
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import CancelledError, ThreadPoolExecutor, as_completed
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
 
@@ -64,7 +65,30 @@ def status(text):
     print(text, flush=True)
 
 
-def fetch(folder, entry):
+def cancellation():
+    """Both bootstrap interpreters observe the same signal in their private stage."""
+    stop = threading.Event()
+    marker = ROOT / ".setup-cancel"
+
+    def watch():
+        while not marker.exists():
+            if stop.wait(0.2):
+                return
+        stop.set()
+
+    if marker.exists():
+        stop.set()
+    else:
+        threading.Thread(target=watch, daemon=True).start()
+    return stop
+
+
+def check(cancelled):
+    if cancelled is not None and cancelled.is_set():
+        raise CancelledError()
+
+
+def fetch(folder, entry, cancelled=None):
     url, digest = entry
     file = folder / url.rsplit("/", 1)[1]
     # Only complete ranges are appended. A failed transfer retries the same offset.
@@ -73,13 +97,26 @@ def fetch(folder, entry):
     total = None
     attempts = 0
     while total is None or offset < total:
+        check(cancelled)
         try:
             request = Request(url, headers={"Range": f"bytes={offset}-{offset + block - 1}"})
             with urlopen(request, timeout=40) as response:
                 if response.status == 200:
                     # An intermediary may ignore Range. Replace, never append, a full reply.
+                    offset = 0
+                    declared = response.headers.get("Content-Length")
+                    expected = int(declared) if declared is not None else total
+                    if total is not None and expected != total:
+                        raise ValueError("Inconsistent wheel length")
+                    written = 0
                     with file.open("wb") as target:
-                        shutil.copyfileobj(response, target, 1024 * 1024)
+                        while chunk := response.read(64 * 1024):
+                            check(cancelled)
+                            written += target.write(chunk)
+                            if expected is not None and written > expected:
+                                raise ValueError("Invalid wheel length")
+                    if expected is not None and written != expected:
+                        raise IncompleteRead(b"", expected - written)
                     break
                 header = response.headers.get("Content-Range", "")
                 size = int(header.rsplit("/", 1)[-1])
@@ -87,8 +124,15 @@ def fetch(folder, entry):
                 if (response.status != 206 or header != f"bytes {offset}-{end - 1}/{size}"
                         or end <= offset or (total is not None and size != total)):
                     raise ValueError("Invalid wheel range")
-                data = response.read(block + 1)
-                if len(data) != end - offset:
+                data = bytearray()
+                expected = end - offset
+                while len(data) <= expected:
+                    chunk = response.read(min(64 * 1024, expected + 1 - len(data)))
+                    check(cancelled)
+                    if not chunk:
+                        break
+                    data.extend(chunk)
+                if len(data) != expected:
                     raise IncompleteRead(data)
             with file.open("r+b" if offset else "wb") as target:
                 target.seek(offset)
@@ -97,27 +141,48 @@ def fetch(folder, entry):
             offset, total, attempts = end, size, 0
             if size > 4 * block:
                 status(f"{file.name.split('-')[0]} · {offset * 100 // total}%")
-        except (OSError, ValueError, IncompleteRead):
+        except (OSError, ValueError, IncompleteRead) as exc:
+            # Retrying the transfer cannot repair local storage or a permanently missing file.
+            if isinstance(exc, HTTPError):
+                exc.close()
+            if (getattr(exc, "errno", None) in (errno.ENOSPC, errno.EACCES, errno.EPERM, errno.EROFS,
+                                               errno.ENOENT, errno.ENAMETOOLONG)
+                    or getattr(exc, "winerror", None) in (5, 32, 39, 112, 206)
+                    or isinstance(exc, HTTPError) and 400 <= exc.code < 500 and exc.code not in (408, 429)):
+                raise
             attempts += 1
             if attempts >= 6:
                 raise
-            time.sleep(min(4, attempts))
+            if cancelled is None:
+                time.sleep(min(4, attempts))
+            else:
+                cancelled.wait(min(4, attempts))
+    check(cancelled)
     with file.open("rb") as source:
         if hashlib.file_digest(source, "sha256").hexdigest() != digest:
             raise ValueError(f"SHA-256 mismatch: {file.name}")
     return file
 
 
-def install(folder, gpu):
+def install(folder, gpu, cancelled=None):
+    cancelled = cancelled or threading.Event()
+    check(cancelled)
     packages = json.loads((ROOT / "wheels.json").read_text())
     selected = [v for k, v in packages.items() if gpu or not k.startswith("nvidia-")]
     files = []
     with ThreadPoolExecutor(4) as pool:
-        tasks = [pool.submit(fetch, folder, entry) for entry in selected]
-        for task in as_completed(tasks):
-            files.append(task.result())
-            status(localize("Downloading components", "Загружаем компоненты")
-                   + f" · {len(files)}/{len(selected)}")
+        tasks = [pool.submit(fetch, folder, entry, cancelled) for entry in selected]
+        try:
+            for task in as_completed(tasks):
+                files.append(task.result())
+                status(localize("Downloading components", "Загружаем компоненты")
+                       + f" · {len(files)}/{len(selected)}")
+        except BaseException:
+            cancelled.set()
+            for task in tasks:
+                task.cancel()
+            raise
+    check(cancelled)
     pip = folder / packages["pip"][0].rsplit("/", 1)[1]
     files.remove(pip)
     qt = folder / packages["PySide6_Essentials"][0].rsplit("/", 1)[1]
@@ -126,6 +191,7 @@ def install(folder, gpu):
     tools = folder / "tools"
     with ZipFile(pip) as wheel:
         wheel.extractall(tools)
+    check(cancelled)
     status(localize("Installing libraries…", "Устанавливаем библиотеки…"))
     subprocess.run(
         [sys.executable, "-B", "-c",
@@ -136,14 +202,19 @@ def install(folder, gpu):
     )
 
 
-def prepare():
+def prepare(cancelled=None):
+    cancelled = cancelled or threading.Event()
+    check(cancelled)
     import models
     from storage import MODELS, DEFAULTS
 
     model = starter(os.environ.get("FLOW_SETUP_MODE"))
 
     def valid():
+        if not models.ready(model):
+            return False
         for name, digest in CHECKS[model].items():
+            check(cancelled)
             path = MODELS / model / name
             if not path.is_file():
                 return False
@@ -155,9 +226,11 @@ def prepare():
     if not valid():
         label = localize("Downloading ", "Загружаем ") + models.label(model)
         status(label + "…")
-        models.download(model, lambda p: status(f"{label} · {p}%"), threading.Event())
+        models.download(model, lambda p: status(f"{label} · {p}%"), cancelled, expected=CHECKS[model])
+        check(cancelled)
         if not valid():
             raise ValueError(models.label(model) + " SHA-256 mismatch")
+    check(cancelled)
     status(localize("Testing offline dictation…", "Проверяем запуск распознавания…"))
     import main  # Exercise the native GUI and Windows dependencies without opening a window.
     from speech import Speech
@@ -166,7 +239,10 @@ def prepare():
 
 
 if __name__ == "__main__":
+    stop = cancellation()
     with tempfile.TemporaryDirectory(dir=ROOT) as folder:
-        install(Path(folder), "--gpu" in sys.argv)
+        install(Path(folder), "--gpu" in sys.argv, stop)
+    check(stop)
     # A fresh interpreter processes the newly installed pywin32.pth at startup.
-    subprocess.run([sys.executable, "-X", "utf8", "-c", "import bootstrap; bootstrap.prepare()"], check=True)
+    subprocess.run([sys.executable, "-B", "-X", "utf8", "-c",
+                    "import bootstrap; bootstrap.prepare(bootstrap.cancellation())"], check=True)

@@ -113,6 +113,17 @@ def serve():
                     pass
     finally:
         levels.restore()
+        # The endpoint can survive the COM object we saved (e.g. USB resume).
+        # EOF skips the normal retry loop. Reopen only for a pending restore.
+        for delay in (0, 0.15):
+            if not levels.saved:
+                break
+            if delay:
+                time.sleep(delay)
+            try:
+                levels.retry(list(outputs()))
+            except Exception:
+                pass  # The device may genuinely have gone away.
 
 
 class SoundGuard:
@@ -151,7 +162,10 @@ class SoundGuard:
                 p.stdin.close()
             except OSError:
                 pass
-            threading.Thread(target=p.wait, daemon=True).start()
+            try:
+                threading.Thread(target=p.wait, daemon=True).start()
+            except (RuntimeError, OSError):
+                pass  # EOF was already sent. No waiter is needed to restore volume.
 
 
 if __name__ == "__main__":

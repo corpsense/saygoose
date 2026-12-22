@@ -8,7 +8,7 @@
 | Offline-Diktat | Nach dem Modelldownload | Nach dem Modelldownload | Internet für die Transkription erforderlich |
 | Preis | Kostenlos, MIT | Kostenlos, Open Source | Kostenloser Tarif und kostenpflichtige Pro-Tarife |
 
-Mit **SayGoose** kannst du auf Englisch diktieren und dabei zwischen Windows-Apps wechseln. Wähle das Feld zum Schluss oder klicke es innerhalb von 30 Sekunden nach dem Hinweis an. Im Inkognitomodus entfällt das spätere Einfügen. Wähle im Setup High accuracy (Turbo) oder Fast (Tiny). Optionale OpenAI-Funktionen brauchen Internet und werden separat über die API abgerechnet.
+Mit **SayGoose** kannst du auf Englisch diktieren und dabei zwischen Windows-Apps wechseln. Wähle das Feld vor dem Loslassen der Tasten. Falls ein Hinweis erscheint, klicke innerhalb von 30 Sekunden in das Feld. Dafür muss eine Abbruchtaste festgelegt sein. Im Inkognitomodus ist dies deaktiviert. Wähle im Setup High accuracy (Turbo) oder Fast (Tiny). Optionale OpenAI-Funktionen brauchen Internet und werden separat über die API abgerechnet.
 
 **Handy** eignet sich für lokale Diktate auf verschiedenen Desktop-Betriebssystemen. **Wispr Flow** bietet einen kostenlosen Tarif und mobiles Diktieren. Stand des Funktionsvergleichs ist der 18. Dezember 2026. Geschwindigkeit und Genauigkeit wurden nicht bewertet.
 

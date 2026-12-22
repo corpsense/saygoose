@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx2 as http
 import numpy as np
 
 import audio
@@ -82,7 +83,9 @@ class DeliverySafety(unittest.TestCase):
             patch.object(native, "target") as lookup,
         ):
             Flow.resolve_field(owner, session, ids, 1)
-            owner.watch_click.assert_called_once()
+            owner.watch_click.assert_not_called()
+            self.assertTrue(session.focus_lost)
+            self.assertIsNone(session.target)
             owner.active = None
             Flow.resolve_field(owner, session, ids, 1)
             lookup.assert_not_called()
@@ -97,7 +100,7 @@ class DeliverySafety(unittest.TestCase):
     def test_hit_test_requires_clicked_field_or_its_text_child(self):
         from unittest.mock import Mock
 
-        field = native.Target((100, 101, 90), (42, 101, 4), "")
+        field = native.Target((100, 101, 90), (42, 101, 4), "", provider=(90, 101, ""))
         auto = Mock()
         node = auto.ElementFromPoint.return_value
         node.GetRuntimeId.return_value = (42, 101, 7)
@@ -105,15 +108,19 @@ class DeliverySafety(unittest.TestCase):
         node.CurrentControlType = native.uia.UIA_TextControlTypeId
         parent = auto.RawViewWalker.GetParentElement.return_value
         parent.CurrentIsPassword = False
+        parent.CurrentNativeWindowHandle = 101
+        parent.CurrentProcessId = 90
         parent.GetRuntimeId.return_value = field.runtime
         with (
             patch.object(native, "target", return_value=field),
             patch.object(native, "automation", auto),
             patch.object(native, "point_window", return_value=100),
+            patch.object(native.win32gui, "GetAncestor", return_value=100),
         ):
             self.assertEqual(native.clicked_target((50, 50), 100), field)
             node.CurrentIsPassword = True
-            self.assertIsNone(native.clicked_target((50, 50), 100))
+            with self.assertRaises(native.PasswordField):
+                native.clicked_target((50, 50), 100)
             node.CurrentIsPassword = False
             node.CurrentControlType = native.uia.UIA_ButtonControlTypeId
             self.assertIsNone(native.clicked_target((50, 50), 100))
@@ -135,6 +142,131 @@ class DeliverySafety(unittest.TestCase):
             self.assertEqual(click.poll(5.06), "selected")
             self.assertIsNone(click.poll(7))
             hit.assert_called_once_with((5, 6), 100)
+
+
+class TargetBinding(unittest.TestCase):
+    """Two consistent identities are required. No foreground or field text access."""
+
+    def setUp(self):
+        from types import SimpleNamespace as Node
+
+        self.ids = (100, 101, 90)
+        self.kind = "Edit"
+        self.host = Node(CurrentNativeWindowHandle=101, CurrentIsPassword=False, parent=None)
+        self.node = Node(
+            CurrentProcessId=90, CurrentAutomationId="entry", CurrentNativeWindowHandle=101,
+            CurrentHasKeyboardFocus=True, CurrentIsEnabled=True, CurrentIsPassword=False,
+            CurrentControlType=native.uia.UIA_EditControlTypeId,
+            GetRuntimeId=lambda: (3, 5), GetCurrentPropertyValue=lambda k: False,
+            parent=self.host,
+        )
+        self.hit = self.direct = self.node
+        ui = Node(
+            GetFocusedElement=lambda: self.node, ElementFromHandle=lambda h: self.direct,
+            ElementFromPoint=lambda pt: self.hit, RawViewWalker=Node(GetParentElement=lambda n: n.parent),
+        )
+        gui = Node(GetAncestor=lambda h, k: 100, IsChild=lambda a, b: (a, b) == (100, 101),
+                   GetClassName=lambda h: self.kind if h == 101 else "Window", GetWindowLong=lambda h, k: 0)
+        self.enterContext(patch.object(native, "os", Node(getpid=lambda: 400)))
+        self.enterContext(patch.object(native, "win32gui", gui))
+        self.enterContext(patch.object(native, "win32process", Node(GetWindowThreadProcessId=lambda h: (1, 90))))
+        self.enterContext(patch.object(native, "automation", ui))
+        self.enterContext(patch.object(native, "point_window", return_value=100))
+        self.enterContext(patch.object(native, "focus", lambda: self.ids))
+
+    def test_native_must_match_control_and_process(self):
+        for self.kind in ("Edit", "RichEdit50W"):
+            for handle, pid, ok in ((101, 90, True), (102, 90, False), (101, 91, False)):
+                self.node.CurrentNativeWindowHandle, self.node.CurrentProcessId = handle, pid
+                with self.subTest(self.kind, handle=handle, pid=pid):
+                    self.assertEqual(native.target() is not None, ok)
+
+    def test_password_via_handle(self):
+        from types import SimpleNamespace
+        self.direct = SimpleNamespace(CurrentIsPassword=True)
+        for self.kind in ("Edit", "RichEdit50W"):
+            with self.assertRaises(native.PasswordField):
+                native.target(probe=True, reject_password=True)
+            self.assertIsNone(native.target())
+
+    def test_foreign_renderer_needs_a_bound_host_and_stable_provider(self):
+        self.kind = "Chrome_RenderWidgetHostHWND"
+        self.node.CurrentProcessId = 702
+        self.node.CurrentNativeWindowHandle = 0
+        dest = native.target(probe=True)
+        self.assertIsNotNone(dest)
+        self.assertTrue(native.still_safe(dest))
+        self.node.CurrentAutomationId = "different"
+        self.assertFalse(native.still_safe(dest))
+        self.node.CurrentAutomationId = "entry"
+        self.node.CurrentProcessId = 703
+        self.assertFalse(native.still_safe(dest))
+        self.host.CurrentNativeWindowHandle = 102
+        self.assertIsNone(native.target())
+
+    def test_noneditable_password_child_does_not_arm_waiting(self):
+        self.kind = "Chrome_RenderWidgetHostHWND"
+        self.node.CurrentControlType = native.uia.UIA_TextControlTypeId
+        self.host.CurrentIsPassword = True
+        for self.node.CurrentNativeWindowHandle in (0, 101):
+            with self.assertRaises(native.PasswordField):
+                native.target(probe=True, reject_password=True)
+
+    def test_password_above_embedded_browser_handle(self):
+        from types import SimpleNamespace as Node
+        self.kind = "Chrome_RenderWidgetHostHWND"
+        self.node.CurrentNativeWindowHandle = 0
+        self.host.parent = Node(CurrentNativeWindowHandle=0, CurrentIsPassword=False,
+                                parent=Node(CurrentNativeWindowHandle=100, CurrentIsPassword=False))
+        target = native.target(probe=True)
+        self.assertEqual(target.provider, (90, 101, "entry"))
+        self.host.parent.CurrentIsPassword = True
+        with self.assertRaises(native.PasswordField):
+            native.target(probe=True, reject_password=True)
+        self.assertFalse(native.still_safe(target))
+        self.assertIsNone(native.target())
+
+    def test_nested_password_in_hit_tree_with_same_runtime(self):
+        from types import SimpleNamespace as Node
+        self.kind = "Chrome_RenderWidgetHostHWND"
+        self.node.CurrentNativeWindowHandle = 0
+        self.hit = Node(**vars(self.node))
+        self.hit.parent = Node(CurrentNativeWindowHandle=101, CurrentIsPassword=False,
+                               parent=Node(CurrentNativeWindowHandle=0, CurrentIsPassword=True))
+        self.assertIsNotNone(native.target(probe=True))
+        with self.assertRaises(native.PasswordField):
+            native.clicked_target((1, 1), 100)
+
+    def test_bound_provider_cycle_cannot_authorize_insertion(self):
+        self.kind = "Chrome_RenderWidgetHostHWND"
+        self.node.CurrentNativeWindowHandle = 0
+        self.host.parent = self.host
+        self.assertIsNone(native.target())
+
+    def test_click_on_password_with_button_focused(self):
+        from types import SimpleNamespace
+        self.kind = "Button"
+        self.node.CurrentControlType = native.uia.UIA_ButtonControlTypeId
+        self.hit = SimpleNamespace(CurrentIsPassword=True)
+        with self.assertRaises(native.PasswordField):
+            native.clicked_target((1, 1), 100)
+
+    def test_failing_second_snapshot_is_not_a_blank_destination(self):
+        self.ids = None
+        with self.assertRaises(native.FocusUnavailable):
+            native.target(probe=True)
+        self.assertIsNone(native.target())
+
+    def test_one_click_cannot_be_reused_after_popup_changes(self):
+        with (
+            patch.object(native, "primary_press", side_effect=[None, (1, 2), None, None, None]),
+            patch.object(native, "modifiers", return_value=False),
+            patch.object(native, "clicked_target", side_effect=[None, "other"]) as check,
+        ):
+            click = native.FieldClick()
+            for now in (1, 1.01, 1.06, 1.15):
+                self.assertIsNone(click.poll(now))
+            check.assert_called_once_with((1, 2), 100)
 
 
 class FieldSelection(unittest.TestCase):
@@ -848,6 +980,8 @@ class LocalData(unittest.TestCase):
         from datetime import date, datetime, timedelta
         from datetime import time as day_time
 
+        # Test calendar boundaries independently of the rolling retention window.
+        self.db.save({"days": 0})
         today = date.today()
         for ago in (0, 1, 6, 7, 29, 30):
             at = datetime.combine(today - timedelta(days=ago), day_time.min)
@@ -974,7 +1108,7 @@ class LocalData(unittest.TestCase):
         file = Path(self.temp.name) / "previous.json"
         previous = b'[{"phrase":"hello","value":"hello"}]'
         file.write_bytes(previous)
-        owner = Mock(store=self.db)
+        owner = Mock(store=self.db, active=None)
         owner.t.side_effect = lambda ru, en: en
         with (
             patch("hub.QFileDialog.getSaveFileName", return_value=(str(file), "")),
@@ -1007,7 +1141,7 @@ class LocalData(unittest.TestCase):
         self.db.put("snippet", [{"phrase": "письмо", "value": "PRIVATE"}])
         before = self.db.terms("dict")
         file = Path(self.temp.name) / "dictionary.json"
-        owner = Mock(store=self.db)
+        owner = Mock(store=self.db, active=None)
         owner.confirm.return_value = True
         owner.t.side_effect = lambda ru, en: en
         with (
@@ -1107,10 +1241,10 @@ class DownloadRecovery(unittest.TestCase):
         def reply(request):
             calls.append(request)
             if len(calls) == 1:
-                raise models.http.ReadError("interrupted")
-            return models.http.Response(200, content=b"complete")
+                raise http.ReadError("interrupted")
+            return http.Response(200, content=b"complete")
 
-        with models.http.Client(transport=models.http.MockTransport(reply)) as client:
+        with http.Client(transport=http.MockTransport(reply)) as client:
             self.assertEqual(models.fetch(client, "https://flow.invalid"), b"complete")
         self.assertEqual(len(calls), 2)
 
@@ -1291,14 +1425,14 @@ class TextTest(unittest.TestCase):
 
         def respond(request):
             sent.append(request)
-            return cloud.http.Response(200, json={"choices": [{"message": {"content": "Готово"}}]})
+            return http.Response(200, json={"choices": [{"message": {"content": "Готово"}}]})
 
         cfg = dict(
             DEFAULTS, context=True, edit="openai", local=False, rules='{"telegram":"Кратко"}'
         )
         with (
-            cloud.http.Client(
-                transport=cloud.http.MockTransport(respond), base_url="https://flow.invalid/"
+            http.Client(
+                transport=http.MockTransport(respond), base_url="https://flow.invalid/"
             ) as client,
             patch("cloud.key", return_value="test"),
             patch("cloud.client", return_value=client),

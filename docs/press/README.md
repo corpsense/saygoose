@@ -4,7 +4,7 @@
 
 **SayGoose** is a free, open-source dictation app for Windows 10 and 11 x64. Start speaking, switch windows and release Ctrl + Win to insert the text without sending it. Double-tap the shortcut to go hands-free.
 
-Setup opens in English with optional Russian. High accuracy (Whisper Turbo) downloads about 1.83 GB in total. Fast (Whisper Tiny) downloads about 283 MB. Both work offline after setup. Cloud processing is optional.
+Setup opens in Russian on Russian-language Windows and in English otherwise. You can switch languages during setup. High accuracy (Whisper Turbo) downloads about 1.83 GB in total. Fast (Whisper Tiny) downloads about 283 MB. Both work offline after setup. Cloud processing is optional.
 
 **20-second demo.** Open Notepad. Hold Ctrl + Win and say “Remind me to check the mockups tomorrow at ten.” Click a blank line and release the keys. Show the real recognition time. Use a demo profile with no private information.
 
@@ -14,7 +14,7 @@ Setup opens in English with optional Russian. High accuracy (Whisper Turbo) down
 - [Light theme · PNG](../images/light-en.png)
 - [Dark theme · PNG](../images/dark-en.png)
 - [Video · MP4, 9 s](../media/SayGoose.mp4)
-- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGoose-press.zip)
+- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGoose-press.zip)
 - [GIF](../media/SayGoose.gif)
 
 [Back to SayGoose](../../README.md)

@@ -3,6 +3,7 @@ import os
 import re
 import sqlite3
 import threading
+import time
 from datetime import date, datetime
 from pathlib import Path
 
@@ -10,15 +11,20 @@ import psutil
 from PySide6.QtCore import QEvent, QEasingCurve, QIODevice, QPropertyAnimation, QSaveFile, QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QApplication,
+    QBoxLayout,
     QDialog,
     QFileDialog,
     QGraphicsOpacityEffect,
     QGridLayout,
+    QLabel,
     QLineEdit,
     QMainWindow,
     QMenu,
     QMessageBox,
     QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QSpacerItem,
     QSystemTrayIcon,
     QWidget,
 )
@@ -28,32 +34,69 @@ import editing
 import models
 import native
 from engine_host import effective
-from settings import Choice, Settings
-from visual import brand_label, panel_is_light, tray_icon, Banner, button, glyph, label, layout, logo, panel, row, scroll, theme
+from settings import Choice, Settings, invalid_shortcut, microphone_available
+from visual import (
+    Banner, DeviceLabel, brand_label, button, desktop_size, editor_text, glyph, label,
+    layout, logo, panel, panel_is_light,
+    row, russian_qt, scroll, theme, tray_icon,
+)
 
 
-def preview_label(text: str, limit: int):
-    """Keep long URLs and identifiers inside the narrowest history or vocabulary row."""
-    preview = label("", "", True)
-    preview.ensurePolished()
-    metrics = preview.fontMetrics()
-    excerpt = text[:limit] + ("…" if len(text) > limit else "")
-    preview.setText(
-        re.sub(r"\S+", lambda m: metrics.elidedText(m[0], Qt.ElideMiddle, 350), excerpt)
-    )
-    return preview
+class PreviewLabel(QLabel):
+    """Elide individual long identifiers, preserving the original in storage."""
+
+    def __init__(self, text, limit):
+        super().__init__()
+        self.setTextFormat(Qt.PlainText)
+        self.setWordWrap(True)
+        self.setMinimumWidth(30)
+        self.ensurePolished()
+        self.excerpt = text[:limit] + ("…" if len(text) > limit else "")
+        self.limit = None
+        self.fit_text(350)
+
+    def fit_text(self, width):
+        width = min(350, max(1, width))
+        if self.limit == width:
+            return
+        self.limit = width
+        metrics = self.fontMetrics()
+        self.setText(re.sub(
+            r"\S+", lambda m: metrics.elidedText(m[0], Qt.ElideMiddle, width), self.excerpt
+        ))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.fit_text(self.contentsRect().width())
+
+
+class HistoryJob(threading.Event):
+    """Stop a pending rewrite at expiry even between scheduled cleanups."""
+
+    def __init__(self, entry, days):
+        super().__init__()
+        self.entry = entry
+        self.expires = entry["at"] + days * 86400 if days else None
+
+    def is_set(self):
+        return super().is_set() or (self.expires is not None and time.time() > self.expires)
 
 
 class Hub(QMainWindow):
-    processed = Signal(int, float, str, bool)
+    processed = Signal(object, float, str, bool)
 
     def __init__(self, store):
         super().__init__()
         self.store = store
         self.setWindowTitle("SayGoose")
         self.setWindowIcon(logo())
-        self.resize(1138, 750)
-        self.setMinimumSize(940, 600)
+        width, height = desktop_size(self)
+        self.resize(min(1138, width), min(750, height))
+        self.setMinimumSize(min(940, width), min(600, height))
+        self.desktop_handle = None
+        self.narrow = width < 820
+        self.short = height < 455
+        self.tiny_rail = height < 350
         self.private = False
         self.stats_days = 0
         self.offer = None
@@ -63,7 +106,11 @@ class Hub(QMainWindow):
         self.current = 0
         self.practice = None
         self.shortcut_error = ""
+        self.qt_ru = None
+        self.qt_language = None
         self.samples = []
+        self.reprocessing = {}
+        self.record_view = None
         self.status = "…"
         self.tray = QSystemTrayIcon(tray_icon(panel_is_light()), self)
         self.tray.activated.connect(
@@ -82,8 +129,38 @@ class Hub(QMainWindow):
         self.tray.show()
         QApplication.styleHints().colorSchemeChanged.connect(self.system_theme)
 
+    def desktop_changed(self, screen):
+        if screen is None:
+            return
+        width, height = desktop_size(self)
+        self.setMinimumSize(min(940, width), min(600, height))
+        if not (self.isMaximized() or self.isFullScreen()):
+            self.resize(min(width, self.width()), min(height, self.height()))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if not hasattr(self, "body"):
+            return
+        width, height = event.size().width(), event.size().height()
+        dimensions = width < 820, height < 455, height < 350
+        if dimensions == (self.narrow, self.short, self.tiny_rail):
+            return
+        self.narrow, self.short, self.tiny_rail = dimensions
+        self.fit_rail()
+        self.fit_page()
+        if self.current == 0:
+            # Switch direction in place. Never rebuild a live page while resizing.
+            self.columns.setDirection(
+                QBoxLayout.TopToBottom if self.narrow else QBoxLayout.LeftToRight
+            )
+            self.columns.setSpacing(14 if self.narrow else 20)
+
     def showEvent(self, event):
         super().showEvent(event)
+        handle = self.windowHandle()
+        if handle is not None and handle is not self.desktop_handle:
+            self.desktop_handle = handle
+            handle.screenChanged.connect(self.desktop_changed)
         if self.current == 0 and self.home_dirty:
             self.navigate(0)
         if hasattr(self, "monitor_timer"):
@@ -137,6 +214,23 @@ class Hub(QMainWindow):
         self.private_button.setChecked(self.private)
         self.tray.setToolTip("SayGoose · " + self.private_action.text() if self.private else "SayGoose")
 
+    def forget_last(self):
+        # Revoke the queued copy too, including a retry waiting for modifiers.
+        self.last = ""
+        self.last_record = None
+        self.last_tap = None
+        self.delivery_id += 1
+        if (self.click or getattr(self, "repeat_pending", False)) and not self.active:
+            self.stop_wait()
+
+    def storage_error(self, parent):
+        QMessageBox.warning(
+            parent, "SayGoose", self.t(
+                "Не удалось изменить данные. Проверьте место на диске и доступ к папке.",
+                "Could not save changes. Check disk space and folder permissions.",
+            )
+        )
+
     def toggle_private(self):
         if self.active or self.practice or QApplication.activeModalWidget():
             self.sync_modes()
@@ -147,9 +241,9 @@ class Hub(QMainWindow):
             )
             return
         self.private = not self.private
-        self.last = ""
-        self.last_tap = None
-        self.delivery_id += 1
+        if self.private:
+            self.cancel_reprocessing()
+        self.forget_last()
         self.sync_modes()
         if self.current == 0:
             self.navigate(0)
@@ -178,10 +272,17 @@ class Hub(QMainWindow):
             changes["engine"] = "local"
             if cfg["power"] == "eco":
                 changes["power"] = "balanced"
-        self.store.save(changes)
+        try:
+            self.store.save(changes)
+        except (sqlite3.Error, OSError):
+            self.sync_modes()
+            self.storage_error(self)
+            return
+        self.cancel_reprocessing(missing_only=True)
         self.sync_modes()
         self.samples.clear()
-        self.navigate(self.current)
+        self.refresh_practice()
+        self.navigate(self.current, history=self.history_snapshot())
         self.warm()
 
     def quick_menu(self):
@@ -229,12 +330,46 @@ class Hub(QMainWindow):
             self.tray.setIcon(tray_icon(panel_is_light()))
 
     def system_theme(self, *args):
+        if getattr(self, "shutting", False):
+            return
         self.tray.setIcon(tray_icon(panel_is_light()))
-        if self.store.cfg["theme"] == "system":
+        if self.store.cfg["theme"] != "system":
+            return
+        # The settings sheet has a theme-specific palette and artwork. Switching
+        # the global stylesheet beneath it can make its text disappear.
+        for dialog in self.findChildren(Settings):
+            if dialog.isVisible():
+                if not getattr(dialog, "theme_pending", False):
+                    dialog.theme_pending = True
+                    dialog.finished.connect(self.resume_theme, Qt.SingleShotConnection)
+                return
+        if self.dark != (QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark):
             self.build()
 
+    def resume_theme(self, _result):
+        # Wait until settings has committed or discarded all changes.
+        QTimer.singleShot(0, self, self.system_theme)
+
+    def history_snapshot(self):
+        if self.current != 1:
+            return None
+        edit = self.search
+        cursor = edit.cursorPosition()
+        anchor = edit.selectionStart() if cursor == edit.selectionEnd() else edit.selectionEnd()
+        scroll_y = self.surface.itemAt(0).widget().verticalScrollBar().value()
+        return edit.text(), cursor, anchor, edit.hasFocus(), self.history_limit, scroll_y
+
     def build(self):
+        history = self.history_snapshot()
         cfg = self.store.cfg
+        if self.qt_language != cfg["ui"]:
+            self.qt_language = cfg["ui"]
+            if self.qt_language == "ru":
+                if self.qt_ru is None:
+                    self.qt_ru = russian_qt(self)
+                QApplication.instance().installTranslator(self.qt_ru)
+            elif self.qt_ru is not None:
+                QApplication.instance().removeTranslator(self.qt_ru)
         self.dark = cfg["theme"] == "dark" or (
             cfg["theme"] == "system"
             and QApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
@@ -243,12 +378,13 @@ class Hub(QMainWindow):
         outer = QWidget()
         self.setCentralWidget(outer)
         box = layout(outer, vertical=False, pad=8, gap=8)
-        aside = QWidget()
-        aside.setFixedWidth(198)
-        left = layout(aside, gap=4)
-        left.addSpacing(11)
+        self.aside = aside = QWidget()
+        left = layout(aside)
+        self.brand_top = QSpacerItem(0, 11)
+        self.brand_bottom = QSpacerItem(0, 21)
+        left.addSpacerItem(self.brand_top)
         left.addLayout(row(label(" "), brand_label(self.dark), None))
-        left.addSpacing(21)
+        left.addSpacerItem(self.brand_bottom)
         self.tabs = []
         self.titles = [
             self.t("Главная", "Home"),
@@ -284,7 +420,15 @@ class Hub(QMainWindow):
         self.load_label = label("", "metric")
         self.load_label.setAlignment(Qt.AlignCenter)
         left.addWidget(self.load_label)
-        box.addWidget(aside)
+        self.fit_rail()
+        rail = QScrollArea()
+        rail.setWidgetResizable(True)
+        rail.setFocusPolicy(Qt.NoFocus)
+        rail.setFrameShape(QScrollArea.NoFrame)
+        rail.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        rail.setWidget(aside)
+        rail.setFixedWidth(198)
+        box.addWidget(rail)
         self.sheet = panel("sheet")
         self.surface = layout(self.sheet, pad=8, gap=0)
         box.addWidget(self.sheet, 1)
@@ -308,11 +452,22 @@ class Hub(QMainWindow):
         self.menu.addSeparator()
         self.menu.addAction(self.t("Выйти", "Quit"), self.shutdown)
         self.tray.setContextMenu(self.menu)
-        self.navigate(self.current)
+        self.navigate(self.current, history=history)
+
+    def fit_rail(self):
+        side = self.aside.layout()
+        side.setSpacing(1 if self.short else 4)
+        self.brand_top.changeSize(0, 2 if self.short else 11)
+        self.brand_bottom.changeSize(0, 6 if self.short else 21)
+        padding = 2 if self.tiny_rail else 4
+        style = f"QPushButton#nav {{padding: {padding}px 10px;}}" if self.short else ""
+        self.aside.setStyleSheet(style)
+        self.load_label.setVisible(not self.tiny_rail)
+        side.invalidate()
 
     def build_update_card(self):
         self.update_card = panel("updateCard")
-        box = layout(self.update_card, pad=12, gap=4)
+        box = layout(self.update_card, pad=5 if self.short else 12, gap=2 if self.short else 4)
         icon = label("")
         icon.setPixmap(glyph("updates", self.dark).pixmap(17, 17))
         self.offer_title = label("", "offerTitle")
@@ -368,7 +523,15 @@ class Hub(QMainWindow):
         self.raise_()
         self.activateWindow()
 
-    def navigate(self, i):
+    def fit_page(self):
+        if self.narrow or self.short:
+            self.body.setContentsMargins(16, 14, 16, 14)
+            self.body.setSpacing(12)
+        else:
+            self.body.setContentsMargins(30, 26, 30, 26)
+            self.body.setSpacing(18)
+
+    def navigate(self, i, *, history=None):
         if i == 4:
             self.settings()
             return
@@ -381,13 +544,15 @@ class Hub(QMainWindow):
             old.hide()
             old.deleteLater()
         area, self.body = scroll()
+        area.setAccessibleName(self.titles[i])
         self.surface.addWidget(area)
-        self.body.setContentsMargins(30, 26, 30, 26)
-        self.body.setSpacing(18)
+        self.fit_page()
         if i == 0:
             self.home()
         elif i == 1:
-            self.history()
+            self.history(history)
+            if history and history[-1]:
+                QTimer.singleShot(0, area, lambda: area.verticalScrollBar().setValue(history[-1]))
         else:
             self.vocabulary("dict" if i == 2 else "snippet")
         self.body.addStretch()
@@ -409,8 +574,20 @@ class Hub(QMainWindow):
         self.open_window()
         dlg = Settings(self, section)
         before = self.store.cfg.copy()
-        if dlg.exec():
+        saved = dlg.exec()
+        if saved:
             self.shortcut_error = ""
+            self.cancel_reprocessing(missing_only=True)
+            if before["history"] and not self.store.cfg["history"]:
+                self.forget_last()
+            elif getattr(self, "last_record", None):
+                # Any preferences save also prunes expired records, even a theme change.
+                try:
+                    retained = self.store.has_record(*self.last_record)
+                except (sqlite3.Error, OSError):
+                    retained = False
+                if not retained:
+                    self.forget_last()
             self.update_preferences(before)
             if any(
                 self.store.cfg[k] != before[k]
@@ -433,7 +610,19 @@ class Hub(QMainWindow):
             ):
                 self.samples.clear()
             self.build()
-            self.warm()
+            self.refresh_practice()
+        # A completed download also survives dismissal of preference edits.
+        # Check an explicitly repaired active model once, including Economy
+        # and Game modes. Their normal idle timeout still applies.
+        if not self.shutting:
+            current = effective(self.dictation_cfg())
+            loaded = current["engine"] == "local" and current["model"] in dlg.reloaded
+            if loaded and not saved and self.current == 0:
+                self.navigate(0)
+            if loaded and current["model"] == self.failed_model:
+                self.warm(force=True)
+            elif saved or loaded:
+                self.warm()
         dlg.deleteLater()
 
     def notify(self, msg):
@@ -443,16 +632,29 @@ class Hub(QMainWindow):
     def home(self):
         self.home_dirty = False
         cfg = self.dictation_cfg()
-        any_history = bool(self.store.records(limit=1))
-        missing = cfg["engine"] == "local" and not models.ready(effective(cfg)["model"])
-        unbound = bool(self.shortcut_error or not (cfg["hold"] or cfg["toggle"]))
-        can_try = not missing and not unbound
+        try:
+            recent = [] if self.private else self.store.records(limit=5)
+        except (sqlite3.Error, OSError):
+            recent = None
+        any_history = recent is None or bool(recent)
+        local_model = effective(cfg)["model"] if cfg["engine"] == "local" else None
+        missing = bool(local_model and not models.ready(local_model))
+        failed = bool(local_model and local_model == getattr(self, "failed_model", None))
+        # Home is constructed before native shortcuts are bound. A malformed
+        # legacy binding must not prevent the user opening Settings to fix it.
+        unbound = bool(self.shortcut_error or invalid_shortcut(cfg) or not (cfg["hold"] or cfg["toggle"]))
+        try:
+            dev = audio.devices()
+            available = microphone_available(dev, cfg["mic"])
+        except Exception:
+            available = False
+        can_try = not missing and not failed and not unbound and available
         first_run = not any_history and not self.private
         self.body.addLayout(
             row(
                 label(
                     self.t("Диктовка", "Dictation")
-                    if any_history or self.private
+                    if any_history or self.private or not cfg["history"]
                     else self.t("Добро пожаловать в SayGoose", "Welcome to SayGoose"),
                     "title",
                 ),
@@ -462,7 +664,7 @@ class Hub(QMainWindow):
                 ) if can_try and not first_run else None,
             )
         )
-        top = layout(vertical=False, gap=20)
+        self.columns = top = layout(vertical=self.narrow, gap=14 if self.narrow else 20)
         col = layout(gap=16)
         if unbound:
             banner = Banner(
@@ -473,6 +675,16 @@ class Hub(QMainWindow):
                 ),
                 self.t("Настроить клавиши", "Edit shortcuts"),
                 lambda: self.settings(4),
+            )
+        elif failed and not missing and not self.private:
+            banner = Banner(
+                self.t("Модель не запустилась", "Model failed to start"),
+                self.t(
+                    "Повторите диктовку. Если ошибка останется, выберите другую модель или загрузите эту заново.",
+                    "Try dictating again. If it still fails, choose another model or download this one again.",
+                ),
+                self.t("Выбрать модель", "Choose model"),
+                lambda: self.settings(2),
             )
         elif self.private and not missing:
             banner = Banner(
@@ -494,24 +706,35 @@ class Hub(QMainWindow):
                 self.t("Выбрать модель", "Choose model"),
                 lambda: self.settings(2),
             )
+        elif not available:
+            banner = Banner(
+                self.t("Подключите микрофон", "Connect a microphone"),
+                self.t(
+                    "Обновите список устройств, выберите микрофон и проверьте звук.",
+                    "Refresh the device list, choose your microphone and test the input.",
+                ),
+                self.t("Выбрать микрофон", "Choose microphone"),
+                lambda: self.settings(1),
+            )
         else:
-            title = self.t(
-                f"Удерживайте {cfg['hold']} и говорите", f"Hold {cfg['hold']} to dictate"
-            )
-            desc = self.t(
-                "Выберите поле до конца диктовки и отпустите клавиши для вставки.",
-                "Choose a text field while dictating. Release to insert.",
-            )
-            if not cfg["hold"]:
-                toggle = cfg["toggle"]
-                title = self.t(f"Нажмите {toggle} и говорите", f"Press {toggle} to dictate")
-                desc = self.t("Выберите поле и нажмите ещё раз для вставки.",
-                              "Choose a field and press again to insert.")
-            elif native.is_modifier_pair(cfg["hold"]):
-                pair = cfg["hold"].replace("+", " + ")
+            hold, toggle = cfg["hold"], cfg["toggle"]
+            if hold:
+                title = self.t(f"Зажмите {hold}", f"Hold {hold}")
                 desc = self.t(
-                    f"Выберите поле и отпустите для вставки. Для записи без удержания нажмите {pair} дважды, затем один раз для остановки.",
-                    f"Choose a field and release to insert. Double-tap {pair} for hands-free. Press once more to finish.",
+                    "Выберите поле в другом приложении, скажите фразу и отпустите клавиши для вставки.",
+                    "Choose a text field in another app. Speak, then release the keys to insert your text.",
+                )
+                if not first_run and native.is_modifier_pair(hold):
+                    desc = self.t(
+                        "Выберите поле и отпустите клавиши для вставки. "
+                        "Чтобы диктовать без удержания, нажмите сочетание дважды.",
+                        "Choose a field and release to insert. Double-tap the shortcut for hands-free dictation.",
+                    )
+            else:
+                title = self.t(f"Нажмите {toggle}", f"Press {toggle}")
+                desc = self.t(
+                    "Выберите поле в другом приложении, скажите фразу и нажмите ещё раз для вставки.",
+                    "Choose a field in another app. Speak, then press again to insert your text.",
                 )
             banner = Banner(
                 title, desc,
@@ -522,11 +745,6 @@ class Hub(QMainWindow):
         col.addWidget(banner)
         setup = panel()
         lines = layout(setup, pad=15, gap=9)
-        try:
-            dev = audio.devices()
-            available = (cfg["mic"] in dev) if cfg["mic"] else audio.sd.default.device[0] >= 0
-        except Exception:
-            available = False
         mic = (
             (cfg["mic"].split(" · ")[0] or self.t("Системный микрофон", "Default microphone"))
             if available
@@ -534,7 +752,7 @@ class Hub(QMainWindow):
         )
         lines.addLayout(
             row(
-                (label(mic, "", True), 1),
+                (DeviceLabel(mic, cfg["mic"] or mic) if available else label(mic, "", True), 1),
                 button(
                     self.t("Микрофон", "Microphone") if available else self.t("Выбрать", "Choose"),
                     lambda: self.settings(1), "flat",
@@ -588,10 +806,11 @@ class Hub(QMainWindow):
             top.addWidget(stats, 3)
             self.body.addLayout(top)
             if can_try:
-                self.body.addWidget(label(self.t(
-                    "В пробном окне можно тренироваться без сохранения фраз в истории.",
-                    "Try a phrase in the practice window. It won’t be saved to your history.",
-                ), "muted", True))
+                note = self.practice_notice()
+                if cfg["engine"] == "local" and cfg["edit"] != "openai":
+                    note = self.t("Речь распознаётся на компьютере. ",
+                                  "Speech is recognized on your computer. ") + note
+                self.body.addWidget(label(note, "muted", True))
             return
         self.period = Choice()
         self.period.setAccessibleName(self.t("Период статистики", "Statistics period"))
@@ -616,9 +835,8 @@ class Hub(QMainWindow):
             right.addWidget(label(text, "muted", True))
             right.addStretch()
         right.addWidget(panel("line"))
-        right.addWidget(
-            label(self.t("По сохранённой истории", "Based on saved history"), "muted", True)
-        )
+        self.stats_note = label("", "muted", True)
+        right.addWidget(self.stats_note)
         self.refresh_stats()
         top.addWidget(stats, 3)
         self.body.addLayout(top)
@@ -631,11 +849,22 @@ class Hub(QMainWindow):
                 button(self.t("Вся история", "All history"), lambda: self.navigate(1), "flat"),
             )
         )
-        self.cards(self.body, self.store.records(limit=5), True)
+        if recent is None:
+            self.read_retry(self.body, lambda: self.navigate(0))
+        else:
+            self.cards(self.body, recent, True)
 
     def refresh_stats(self):
         self.stats_days = self.period.currentData()
-        for widget, value in zip(self.stat_values, self.store.stats(self.stats_days)):
+        try:
+            values = self.store.stats(self.stats_days)
+        except (sqlite3.Error, OSError):
+            self.stats_note.setText(self.t("Статистика недоступна", "Statistics unavailable"))
+            for widget in self.stat_values:
+                widget.setText("—")
+            return
+        self.stats_note.setText(self.t("По сохранённой истории", "Based on saved history"))
+        for widget, value in zip(self.stat_values, values):
             widget.setText(f"{value:,}".replace(",", " "))
 
     def practice_step(self, completed=None):
@@ -648,32 +877,36 @@ class Hub(QMainWindow):
             title = self.t("Нет клавиши для записи", "No recording shortcut")
             hint = self.t("Назначьте её в настройках в разделе «Клавиши».",
                           "Open Settings and choose a recording shortcut under Shortcuts.")
-        elif hold and "hold" not in self.practiced:
+        elif self.practiced:
+            title = self.t("Проба удалась", "Ready to dictate")
+            hint = self.t(
+                "Нажмите «Готово», выберите поле в другом приложении и продиктуйте текст.",
+                "Choose Done, select a field in another app and dictate there.",
+            )
+            if "toggle" not in self.practiced and (toggle or pair):
+                if pair:
+                    hint += self.t(
+                        f"\nБез удержания — два нажатия {pair}. Для остановки — одно.",
+                        f"\nFor hands-free dictation, double-tap {pair}. Press once more to stop.",
+                    )
+                else:
+                    hint += self.t(
+                        f"\nДля записи без удержания нажмите {toggle}. Нажмите ещё раз для остановки.",
+                        f"\nFor hands-free dictation, press {toggle}. Press again to stop.",
+                    )
+        elif hold:
             title = self.t("Короткая фраза", "Short phrase")
             hint = self.t(
                 f"Зажмите {hold}, скажите «Привет, SayGoose» и отпустите.",
                 f"Hold {hold}, say “Hello, SayGoose” and release.",
             )
-        elif (toggle or pair) and "toggle" not in self.practiced:
+        else:
             title = self.t("Без удержания", "Hands-free")
             hint = self.t(
-                f"Нажмите {toggle}, скажите ещё одну фразу и снова нажмите {toggle}.",
-                f"Press {toggle}, say another phrase and press {toggle} again.",
+                f"Нажмите {toggle}, скажите «Привет, SayGoose» и снова нажмите {toggle}.",
+                f"Press {toggle}, say “Hello, SayGoose” and press {toggle} again.",
             )
-            if pair:
-                hint = self.t(
-                    f"Дважды быстро нажмите {pair} и говорите. Для остановки нажмите один раз.",
-                    f"Double-tap {pair} and speak. Press it once to finish.",
-                )
-        else:
-            title = (self.t("Оба режима освоены", "Both modes complete")
-                     if hold and (toggle or pair)
-                     else self.t("Проба завершена", "Practice complete"))
-            hint = self.t(
-                "Закройте пробу и выберите поле в другом приложении. Повторите диктовку там.",
-                "Close practice, select a field in another app and dictate there.",
-            )
-        if cancel and (hold or toggle):
+        if cancel and (hold or toggle) and not self.practiced:
             hint += self.t(f" Для отмены нажмите {cancel}.", f" Press {cancel} to cancel.")
         self.practice_title.setText(title)
         self.practice_hint.setText(hint)
@@ -687,7 +920,7 @@ class Hub(QMainWindow):
             self.notify(self.t("Сначала завершите запись", "Finish dictation first"))
             return
         cfg = self.dictation_cfg()
-        if self.shortcut_error or not (cfg["hold"] or cfg["toggle"]):
+        if self.shortcut_error or invalid_shortcut(cfg) or not (cfg["hold"] or cfg["toggle"]):
             self.settings(4)
             return
         if cfg["engine"] == "local" and not models.ready(effective(cfg)["model"]):
@@ -697,39 +930,43 @@ class Hub(QMainWindow):
         d = QDialog(self)
         self.practice = d
         d.installEventFilter(self)
-        d.resize(620, 430)
-        d.setWindowTitle(self.t("Пробная диктовка", "Try dictating"))
-        box = layout(d, pad=24, gap=15)
+        height = desktop_size(self)[1]
+        d.resize(620, min(430, height))
+        box = layout(d, pad=15 if height < 380 else 24, gap=8 if height < 380 else 15)
         self.practice_title = label("", "title", True)
         self.practice_hint = label("", "", True)
         box.addWidget(self.practice_title)
         box.addWidget(self.practice_hint)
-        self.practiced = set()
-        self.practice_step()
         self.practice_input = QPlainTextEdit()
-        self.practice_input.setAccessibleName(self.t("Пробная диктовка", "Practice dictation"))
         self.practice_input.setTabChangesFocus(True)
-        self.practice_input.setPlaceholderText(
-            self.t("Результат появится здесь", "Your text will appear here")
-        )
         box.addWidget(self.practice_input)
-        self.practice_metrics = label(
-            self.practice_notice(),
-            "muted",
-            True,
-        )
+        self.practice_metrics = label("", "muted", True)
         box.addWidget(self.practice_metrics)
-        box.addLayout(
-            row(
-                button(self.t("Очистить", "Clear"), self.clear_practice),
-                button(self.t("Задержки", "Latency"), self.latency_window, "flat"),
-                None,
-                button(self.t("Готово", "Done"), d.close, "primary"),
-            )
-        )
+        self.practice_clear = button("", self.clear_practice)
+        self.practice_latency = button("", self.latency_window, "flat")
+        self.practice_done = button("", d.close, "primary")
+        self.practice_done.setDefault(True)
+        box.addLayout(row(self.practice_clear, self.practice_latency, None, self.practice_done))
+        self.refresh_practice()
         d.finished.connect(self.end_practice)
         d.show()
         self.practice_input.setFocus()
+
+    def refresh_practice(self):
+        if self.practice is None:
+            return
+        # The non-modal practice can stay open across a language, shortcut or cloud change.
+        self.practice.setWindowTitle(self.t("Пробная диктовка", "Try dictating"))
+        self.practice_input.setAccessibleName(self.t("Пробная диктовка", "Practice dictation"))
+        self.practice_input.setPlaceholderText(
+            self.t("Результат появится здесь", "Your text will appear here")
+        )
+        self.practice_clear.setText(self.t("Очистить", "Clear"))
+        self.practice_latency.setText(self.t("Задержки", "Latency"))
+        self.practice_done.setText(self.t("Готово", "Done"))
+        self.practiced = set()
+        self.practice_step()
+        self.practice_metrics.setText(self.practice_notice())
 
     def practice_ready(self):
         d = self.practice
@@ -758,6 +995,8 @@ class Hub(QMainWindow):
     def clear_practice(self):
         self.cancel_practice()
         self.practice_input.clear()
+        self.practiced.clear()
+        self.practice_step()
         self.practice_metrics.setText(self.practice_notice())
         self.practice_input.setFocus()
 
@@ -838,7 +1077,9 @@ class Hub(QMainWindow):
 
         reset = button(self.t("Сбросить замеры", "Reset measurements"), clear)
         reset.setEnabled(bool(self.samples))
-        box.addLayout(row(reset, None, button(self.t("Готово", "Done"), d.accept, "primary")))
+        done = button(self.t("Готово", "Done"), d.accept, "primary")
+        done.setDefault(True)
+        box.addLayout(row(reset, None, done))
         d.exec()
         d.deleteLater()
 
@@ -854,7 +1095,17 @@ class Hub(QMainWindow):
         self.practice.deleteLater()
         self.practice = None
 
-    def history(self):
+    def read_retry(self, target, retry):
+        card = panel()
+        box = layout(card, pad=16)
+        box.addLayout(row(
+            (label(self.t("Локальные данные недоступны. Проверьте доступ к папке.",
+                          "Local data unavailable. Check your folder permissions."), "muted", True), 1),
+            button(self.t("Повторить", "Retry"), retry),
+        ))
+        target.addWidget(card)
+
+    def history(self, state=None):
         self.body.addLayout(
             row(
                 label(self.titles[1], "title"),
@@ -867,17 +1118,69 @@ class Hub(QMainWindow):
         self.search.setAccessibleName(self.t("Поиск по тексту диктовок", "Search dictations"))
         self.search.setPlaceholderText(self.search.accessibleName())
         self.body.addWidget(self.search)
+        limit = 40
+        if state is not None:
+            query, cursor, anchor, focus, limit, _ = state
+            self.search.setText(query)
+            if anchor >= 0:
+                self.search.setSelection(anchor, cursor - anchor)
+            else:
+                self.search.setCursorPosition(cursor)
+            if focus:
+                self.search.setFocus()
         self.results = layout(gap=14)
         self.body.addLayout(self.results)
-        self.search.textChanged.connect(lambda _: self.render_records())
-        self.render_records()
+        self.search_timer = QTimer(self.search)
+        self.search_timer.setSingleShot(True)
+        self.search_timer.setInterval(100)
+        self.search_timer.timeout.connect(self.render_records)
+        self.search.textChanged.connect(
+            lambda query: self.search_timer.start() if query else self.render_records()
+        )
+        self.render_records(limit)
+
+    def current_record(self, entry, dialog=None, *, refresh=True):
+        try:
+            if self.store.has_record(entry["id"], entry["at"], expected=entry):
+                return True
+            notice = self.t("Запись изменилась или недоступна", "Entry changed or unavailable")
+        except (sqlite3.Error, OSError):
+            notice = self.t("Не удалось проверить запись", "Could not verify this entry")
+        if dialog is not None:
+            dialog.reject()
+        self.notify(notice)
+        if refresh:
+            self.refresh_history()
+        return False
+
+    def copy_record(self, entry, dialog=None):
+        if self.current_record(entry, dialog):
+            QApplication.clipboard().setText(entry["text"])
+
+    def refresh_history(self):
+        if self.record_view:
+            dialog, entry = self.record_view
+            if dialog.isVisible():
+                self.current_record(entry, dialog, refresh=False)
+        if self.current == 0:
+            self.navigate(0)
+        elif self.current == 1:
+            self.render_records()
 
     def render_records(self, limit=40):
+        if self.current != 1:
+            return
+        self.search_timer.stop()
+        self.history_limit = limit
         while self.results.count():
             w = self.results.takeAt(0).widget()
             w.hide()
             w.deleteLater()
-        records = self.store.records(self.search.text(), limit + 1)
+        try:
+            records = self.store.records(self.search.text(), limit + 1)
+        except (sqlite3.Error, OSError):
+            self.read_retry(self.results, self.render_records)
+            return
         self.cards(self.results, records[:limit], False)
         if len(records) > limit:
             self.results.addWidget(
@@ -887,10 +1190,10 @@ class Hub(QMainWindow):
     def cards(self, box, records, compact):
         if not records:
             msg = self.t("Диктовки появятся здесь", "Your dictations will appear here")
-            if not self.store.cfg["history"]:
-                msg = self.t("Сохранение истории выключено", "History is off")
-            elif not compact and self.search.text():
+            if not compact and self.search.text():
                 msg = self.t("Совпадений нет", "No matches")
+            elif not self.store.cfg["history"]:
+                msg = self.t("Сохранение истории выключено", "History is off")
             w = panel()
             layout(w, pad=24).addWidget(label(msg, "muted"), 0, Qt.AlignCenter)
             box.addWidget(w)
@@ -916,90 +1219,177 @@ class Hub(QMainWindow):
             )
             stamp.setFixedWidth(95)
             text = entry["text"]
-            short = preview_label(text, 270)
+            short = PreviewLabel(text, 270)
             short.setTextInteractionFlags(Qt.TextSelectableByMouse)
             copy = button(
                 "",
-                lambda t=text: QApplication.clipboard().setText(t),
+                lambda e=entry: self.copy_record(e),
                 "flat",
                 self.t("Копировать", "Copy"),
             )
             copy.setIcon(glyph("copy", self.dark))
             more = button(
-                "•••", lambda e=entry: self.details(e), "flat", self.t("Подробности", "Details")
+                "•••", lambda e=entry: self.current_record(e) and self.details(e),
+                "flat", self.t("Подробности", "Details")
             )
             rows.addLayout(row(stamp, (short, 1), copy, more))
 
     def details(self, e):
         dlg = QDialog(self)
         dlg.setWindowTitle(datetime.fromtimestamp(e["at"]).strftime("%d.%m.%Y · %H:%M"))
-        dlg.resize(640, 490)
-        box = layout(dlg, pad=22)
-        box.addWidget(
-            label(
-                f"{e['engine']}    ·    {e['duration']:.1f} s    ·    {e['words']} "
-                + self.t("слов", "words")
-                + f"    ·    {e['elapsed']:.0f} ms",
-                "muted",
-            )
-        )
+        height = desktop_size(self)[1]
+        dlg.resize(min(640, desktop_size(self)[0]), min(490, height))
+        box = layout(dlg, pad=12 if height < 400 else 22, gap=6 if height < 400 else 10)
+        count = e["words"]
+        unit = "слов"
+        if count % 100 not in range(11, 15):
+            if count % 10 == 1:
+                unit = "слово"
+            elif count % 10 in (2, 3, 4):
+                unit = "слова"
+        words = self.t(unit, "word" if count == 1 else "words")
+        seconds = f"{e['duration']:.1f}"
+        timing = self.t(f"{seconds.replace('.', ',')} с", f"{seconds} s")
+        elapsed = self.t(f"{e['elapsed']:.0f} мс", f"{e['elapsed']:.0f} ms")
+        box.addWidget(label(
+            f"{e['engine']}    ·    {timing}    ·    {count} {words}    ·    {elapsed}",
+            "muted", True,
+        ))
         for k, title in [
             ("raw", self.t("Распознано", "Transcript")),
             ("text", self.t("Результат", "Result")),
         ]:
             box.addWidget(label(title, "headline"))
             text = QPlainTextEdit(e[k])
+            if height < 360:
+                text.setMinimumHeight(54)
             text.setAccessibleName(title)
             text.setTabChangesFocus(True)
             text.setReadOnly(True)
             box.addWidget(text)
 
+        ref = e["id"], e["at"]
+
         def remove():
-            if self.confirm(self.t("Удалить диктовку?", "Delete dictation?")):
-                self.store.delete("history", e["id"])
-                if self.last == e["text"]:
-                    self.last = ""
-                dlg.accept()
-                self.navigate(self.current)
+            if not self.confirm(self.t("Удалить диктовку?", "Delete dictation?")):
+                return
+            if ref in self.reprocessing:
+                self.reprocessing[ref].set()
+            try:
+                deleted = self.store.delete_record(*ref, expected=e)
+            except (sqlite3.Error, OSError):
+                self.storage_error(dlg)
+                return
+            if self.last_record == ref:
+                self.forget_last()
+            if not deleted:
+                self.notify(self.t("Запись изменилась или недоступна", "Entry changed or unavailable"))
+            dlg.accept()
+            self.refresh_history()
 
         def retry():
-            args = (
-                e["raw"],
-                self.dictation_cfg(),
-                "",
-                self.store.terms("dict"),
-                self.store.terms("snippet"),
-            )
+            if self.private or self.shutting or getattr(self, "suspended", False):
+                return
+            cfg = self.dictation_cfg()
+            if cfg["edit"] == "openai" and not cfg["local"] and not self.confirm(
+                self.t("Отправить текст этой диктовки в OpenAI для повторной обработки?",
+                       "Send this dictation text to OpenAI for reprocessing?")
+            ):
+                return
+            if (self.shutting or self.private or getattr(self, "suspended", False)
+                    or ref in self.reprocessing or not self.current_record(e, dlg)):
+                return
+            try:
+                args = (e["raw"], cfg, "", self.store.terms("dict"), self.store.terms("snippet"))
+            except (sqlite3.Error, OSError):
+                self.storage_error(dlg)
+                return
+            cancelled = HistoryJob(e, cfg["days"])
+            self.reprocessing[ref] = cancelled
 
             def work():
-                result, failed = editing.process(*args)
-                self.processed.emit(e["id"], e["at"], result, failed)
+                result, failed = "", True
+                try:
+                    if not cancelled.is_set() and not self.shutting:
+                        result, failed = editing.process(*args, cancel=cancelled)
+                except Exception:
+                    # Do not log dictation content or exception details from an editor.
+                    pass
+                try:
+                    self.processed.emit(*ref, result, failed)
+                except RuntimeError:
+                    pass  # The window was destroyed during shutdown.
 
-            threading.Thread(target=work, daemon=True).start()
+            try:
+                threading.Thread(target=work, daemon=True).start()
+            except RuntimeError:
+                self.reprocessing.pop(ref, None)
+                self.notify(self.t("Редактор недоступен", "Editor unavailable"))
+                return
             dlg.accept()
 
+        edit = button(self.t("Обработать заново", "Reprocess"), retry)
+        if ref in self.reprocessing:
+            edit.setText(self.t("Обрабатываем…", "Processing…"))
+            edit.setEnabled(False)
+        elif self.private:
+            edit.setEnabled(False)
+            edit.setToolTip(self.t("Недоступно в режиме инкогнито", "Unavailable in incognito"))
         box.addLayout(
             row(
                 button(self.t("Удалить", "Delete"), remove),
                 None,
-                button(self.t("Обработать заново", "Reprocess"), retry),
+                edit,
                 button(
                     self.t("Копировать", "Copy"),
-                    lambda: QApplication.clipboard().setText(e["text"]),
+                    lambda: self.copy_record(e, dlg),
                     "primary",
                 ),
             )
         )
-        dlg.exec()
-        dlg.deleteLater()
+        # Enter in a read-only transcript must not default to Delete or Copy.
+        for action in dlg.findChildren(QPushButton):
+            action.setAutoDefault(False)
+        self.record_view = (dlg, e)
+        try:
+            dlg.exec()
+        finally:
+            self.record_view = None
+            dlg.deleteLater()
+
+    def cancel_reprocessing(self, *, missing_only=False):
+        for ref, job in self.reprocessing.items():
+            if missing_only:
+                try:
+                    if self.store.has_record(*ref):
+                        continue
+                except (sqlite3.Error, OSError):
+                    pass
+            job.set()
 
     def after_process(self, key, at, result, failed):
+        cancelled = self.reprocessing.pop((key, at), None)
+        if self.shutting or (cancelled is not None and cancelled.is_set()):
+            return
         if failed:
             self.notify(self.t("Редактор недоступен", "Editor unavailable"))
-        else:
-            self.store.update_text(key, at, result)
-        if self.current < 2:
-            self.navigate(self.current)
+            return
+        try:
+            original = cancelled.entry if isinstance(cancelled, HistoryJob) else None
+            changed = self.store.update_text(key, at, result, expected=original)
+        except (sqlite3.Error, OSError):
+            self.storage_error(self)
+            return
+        if changed:
+            if self.last_record == (key, at):
+                # An explicit repeat follows the corrected entry. Do not send
+                # either revision via an old delayed click or modifier retry.
+                self.last = result
+                if not self.active:
+                    self.delivery_id += 1
+                    if self.click or self.repeat_pending:
+                        self.stop_wait()
+            self.refresh_history()
 
     def confirm(self, text):
         return (
@@ -1010,26 +1400,43 @@ class Hub(QMainWindow):
         )
 
     def clear_history(self):
+        if self.active:
+            self.notify(self.t("Сначала завершите запись", "Finish dictation first"))
+            return
         if self.confirm(
             self.t(
                 "Удалить все диктовки и сохранённое аудио без возможности восстановления?",
                 "Permanently delete all history and saved audio?",
             )
         ):
-            self.store.delete("history")
-            self.last = ""
-            if self.current < 2:
-                self.navigate(self.current)
+            self.forget_last()
+            self.cancel_reprocessing()
+            try:
+                self.store.delete("history")
+            except (sqlite3.Error, OSError):
+                self.storage_error(self)
+                return
+            if self.current == 1:
+                self.search.blockSignals(True)
+                self.search.clear()
+                self.search.blockSignals(False)
+            self.refresh_history()
 
     def vocabulary(self, kind):
         vocab = kind == "dict"
-        header = row(label(self.titles[self.current], "title"), None)
+        header = row(label(self.titles[self.current], "title"), None, gap=5 if self.narrow else 8)
+        try:
+            entries = self.store.terms(kind)
+        except (sqlite3.Error, OSError):
+            self.body.addLayout(header)
+            self.read_retry(self.body, lambda: self.navigate(self.current))
+            return
         if vocab:
             header.addWidget(button(self.t("Импорт", "Import"), lambda: self.exchange(True)))
             header.addWidget(button(self.t("Экспорт", "Export"), lambda: self.exchange(False)))
-        header.addWidget(button(self.t("Добавить", "Add new"), lambda: self.entry(kind), "primary"))
+        if entries:
+            header.addWidget(button(self.t("Добавить", "Add new"), lambda: self.entry(kind), "primary"))
         self.body.addLayout(header)
-        entries = self.store.terms(kind)
         if not entries:
             title = (
                 self.t("Ваши слова и термины", "Words you use")
@@ -1065,7 +1472,7 @@ class Hub(QMainWindow):
             scope.setAccessibleName(e["scope"])
             box.addLayout(
                 row(
-                    (preview_label(desc, 230), 1),
+                    (PreviewLabel(desc, 230), 1),
                     scope,
                     button(
                         "•••", lambda e=e: self.entry(kind, e), "flat", self.t("Изменить", "Edit")
@@ -1075,10 +1482,14 @@ class Hub(QMainWindow):
         self.body.addWidget(frame)
 
     def entry(self, kind, old=None):
+        if self.active:
+            self.notify(self.t("Сначала завершите запись", "Finish dictation first"))
+            return
         d = QDialog(self)
         d.setWindowTitle(self.titles[self.current])
-        d.resize(520, 370)
-        box = layout(d, pad=20)
+        height = desktop_size(self)[1]
+        d.resize(520, min(370, height))
+        box = layout(d, pad=12 if height < 360 else 20, gap=6 if height < 360 else 10)
         fields = {}
         for k, name in [
             (
@@ -1098,9 +1509,14 @@ class Hub(QMainWindow):
         ]:
             box.addWidget(label(name))
             w = QPlainTextEdit() if k == "value" else QLineEdit()
+            if isinstance(w, QLineEdit):
+                # An imported alias list can exceed Qt's 32,767 UTF-16 default.
+                w.setMaxLength(2**31 - 1)
             w.setAccessibleName(name)
             if k == "value":
                 w.setTabChangesFocus(True)
+                if height < 360:
+                    w.setMinimumHeight(48)
             if old:
                 if k == "value":
                     w.setPlainText(old[k])
@@ -1108,37 +1524,70 @@ class Hub(QMainWindow):
                     w.setText(old[k])
             fields[k] = w
             box.addWidget(w)
-        fields["scope"].setPlaceholderText("telegram, discord, code")
+        scope = fields["scope"]
+        scope.setPlaceholderText("telegram, discord, code")
+        if not self.store.cfg["context"]:
+            hint = label(self.t(
+                "Для этого правила включите учёт приложений в разделе «Приватность».",
+                "Enable app context in Privacy to use this rule.",
+            ), "muted", True)
+            box.addWidget(hint)
+
+            def scope_changed(value):
+                active = bool(value.strip())
+                hint.setVisible(active)
+                scope.setAccessibleDescription(hint.text() if active else "")
+
+            scope.textChanged.connect(scope_changed)
+            scope_changed(scope.text())
 
         def save():
-            data = {k: (w.toPlainText() if k == "value" else w.text()) for k, w in fields.items()}
+            data = {
+                "phrase": fields["phrase"].text(),
+                "value": editor_text(fields["value"], old["value"] if old else ""),
+                "scope": fields["scope"].text(),
+            }
             if old:
                 data["id"] = old["id"]
             try:
-                self.store.put(kind, [data])
+                self.store.put(kind, [data], previous=old)
             except ValueError as e:
                 QMessageBox.warning(d, "SayGoose", str(e))
+                return
+            except (sqlite3.Error, OSError):
+                self.storage_error(d)
                 return
             d.accept()
 
         def delete():
             if self.confirm(self.t("Удалить запись?", "Delete entry?")):
-                self.store.delete("terms", old["id"])
+                try:
+                    if not self.store.delete_term(kind, old):
+                        self.notify(self.t("Запись изменилась или недоступна", "Entry changed or unavailable"))
+                except (sqlite3.Error, OSError):
+                    self.storage_error(d)
+                    return
                 d.accept()
 
+        save_entry = button(self.t("Сохранить", "Save"), save, "primary")
+        save_entry.setDefault(True)
         box.addLayout(
             row(
                 button(self.t("Удалить", "Delete"), delete) if old else None,
                 None,
                 button(self.t("Отмена", "Cancel"), d.reject),
-                button(self.t("Сохранить", "Save"), save, "primary"),
+                save_entry,
             )
         )
         if d.exec():
+            self.cancel_reprocessing()
             self.navigate(self.current)
         d.deleteLater()
 
     def exchange(self, load):
+        if load and self.active:
+            self.notify(self.t("Сначала завершите запись", "Finish dictation first"))
+            return
         chooser = QFileDialog.getOpenFileName if load else QFileDialog.getSaveFileName
         path, _ = chooser(self, "SayGoose", "dictionary.json", "JSON (*.json)")
         if not path:
@@ -1157,6 +1606,7 @@ class Hub(QMainWindow):
                     return
                 # Exports are newest first. Insert oldest first to preserve alias priority.
                 self.store.put("dict", reversed(items), merge=True)
+                self.cancel_reprocessing()
                 self.navigate(2)
             else:
                 items = [

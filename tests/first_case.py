@@ -166,20 +166,27 @@ class FirstCase(unittest.TestCase):
                 with patch.object(pipe, "infer", return_value="Hello API."):
                     pipe.capture(s)
                 done.assert_called_once()
-                w = Mock(active=s, store=db, shutting=False, last="prior", click=None)
+                w = Mock(active=s, store=db, shutting=False, suspended=False, delivery_id=3,
+                         last="prior", click=None, repeat_pending=False)
                 w.deliver = Client.deliver.__get__(w)
+                w._deliver = Client._deliver.__get__(w)
                 w.check_window.return_value = True
                 w.practice_ready.return_value = True
                 w.practice_input.hasFocus.return_value = True
                 with patch.object(native, "modifiers", return_value=False):
                     Client.done(w, *done.call_args.args)
+                w.keys.remove.assert_called_once_with("cancel")
                 if practice:
                     w.practice_input.insertPlainText.assert_called_once_with(expected)
                     self.assertEqual(w.last, "prior")
                     self.assertEqual(db.records(), [])
                     w.paste.insert.assert_not_called()
                 else:
-                    w.paste.insert.assert_called_once_with(s.target, expected)
+                    valid = w.paste.insert.call_args.kwargs["valid"]
+                    w.paste.insert.assert_called_once_with(s.target, expected, valid=valid)
+                    self.assertTrue(valid())
+                    w.delivery_id += 1
+                    self.assertFalse(valid())
                     self.assertEqual(w.last, expected)
                     record, = db.records()
                     self.assertEqual((record["raw"], record["text"]), ("Hello API.", expected))

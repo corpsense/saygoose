@@ -1,7 +1,10 @@
+import re
 from functools import lru_cache
+from html import escape
+from math import ceil
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QLibraryInfo, QRectF, Qt, QTranslator
 from PySide6.QtGui import (
     QColor,
     QFontDatabase,
@@ -23,6 +26,27 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+
+class DialogTranslator(QTranslator):
+    """Minimal confirmation labels for old runtimes without qtbase_ru.qm."""
+
+    def isEmpty(self):
+        return False
+
+    def translate(self, context, source, disambiguation=None, n=-1):
+        if context in ("QPlatformTheme", "QMessageBox", "QDialogButtonBox"):
+            return {"&Yes": "&Да", "&No": "&Нет", "Yes": "Да", "No": "Нет",
+                    "Cancel": "Отмена"}.get(source)
+        return None
+
+
+def russian_qt(parent):
+    tr = QTranslator()
+    if not tr.load("qtbase_ru.qm", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+        tr = DialogTranslator()
+    tr.setParent(parent)
+    return tr
 
 
 def logo():
@@ -94,6 +118,7 @@ PATHS = {
 }
 
 
+@lru_cache(maxsize=40)
 def glyph(name, dark):
     color = "#ededed" if dark else "#242424"
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="{PATHS[name]}" fill="none" stroke="{color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>'
@@ -115,6 +140,12 @@ def ui_family():
     return "Inter" if font_id >= 0 else "Segoe UI"
 
 
+def desktop_size(owner):
+    """Leave room for the Windows title bar and frame in logical pixels."""
+    area = owner.screen().availableGeometry()
+    return max(628, area.width() - 24), max(286, area.height() - 48)
+
+
 def layout(owner=None, vertical=True, pad=0, gap=10):
     box = (QVBoxLayout if vertical else QHBoxLayout)(owner)
     box.setContentsMargins(pad, pad, pad, pad)
@@ -129,13 +160,48 @@ def panel(name="card"):
 
 
 def label(text, name="", wrap=False):
-    w = QLabel(str(text))
+    w = QLabel()
     w.setTextFormat(Qt.PlainText)
+    w.setText(str(text))
     w.setWordWrap(wrap)
     w.setObjectName(name)
     if wrap:
         w.setMinimumWidth(30)
     return w
+
+
+def editor_text(editor, original=""):
+    """Keep NBSP and line separators that Qt normalizes in toPlainText()."""
+    raw = editor.document().toRawText()
+    # The document internally represents every paragraph boundary as U+2029.
+    # Preserve the source byte-for-byte when no text in this field was edited.
+    if raw == original.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\u2029"):
+        return original
+    return raw.replace("\u2029", "\n")
+
+
+def safe_tip(text):
+    # Qt cannot wrap long device IDs. Keep the actual value and accessible name intact.
+    if len(text) > 24:
+        text = re.sub(r"[\w./:@+\\-]{24}(?=[\w./:@+\\-])", lambda m: m[0] + "\u200b", text)
+    # Qt detects rich text in tooltips. A device name can contain literal tags.
+    return "<qt>" + escape(text) + "</qt>" if "<" in text else text
+
+
+class DeviceLabel(QLabel):
+    def __init__(self, name, full):
+        super().__init__()
+        self.setTextFormat(Qt.PlainText)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.name = name
+        self.setText(name)
+        self.setAccessibleName(full)
+        self.setToolTip(safe_tip(full))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        width = self.contentsRect().width()
+        self.setText(self.fontMetrics().elidedText(self.name, Qt.ElideMiddle, width))
 
 
 def button(text, action, name="", tip=""):
@@ -171,16 +237,25 @@ def scroll():
     return area, layout(body)
 
 
+@lru_cache(maxsize=1)
+def studio():
+    # Keep one grayscale source instead of decoding a large PNG on each dictation.
+    return QImage(str(Path(__file__).with_name("studio.png"))).convertToFormat(
+        QImage.Format_Grayscale8
+    )
+
+
 class Banner(QWidget):
     def __init__(self, title, body, action, callback):
         super().__init__()
-        art = QImage(str(Path(__file__).with_name("studio.png")))
-        self.art = QPixmap.fromImage(art.convertToFormat(QImage.Format_Grayscale8))
         box = layout(self, pad=22, gap=7)
         box.addStretch()
         box.addWidget(label(title, "bannerTitle", True))
         text = label(body, "bannerText", True)
         text.setMaximumWidth(360)
+        text.ensurePolished()
+        # The parent can be wider than this label. Reserve its wrapped height.
+        text.setMinimumHeight(text.heightForWidth(text.maximumWidth()))
         box.addWidget(text)
         box.addSpacing(5)
         box.addWidget(button(action, callback, "white"), 0, Qt.AlignLeft)
@@ -190,25 +265,43 @@ class Banner(QWidget):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
-        path = QPainterPath()
-        path.addRoundedRect(QRectF(self.rect()), 16, 16)
-        p.setClipPath(path)
-        p.fillRect(self.rect(), QColor("#171717"))
-        if not self.art.isNull():
-            art = self.art.scaled(
-                self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation
-            )
-            p.drawPixmap(
-                (self.width() - art.width()) // 2, (self.height() - art.height()) // 2, art
-            )
-            tint = QLinearGradient(0, 0, self.width(), 0)
-            tint.setColorAt(0, QColor(14, 14, 14, 245))
-            tint.setColorAt(0.55, QColor(18, 18, 18, 176))
-            tint.setColorAt(1, QColor(18, 18, 18, 18))
-            p.fillRect(self.rect(), tint)
+        p.drawImage(0, 0, studio_frame(self.width(), self.height(), self.devicePixelRatioF()))
         p.end()
+
+
+@lru_cache(maxsize=1)
+def studio_frame(width, height, dpr):
+    # Reuse the most recent rendering when repainting without a size or DPI change.
+    frame = QImage(ceil(width * dpr), ceil(height * dpr), QImage.Format_ARGB32_Premultiplied)
+    if frame.isNull():
+        return frame
+    frame.setDevicePixelRatio(dpr)
+    frame.fill(Qt.transparent)
+    rect = QRectF(0, 0, width, height)
+    p = QPainter(frame)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setRenderHint(QPainter.SmoothPixmapTransform)
+    path = QPainterPath()
+    path.addRoundedRect(rect, 16, 16)
+    p.setClipPath(path)
+    p.fillRect(rect, QColor("#171717"))
+    art = studio()
+    if not art.isNull():
+        scale = min(art.width() / width, art.height() / height)
+        source = QRectF(0, 0, width * scale, height * scale)
+        source.moveCenter(QRectF(art.rect()).center())
+        p.drawImage(rect, art, source)
+        tint = QLinearGradient(0, 0, width, 0)
+        tint.setColorAt(0, QColor(14, 14, 14, 245))
+        tint.setColorAt(0.55, QColor(18, 18, 18, 176))
+        # A long line can reach bright highlights on the right of a narrow banner.
+        edge = min(22 + 360, width - 22) / width
+        if edge > 0.55:
+            tint.setColorAt(edge, QColor(18, 18, 18, 162))
+        tint.setColorAt(1, QColor(18, 18, 18, 18))
+        p.fillRect(rect, tint)
+    p.end()
+    return frame
 
 
 def theme(dark):
@@ -217,6 +310,7 @@ def theme(dark):
         if dark
         else ("#f5f5f5", "#ffffff", "#171717", "#646464", "#e5e5e5", "#e9e9e9", "#f1f1f1")
     )
+    ring = "#bdbdbd" if dark else "#5a5a5a"
     return f"""
     QWidget {{font:500 14px '{ui_family()}'; color:{ink};background:transparent;selection-background-color:#474747;selection-color:white}}
     QMainWindow,QDialog,QMessageBox,QMenu,QComboBox QAbstractItemView {{background:{shell}}}
@@ -256,7 +350,7 @@ def theme(dark):
     QPushButton#installOffer:disabled {{background:{hover};color:{muted}}}
     QPushButton#installOffer:focus,QPushButton#clearBinding:focus,QPushButton#dismissOffer:focus {{border:1px solid #888888}}
     QLabel#metric {{font:500 12px "{ui_family()}"; color:{muted}}}
-    QPushButton#link {{color:{ink};border:0;background:transparent}}
+    QPushButton#link {{color:{ink};border:1px solid transparent;background:transparent}}
     QLineEdit,QComboBox,QSpinBox {{background:{shell};border-radius:8px}}
     QSpinBox {{padding:7px 3px}}
     QComboBox::down-arrow {{image:none;border:none}}
@@ -264,12 +358,16 @@ def theme(dark):
     QComboBox {{padding-right:25px}}
     QMenu {{background:{sheet};border:1px solid {edge};padding:4px}}
     QPushButton#primary:hover {{background:{"#dadada" if dark else "#383838"};color:{sheet}}}
-    QPushButton#white {{background:#ffffff;color:#171717;font-size:13px;border:none;padding:6px 12px}}
+    QPushButton#white {{background:#ffffff;color:#171717;font-size:13px;border:1px solid transparent;padding:5px 11px}}
     QPushButton#white:hover {{background:#ededed}}
     QPushButton:disabled,QCheckBox:disabled {{color:{muted}}}
     QComboBox:disabled,QLineEdit:disabled,QPlainTextEdit:disabled {{color:{muted};background:{shell}}}
     QComboBox::drop-down {{border:0;width:24px}}
-    QPushButton:focus,QLineEdit:focus,QPlainTextEdit:focus,QComboBox:focus,QSpinBox:focus {{border:1px solid #888888}}
+    QPushButton:focus,QPushButton#nav:focus,QPushButton#flat:focus,QPushButton#link:focus,
+    QLineEdit:focus,QPlainTextEdit:focus,QComboBox:focus,QSpinBox:focus {{border-color:{ring}}}
+    QPushButton#white:focus,QPushButton#primary:focus {{border-color:#808080}}
+    QPushButton#white:pressed {{background:#d0d0d0}}
+    QPushButton#primary:pressed {{background:{"#c0c0c0" if dark else "#555555"}}}
     QComboBox QAbstractItemView {{padding:4px;selection-background-color:{active};selection-color:{ink}}}
     QScrollBar:vertical {{width:7px;background:transparent}}
     QScrollBar::handle:vertical {{background:{edge};border-radius:3px;min-height:35px}}

@@ -1,6 +1,6 @@
 import json
 import threading
-from functools import lru_cache
+import time
 
 import numpy as np
 from PySide6.QtCore import QEvent, QRectF, QSignalBlocker, QSize, Qt, QTimer, Signal
@@ -27,14 +27,11 @@ import editing
 import models
 import native
 from engine_host import effective
-from storage import DEFAULTS, MODELS
-from visual import brand_label, button, label, layout, panel, row, scroll
-from visual import glyph as svg_icon
-
-
-@lru_cache(maxsize=32)
-def glyph(name: str, dark: bool):
-    return svg_icon(name, dark)
+from storage import DEFAULTS
+from visual import (
+    brand_label, button, desktop_size, editor_text, glyph, label, layout, panel,
+    row, safe_tip, scroll,
+)
 
 
 def preferences_style(dark):
@@ -206,13 +203,16 @@ class Switch(QCheckBox):
             p.setOpacity(0.4)
         elif self.isDown() or self.underMouse():
             p.setOpacity(0.68 if self.isDown() else 0.86)
-        p.setPen(QPen(QColor("#868686"), 1.5) if self.hasFocus() else Qt.NoPen)
         dark = self.palette().color(QPalette.WindowText).lightness() > 128
+        if self.hasFocus():
+            p.setPen(QPen(QColor("#e0e0e0" if dark else "#414141"), 1))
+            p.drawRoundedRect(QRectF(0.5, 0.5, 39, 23), 11.5, 11.5)
+        p.setPen(Qt.NoPen)
         p.setBrush(
             QColor(
                 ("#f3f3f3" if dark else "#191919")
                 if self.isChecked()
-                else ("#595959" if dark else "#bdbdbd")
+                else ("#707070" if dark else "#858585")
             )
         )
         p.drawRoundedRect(QRectF(2, 2, 36, 20), 10, 10)
@@ -240,6 +240,20 @@ class StatusLabel(QLabel):
 
     def clear(self):
         self.setText("")
+
+
+class NumberField(QSpinBox):
+    """Scroll the page until the user deliberately focuses the number."""
+
+    def __init__(self):
+        super().__init__()
+        self.setFocusPolicy(Qt.StrongFocus)
+
+    def wheelEvent(self, event):
+        if self.hasFocus():
+            super().wheelEvent(event)
+        else:
+            event.ignore()
 
 
 class Choice(QComboBox):
@@ -333,7 +347,7 @@ class ShortcutField(QPushButton):
         if self.fontMetrics().horizontalAdvance(display) > self.width() - 26:
             display = value
         self.setText(self.fontMetrics().elidedText(display, Qt.ElideMiddle, self.width() - 26))
-        self.setToolTip(value or self.dialog.t("Назначить клавишу", "Assign shortcut"))
+        self.setToolTip(safe_tip(value) or self.dialog.t("Назначить клавишу", "Assign shortcut"))
         self.setAccessibleDescription(value or self.dialog.t("Не назначено", "Unassigned"))
         self.clear_button.setVisible(bool(value))
         if hasattr(self.dialog, "initial"):
@@ -476,10 +490,29 @@ class ShortcutField(QPushButton):
         )
 
 
+def invalid_shortcut(cfg):
+    for action in ("hold", "toggle", "cancel", "repeat"):
+        try:
+            native.parse(cfg[action])
+        except ValueError:
+            return action
+    return None
+
+
+def microphone_available(devices, selected):
+    if selected:
+        return selected in devices
+    try:
+        inputs_exist = bool(devices) or getattr(devices, "ambiguous", False)
+        return inputs_exist and audio.sd.default.device[0] >= 0
+    except Exception:
+        return False
+
+
 class Settings(QDialog):
     progress = Signal(int)
     completed = Signal(str)
-    tested = Signal(str)
+    tested = Signal(str, object)
     measured = Signal(object)
 
     def __init__(self, parent, section=0):
@@ -489,14 +522,17 @@ class Settings(QDialog):
         self.controls = {}
         self.recorder = None
         self.jobs = set()
+        self.reloaded = set()
         self.stop = threading.Event()
         self.check = None
+        self.discard_test = False
         self.setWindowTitle(self.t("Настройки", "Settings") + " · SayGoose")
         self.dark = getattr(parent, "dark", False)
         self.setStyleSheet(preferences_style(self.dark))
-        screen = parent.screen().availableGeometry()
-        self.resize(min(900, screen.width() - 32), min(660, screen.height() - 54))
-        self.setMinimumSize(720, 468)
+        width, height = desktop_size(parent)
+        short = height < 468
+        self.resize(min(900, width), min(660, height))
+        self.setMinimumSize(min(720, width), min(468, height))
         self.rows = {}
         self.descriptions = {}
         self.folds = {}
@@ -505,10 +541,12 @@ class Settings(QDialog):
         frame = layout(self, vertical=False, gap=0)
         rail = panel("rail")
         rail.setFixedWidth(202)
-        side = layout(rail, pad=13, gap=3)
+        if short:
+            rail.setStyleSheet("QPushButton#nav {padding: 3px 11px;}")
+        side = layout(rail, pad=8 if short else 13, gap=1 if short else 3)
         brand = QWidget()
         logo_row = layout(brand, vertical=False, gap=9)
-        logo_row.setContentsMargins(11, 10, 0, 18)
+        logo_row.setContentsMargins(11, 3 if short else 10, 0, 6 if short else 18)
         logo_row.addWidget(brand_label(self.dark))
         logo_row.addStretch()
         side.addWidget(brand)
@@ -531,9 +569,9 @@ class Settings(QDialog):
         for i in self.order:
             ru, en, icon, _ = sections[i]
             if i == 6:
-                side.addSpacing(8)
+                side.addSpacing(2 if short else 8)
                 side.addWidget(panel("line"))
-                side.addSpacing(8)
+                side.addSpacing(2 if short else 8)
             b = button("  " + self.t(ru, en), lambda i=i: self.select(i), "nav")
             b.setIcon(glyph(icon, self.dark))
             b.setIconSize(QSize(18, 18))
@@ -548,7 +586,10 @@ class Settings(QDialog):
             self.section = i
             area, self.page = scroll()
             area.setFocusPolicy(Qt.NoFocus)
-            self.page.setContentsMargins(30, 25, 30, 20)
+            if width < 740 or short:
+                self.page.setContentsMargins(18, 14, 18, 14)
+            else:
+                self.page.setContentsMargins(30, 25, 30, 20)
             self.page.setSpacing(0)
             self.page.addWidget(label(self.t(ru, en), "title"))
             self.page.addSpacing(15)
@@ -564,19 +605,28 @@ class Settings(QDialog):
         self.cancelbtn.setMinimumWidth(84)
         footer = panel("footer")
         actions = layout(footer, pad=0)
-        actions.setContentsMargins(30, 12, 30, 12)
+        if width < 740 or short:
+            actions.setContentsMargins(18, 8, 18, 8)
+        else:
+            actions.setContentsMargins(30, 12, 30, 12)
         self.dirty = label("", "muted", True)
         actions.addLayout(row((self.dirty, 1), self.cancelbtn, self.savebtn))
         main.addWidget(footer)
         for b in self.findChildren(QPushButton):
             b.setAutoDefault(False)
         QShortcut(QKeySequence.Save, self, activated=self.savebtn.click)
-        self.progress.connect(lambda n: self.info.setText(f"{n}%"))
+        self.progress.connect(lambda n: self.info.setText(
+            self.t("Проверка файлов…", "Checking files…") if n == 100 else f"{n}%"
+        ))
 
         self.completed.connect(self.downloaded)
         self.tested.connect(self.test_result)
         if hasattr(parent, "suspending"):
             parent.suspending.connect(self.cancel_test)
+        if hasattr(parent, "stopping"):
+            parent.stopping.connect(self.stop_workers)
+        if hasattr(parent, "model_issue_changed"):
+            parent.model_issue_changed.connect(self.model_health)
         self.measured.connect(self.show_advice)
         self.meter = QTimer(self)
         self.meter.timeout.connect(self.show_level)
@@ -828,10 +878,10 @@ class Settings(QDialog):
                     w.addItem(value, value)
                 w.setCurrentIndex(w.findData(value))
                 w.setFixedWidth(236)
-                w.setToolTip(w.currentText())
-                w.currentTextChanged.connect(w.setToolTip)
+                w.setToolTip(safe_tip(w.currentText()))
+                w.currentTextChanged.connect(lambda text: w.setToolTip(safe_tip(text)))
             elif isinstance(value, int):
-                w = QSpinBox()
+                w = NumberField()
                 w.setRange(*options)
                 w.setValue(value)
             elif options == "memo":
@@ -905,9 +955,38 @@ class Settings(QDialog):
             items[selected] = self.t("Недоступен · ", "Unavailable · ") + selected
         return items
 
+    def microphone_changed(self):
+        self.test_label.clear()
+        self.test_hint.show()
+        selected = self.controls["mic"].currentData()
+        missing = bool(selected and selected not in self.devices)
+        self.test_button.setEnabled(not missing)
+        names = getattr(self.devices, "duplicates", ())
+        old_name, _, old_index = (selected or "").rpartition(" · #")
+        ambiguous = getattr(self.devices, "ambiguous", False)
+        if ambiguous and (not missing or selected in names or (old_index.isdigit() and old_name in names)):
+            self.device_note.setText(self.t(
+                "Входы с одинаковым именем скрыты. Переименуйте их в Windows и обновите список "
+                "или выберите системный микрофон.",
+                "Inputs with duplicate names are hidden. Rename them in Windows and refresh "
+                "the list, or select the system default.",
+            ))
+        elif microphone_available(self.devices, selected):
+            self.device_note.clear()
+        else:
+            self.device_note.setText(self.t(
+                "Микрофон недоступен. Подключите его и обновите список.",
+                "Microphone unavailable. Connect it, then refresh the device list.",
+            ))
+
+        reason = self.device_note.text() if missing else ""
+        self.test_button.setToolTip(reason)
+        self.test_button.setAccessibleDescription(reason)
+
     def refresh_inputs(self):
         if self.check:
             return
+        self.test_label.clear()
         mic = self.controls["mic"]
         selected = mic.currentData()
         try:
@@ -922,16 +1001,16 @@ class Settings(QDialog):
                 self.t("Не удалось обновить список.", "Could not refresh devices.")
             )
             return
-        mic.clear()
-        for value, name in self.microphone_choices(devices, selected).items():
-            mic.addItem(name, value)
-        mic.setCurrentIndex(mic.findData(selected))
-        self.test_label.clear()
-        self.device_note.setText(
-            self.t("Микрофон недоступен", "Microphone unavailable")
-            if selected and selected not in devices
-            else self.t("Список обновлён", "List refreshed")
-        )
+        self.devices = devices
+        with QSignalBlocker(mic):
+            mic.clear()
+            for value, name in self.microphone_choices(devices, selected).items():
+                mic.addItem(name, value)
+            mic.setCurrentIndex(mic.findData(selected))
+        mic.setToolTip(safe_tip(mic.currentText()))
+        self.microphone_changed()
+        if not self.device_note.text():
+            self.device_note.setText(self.t("Список обновлён", "List refreshed"))
 
     def sound(self):
         try:
@@ -945,7 +1024,7 @@ class Settings(QDialog):
             self.t("Обновить список", "Refresh devices"), self.refresh_inputs, "flat"
         )
         self.device_note = StatusLabel()
-        mic.currentIndexChanged.connect(self.device_note.clear)
+        self.devices = devices
         self.test_button = button(self.t("Проверить микрофон", "Test microphone"), self.test)
         self.action_line(self.test_button, None, self.refresh_button)
         self.level = QProgressBar()
@@ -954,6 +1033,8 @@ class Settings(QDialog):
         self.level.setValue(0)
         self.box.addWidget(self.level)
         self.test_label = StatusLabel()
+        self.test_label.setObjectName("fieldTitle")
+        mic.currentIndexChanged.connect(self.microphone_changed)
         self.test_hint = label(
             self.t(
                 "Проверка длится 5 секунд. Запись не сохраняется.",
@@ -963,8 +1044,9 @@ class Settings(QDialog):
             True,
         )
         self.box.addSpacing(6)
-        for w in (self.test_hint, self.device_note, self.test_label):
+        for w in (self.test_hint, self.test_label, self.device_note):
             self.box.addWidget(w)
+        self.microphone_changed()
         self.group("Звук других приложений", "Other apps")
         duck = self.field("duck", "Приглушать звук при диктовке", "Lower volume while dictating")
         self.field("reduction", "Снизить громкость на", "Reduce volume by", (10, 90))
@@ -993,18 +1075,31 @@ class Settings(QDialog):
         if self.check:
             self.discard_test = True
             self.check.finish(True)
+            self.test_result("")
 
     def test(self):
         if self.check:
-            self.check.finish(True)
+            self.cancel_test()
+            return
+        selected = self.controls["mic"].currentData()
+        if selected and selected not in self.devices:
+            # Keep the more specific duplicate/disconnected-device explanation.
+            self.microphone_changed()
             return
         self.discard_test = False
         self.refresh_button.setEnabled(False)
         self.controls["mic"].setEnabled(False)
         c = self.check = audio.Capture(self.values())
+        c.limit_start()
         self.test_button.setText(self.t("Стоп", "Stop"))
         self.meter.start(40)
-        self.test_label.setText("")
+        self.test_hint.show()
+        self.test_label.clear()
+        self.device_note.clear()
+        signal = self.t("Есть сигнал", "Signal detected")
+        quiet = self.t("Сигнала нет", "No signal")
+        error = self.t("Микрофон недоступен", "Microphone unavailable")
+        stop, tested = self.stop, self.tested
 
         def run():
             peak = 0
@@ -1013,28 +1108,56 @@ class Settings(QDialog):
                     peak = max(peak, c.meter)
                     if i >= 249:
                         break
-                self.tested.emit(
-                    self.t("Есть сигнал", "Signal detected")
-                    if peak > 0.0001
-                    else self.t("Сигнала нет", "No signal")
-                )
+                msg = signal if peak > 0.0001 else quiet
             except Exception:
-                self.tested.emit(self.t("Микрофон недоступен", "Microphone unavailable"))
+                msg = error
+            if not stop.is_set():
+                try:
+                    tested.emit(msg, c)
+                except RuntimeError:
+                    pass  # The dialog closed while the driver was stopping.
 
-        threading.Thread(target=run, daemon=True).start()
+        try:
+            threading.Thread(target=run, daemon=True).start()
+        except (RuntimeError, OSError):
+            self.test_result(error)
 
     def show_level(self):
-        if self.check:
-            self.level.setValue(min(100, int(300 * np.sqrt(self.check.meter))))
+        c = self.check
+        if not c:
+            return
+        # A test normally ends after five seconds of frames. A stuck driver
+        # must not leave the selector locked after Stop, sleep or a lost stream.
+        if (c.late_start() or c.missing_frames()
+                or (c.first is not None and time.perf_counter() - c.first > 6)):
+            c.finish(True)
+            self.test_result(self.t("Микрофон недоступен", "Microphone unavailable"), c)
+            return
+        self.level.setValue(min(100, int(300 * np.sqrt(c.meter))))
 
-    def test_result(self, msg):
+    def test_result(self, msg, capture=None):
+        if capture is not None and capture is not self.check:
+            return
         self.check = None
         self.meter.stop()
         self.level.setValue(0)
         self.refresh_button.setEnabled(True)
         self.controls["mic"].setEnabled(True)
         self.test_label.setText("" if self.discard_test else msg)
+        self.test_hint.setVisible(self.discard_test or not msg)
         self.test_button.setText(self.t("Проверить микрофон", "Test microphone"))
+        if self.discard_test:
+            return
+        if msg == self.t("Микрофон недоступен", "Microphone unavailable"):
+            self.device_note.setText(self.t(
+                "Проверьте подключение и разрешение на доступ к микрофону в Windows.",
+                "Check the connection and microphone permissions in Windows.",
+            ))
+        elif msg == self.t("Сигнала нет", "No signal"):
+            self.device_note.setText(self.t(
+                "Проверьте, не выключен ли звук, или выберите другой микрофон.",
+                "Check the mute switch or try another microphone.",
+            ))
 
     def measure_pc(self):
         self.advice_button.setEnabled(False)
@@ -1054,13 +1177,22 @@ class Settings(QDialog):
                 except RuntimeError:
                     pass  # The dialog closed while the driver was responding.
 
-        threading.Thread(target=run, daemon=True).start()
+        try:
+            threading.Thread(target=run, daemon=True).start()
+        except (RuntimeError, OSError):
+            self.show_advice(None)
 
     def show_advice(self, memory):
         if self.stop.is_set():
             return
         self.measuring = False
         self.update_model()
+        if self.controls["engine"].currentData() != "local":
+            self.advice_label.setText(self.t(
+                "Только установленные модели. Без загрузок.",
+                "Installed models only. No downloads.",
+            ))
+            return
         if not memory:
             self.advice_label.setText(
                 self.t("Не удалось проверить память.", "Memory check failed.")
@@ -1111,8 +1243,8 @@ class Settings(QDialog):
         self.proposal = None
         self.advice_label.setText(
             self.t(
-                "Проверьте параметры ниже и нажмите «Сохранить».",
-                "Review the options below, then choose Save.",
+                "Выбор изменён. Чтобы применить его, нажмите «Сохранить».",
+                "Choose Save to use the selected settings.",
             )
         )
         self.advice_apply.hide()
@@ -1173,13 +1305,12 @@ class Settings(QDialog):
                 "Audio goes to OpenAI. API charges apply.",
             ),
         )
-        self.advanced()
         self.proposal = None
         self.measuring = False
         self.advice_button = button(self.t("Подобрать для ПК", "Check my PC"), self.measure_pc)
         self.advice_apply = button(self.t("Применить", "Apply"), self.apply_advice, "primary")
         self.advice_apply.hide()
-        self.action_line(self.advice_button, None, self.advice_apply)
+        self.advice_actions = self.action_line(self.advice_button, None, self.advice_apply)
         self.advice_label = label(
             self.t(
                 "Только установленные модели. Без загрузок.", "Installed models only. No downloads."
@@ -1188,6 +1319,7 @@ class Settings(QDialog):
             True,
         )
         self.box.addWidget(self.advice_label)
+        self.advanced()
         self.field(
             "power",
             "Использование памяти",
@@ -1240,6 +1372,10 @@ class Settings(QDialog):
         self.controls["prompt"].setEnabled(not local)
         self.update_model()
 
+    def model_health(self):
+        if not self.jobs:
+            self.update_model()
+
     def update_model(self):
         box = self.controls["model"]
         engine = self.controls["engine"].currentData()
@@ -1259,7 +1395,7 @@ class Settings(QDialog):
             displayed = active["model"] if fallback else preferred
             with QSignalBlocker(box):
                 box.setCurrentIndex(box.findData(displayed))
-            box.setToolTip(box.currentText())
+            box.setToolTip(safe_tip(box.currentText()))
         name = box.currentData()
         installed = models.ready(name)
         self.power_note.setText(
@@ -1281,6 +1417,8 @@ class Settings(QDialog):
             else self.t("Используется облако.", "Using cloud recognition.")
         )
         self.controls["power"].setEnabled(local)
+        self.advice_actions.setVisible(local)
+        self.advice_label.setVisible(local)
         self.advice_button.setEnabled(local and not self.measuring and not self.jobs)
         if self.proposal:
             self.proposal = None
@@ -1357,14 +1495,26 @@ class Settings(QDialog):
             if fallback
             else hints.get(name, ""),
         )
-        self.info.setText(
-            self.t("Установлена на компьютере", "Installed on this PC")
-            if installed
-            else self.t("Для загрузки нужен интернет", "Internet needed to download")
-        )
-        self.loadbtn.setVisible(not installed)
-
-        self.loadbtn.setEnabled(not installed and not self.jobs)
+        # File presence is deliberately cheap. A failed initialization is
+        # sufficient reason to offer an explicit, verified replacement.
+        repair = installed and name == getattr(self.owner, "failed_model", None) and name not in self.reloaded
+        if repair:
+            self.info.setText(self.t("Сбой запуска · нужен интернет", "Couldn't start · internet needed"))
+            self.loadbtn.setText(self.t("Загрузить заново", "Download again"))
+            self.loadbtn.setToolTip(self.t(
+                "Повторно скачать модель целиком. Проверьте подключение и свободное место.",
+                "Download the full model again. Check your connection and free space.",
+            ))
+        else:
+            self.info.setText(
+                self.t("Установлена на компьютере", "Installed on this PC")
+                if installed
+                else self.t("Для загрузки нужен интернет", "Internet needed to download")
+            )
+            self.loadbtn.setText(self.t("Загрузить", "Download"))
+            self.loadbtn.setToolTip("")
+        self.loadbtn.setVisible(not installed or repair)
+        self.loadbtn.setEnabled((not installed or repair) and not self.jobs)
         required = name == "turbo" and self.cfg["model"] == models.GIGA and self.cfg["review"]
         required = required or (name == models.GIGA and (eco or self.cfg["power"] == "eco"))
         required = required or name == models.cpu_fallback(self.cfg["model"], self.cfg["device"])
@@ -1372,6 +1522,8 @@ class Settings(QDialog):
         self.removebtn.setVisible(self.removebtn.isEnabled() and not self.jobs)
 
     def load(self):
+        if self.jobs or self.stop.is_set():
+            return
         name = self.controls["model"].currentData()
         self.jobs.add(name)
         self.update_model()
@@ -1386,6 +1538,10 @@ class Settings(QDialog):
             error = ""
             try:
                 models.download(name, progress.emit, stop)
+            except OSError as e:
+                import errno
+                error = ("ModelSpaceError" if e.errno == errno.ENOSPC
+                         or getattr(e, "winerror", None) in (39, 112) else type(e).__name__)
             except Exception as e:
                 error = type(e).__name__
             if not stop.is_set():
@@ -1394,14 +1550,34 @@ class Settings(QDialog):
                 except RuntimeError:
                     pass  # The dialog closed before the last signal.
 
-        threading.Thread(target=run, daemon=True).start()
+        try:
+            threading.Thread(target=run, daemon=True).start()
+        except (RuntimeError, OSError):
+            self.downloaded("busy")
 
     def downloaded(self, error):
+        if not error:
+            self.reloaded.update(self.jobs)
         self.jobs.clear()
         self.controls["model"].setEnabled(True)
         self.savebtn.setEnabled(True)
         self.update_model()
-        if error:
+        if error == "busy":
+            self.info.setText(self.t(
+                "Не удалось начать загрузку. Повторите позже.",
+                "Could not start the download. Try again later.",
+            ))
+        elif error == "ModelSpaceError":
+            self.info.setText(self.t(
+                "Не хватает места на диске. Освободите место и повторите загрузку.",
+                "Not enough disk space. Free up space and try again.",
+            ))
+        elif error == "PermissionError":
+            self.info.setText(self.t(
+                "Нет доступа к папке модели. Проверьте права на запись и повторите.",
+                "Cannot write to the model folder. Check permissions and try again.",
+            ))
+        elif error:
             self.info.setText(
                 self.t(
                     "Не удалось загрузить. Проверьте подключение и место на диске.",
@@ -1411,17 +1587,25 @@ class Settings(QDialog):
 
     def remove(self):
         name = self.controls["model"].currentData()
-        if (
-            name != self.cfg["model"]
-            and name in models.REPOS
-            and QMessageBox.question(
-                self, "SayGoose", self.t("Удалить модель ", "Remove model ") + name + "?"
-            )
-            == QMessageBox.Yes
-        ):
-            for f in models.GIGA_FILES if name == models.GIGA else models.FILES:
-                (MODELS / name / f).unlink(missing_ok=True)
+        if (self.jobs or not self.removebtn.isEnabled() or name == self.cfg["model"]
+                or name not in models.REPOS):
+            return
+        title = models.label(name)
+        if QMessageBox.question(
+            self, "SayGoose", self.t(f"Удалить модель {title}?", f"Remove model {title}?"),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        ) != QMessageBox.Yes:
+            return
+        try:
+            models.remove(name)
+        except OSError:
             self.update_model()
+            self.info.setText(self.t(
+                "Не удалось удалить все файлы модели. Закройте использующие её программы и повторите.",
+                "Could not remove all model files. Close any apps using this model and try again.",
+            ))
+            return
+        self.update_model()
 
     def editor(self):
         self.field(
@@ -1527,7 +1711,17 @@ class Settings(QDialog):
         dlg = QDialog(self)
         dlg.setWindowTitle(self.t("Правила для приложений", "Application rules"))
         dlg.setMinimumWidth(460)
-        form = layout(dlg, pad=20, gap=9)
+        height = desktop_size(self.owner)[1]
+        if height < 480:
+            dlg.resize(480, height)
+            actions = layout(dlg, pad=14, gap=8)
+            area, form = scroll()
+            area.setFocusPolicy(Qt.NoFocus)
+            form.setContentsMargins(2, 0, 12, 6)
+            form.setSpacing(9)
+            actions.addWidget(area, 1)
+        else:
+            actions = form = layout(dlg, pad=20, gap=9)
         program = Choice()
         program.setAccessibleName(self.t("Программа без .exe", "Application without .exe"))
         form.addWidget(label(program.accessibleName()))
@@ -1593,7 +1787,7 @@ class Settings(QDialog):
                     self.formats,
                     [key for key, box in options.items() if box.isChecked() and box.isEnabled()],
                 ),
-                (self.rules, instructions.toPlainText()),
+                (self.rules, editor_text(instructions, self.rules.get(name, ""))),
             ]:
                 if clear or not value:
                     values.pop(name, None)
@@ -1604,7 +1798,8 @@ class Settings(QDialog):
 
         remove = button(self.t("Удалить", "Delete"), lambda: save(True))
         apply = button(self.t("Применить", "Apply"), save, "primary")
-        form.addLayout(row(remove, None, button(self.t("Отмена", "Cancel"), dlg.reject), apply))
+        apply.setDefault(True)
+        actions.addLayout(row(remove, None, button(self.t("Отмена", "Cancel"), dlg.reject), apply))
 
         def load():
             name = app_name()
@@ -1661,6 +1856,15 @@ class Settings(QDialog):
         self.show_key_hint()
 
     def show_key_hint(self):
+        invalid = invalid_shortcut({key: self.controls[key].value for key in self.key_titles})
+        if invalid:
+            self.handsfree_tip.hide()
+            title = self.key_titles[invalid]
+            self.key_hint.setText(self.t(
+                f"Назначьте клавишу для действия «{title}» заново или нажмите ×.",
+                f"Choose a new shortcut for “{title}” or click × to clear it.",
+            ))
+            return
         mask, vk = native.parse(self.controls["hold"].value)
         self.handsfree_tip.setVisible(not vk and mask.bit_count() == 2)
         seen = {}
@@ -1722,8 +1926,24 @@ class Settings(QDialog):
         motion = self.field("motion", "Анимации виджета", "Widget animations")
 
         def update_goose():
+            from overlay import reduced_motion
+
             self.rows["goose_motion"].setVisible(goose.isChecked())
-            animated.setEnabled(motion.isChecked() and not self.controls["game"].isChecked())
+            game = self.controls["game"].isChecked()
+            reduced = reduced_motion()
+            animated.setEnabled(motion.isChecked() and not game and not reduced)
+            if game:
+                detail = self.t("В игровом режиме анимации отключены.",
+                                "Game mode disables animations.")
+            elif reduced:
+                detail = self.t("В Windows отключены анимации.",
+                                "Windows animations are turned off.")
+            elif not motion.isChecked():
+                detail = self.t("Сначала включите анимации виджета.",
+                                "Turn on widget animations first.")
+            else:
+                detail = self.t("Клюв двигается в такт голосу.", "The beak follows your voice.")
+            self.explain("goose_motion", detail)
             self.preview.gesture_to("idle")
 
         for control in (goose, animated, motion, self.controls["game"]):
@@ -1756,8 +1976,8 @@ class Settings(QDialog):
             "Сохранять диктовки",
             "Keep dictation history",
             detail=self.t(
-                "Инкогнито в трее отключает историю и облако до выхода из SayGoose.",
-                "Incognito in the tray turns off history and cloud processing until you quit SayGoose.",
+                "Выключение не удалит старые записи. В режиме инкогнито история и облако отключены.",
+                "Turning this off keeps existing entries. Incognito disables history and cloud processing.",
             ),
         )
         self.field(
@@ -1820,7 +2040,7 @@ class Settings(QDialog):
             elif isinstance(w, QSpinBox):
                 v = w.value()
             elif isinstance(w, QPlainTextEdit):
-                v = w.toPlainText()
+                v = editor_text(w, self.cfg[k])
             else:
                 v = w.text().strip()
             data[k] = v
@@ -1829,9 +2049,71 @@ class Settings(QDialog):
         data["update_source"] = self.release_source()
         return data
 
+    def confirm_retention(self, days):
+        old = self.cfg["days"]
+        if not days or (old and days >= old):
+            return True
+        count = self.owner.store.expiring_count(days)
+        if not count:
+            return True
+        return QMessageBox.question(
+            self, "SayGoose", self.t(
+                f"Сохранить новый срок — {days} дн.? Старые записи ({count}) "
+                "и их аудио удалятся безвозвратно.",
+                f"Keep the last {days} {'day' if days == 1 else 'days'}? "
+                f"Saving will permanently delete {count} older "
+                f"{'dictation' if count == 1 else 'dictations'} and any saved audio.",
+            ),
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        ) == QMessageBox.Yes
+
+    def apply_services(self, cfg, undo):
+        # The database write and retention check already succeeded inside an
+        # uncommitted transaction. External state changes only on explicit edits.
+        if cfg["startup"] != self.cfg["startup"]:
+            try:
+                restore = native.autostart(cfg["startup"])
+                if restore is not None:
+                    undo.append(restore)
+            except FileExistsError:
+                self.select(0)
+                raise ValueError(self.t(
+                    "Эта запись автозапуска занята другой программой. Она не изменена.",
+                    "The startup entry belongs to another program. It was left unchanged.",
+                )) from None
+            except OSError:
+                self.select(0)
+                raise ValueError(self.t(
+                    "Не удалось изменить автозапуск. Проверьте права доступа.",
+                    "Could not change startup settings. Check your permissions.",
+                )) from None
+
+        clear = self.forget.isChecked()
+        new = "" if clear else self.secret.text().strip()
+        if not clear and not new:
+            return
+        try:
+            previous = cloud.key()
+            cloud.set_key(new)
+        except Exception:
+            self.select(6)
+            self.folds[6].setChecked(True)
+            raise ValueError(self.t(
+                "Не удалось обновить ключ OpenAI. Проверьте доступ к учётным данным Windows.",
+                "Could not update the OpenAI key. Check Windows Credential Manager access.",
+            )) from None
+
+        def restore_key():
+            if cloud.key() != new:
+                raise OSError("Credential changed elsewhere")
+            cloud.set_key(previous)
+
+        undo.append(restore_key)
+
     def save(self):
         self.stop_recording()
         cfg = self.values()
+        undo = []
         try:
             import updates
 
@@ -1873,32 +2155,77 @@ class Settings(QDialog):
             if not isinstance(rules, dict) or not all(isinstance(v, str) for v in rules.values()):
                 raise ValueError("JSON")
             cfg["rules"] = json.dumps(rules, ensure_ascii=False)
+            # Save only deliberate edits. Defaults and recovered subsets of
+            # partially damaged preference maps are not replacements for the
+            # original rows. Preserve the original JSON if only layout changed.
+            if rules == json.loads(self.cfg["rules"] or "{}"):
+                cfg["rules"] = self.cfg["rules"]
+            changes = {key: value for key, value in cfg.items() if value != self.cfg[key]}
+            invalid = getattr(self.owner.store, "invalid_prefs", ())
+            if changes.get("updates") and "update_source" in invalid:
+                changes["update_source"] = cfg["update_source"]
+            if changes.get("history") and "days" in invalid and not cfg["days"]:
+                if QMessageBox.question(
+                    self, "SayGoose", self.t(
+                        "Не удалось прочитать срок хранения. Сохранять диктовки без ограничения срока?",
+                        "The retention period could not be read. Keep dictations indefinitely?",
+                    ),
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+                ) != QMessageBox.Yes:
+                    self.select(6)
+                    return
+                changes["days"] = 0
+            if not self.confirm_retention(cfg["days"]):
+                return
             try:
                 self.owner.keys.bind(cfg, check_cancel=True)
             except ValueError as exc:
                 self.select(4)
                 self.key_hint.setText(str(exc))
                 raise
-            if self.forget.isChecked():
-                cloud.set_key("")
-            elif self.secret.text().strip():
-                cloud.set_key(self.secret.text().strip())
-            if cfg["startup"] != self.cfg["startup"]:
-                native.autostart(cfg["startup"])
-            self.owner.store.save(cfg)
+            credentials_changed = self.forget.isChecked() or bool(self.secret.text().strip())
+            # Revoke work still preparing a request before a consent, retention
+            # or credential change can take effect. Already sent data cannot be recalled.
+            if getattr(self.owner, "reprocessing", None) and (
+                credentials_changed or any(cfg[k] != self.cfg[k] for k in (
+                    "local", "edit", "history", "days", "chat_model", "prompt", "rules"
+                ))
+            ):
+                self.owner.cancel_reprocessing()
+            if credentials_changed or cfg["startup"] != self.cfg["startup"]:
+                self.owner.store.save(changes, before_commit=lambda: self.apply_services(cfg, undo))
+            else:
+                self.owner.store.save(changes)
         except Exception as e:
+            incomplete = False
+            for restore in reversed(undo):
+                try:
+                    restore()
+                except Exception:
+                    incomplete = True
             try:
                 self.owner.keys.bind(self.cfg)
             except ValueError:
                 pass
-            QMessageBox.warning(
-                self, "SayGoose", str(e) if isinstance(e, ValueError) else type(e).__name__
+            message = safe_tip(str(e)) if isinstance(e, ValueError) else self.t(
+                "Не удалось сохранить настройки. Проверьте место на диске и доступ к папке.",
+                "Could not save settings. Check disk space and folder permissions.",
             )
+            if incomplete:
+                message = self.t(
+                    "Не все изменения удалось отменить. Проверьте автозапуск и ключ OpenAI.",
+                    "Could not undo every change. Check startup settings and the OpenAI key.",
+                )
+            QMessageBox.warning(self, "SayGoose", message)
             return
         self.accept()
 
-    def done(self, code):
-        self.stop_recording()
-        self.cancel_test()
+    def stop_workers(self):
         self.stop.set()
+        self.meter.stop()
+        self.cancel_test()
+        self.stop_recording()
+
+    def done(self, code):
+        self.stop_workers()
         super().done(code)

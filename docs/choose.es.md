@@ -8,7 +8,7 @@
 | Dictado sin conexión | Tras descargar el modelo | Tras descargar el modelo | La transcripción requiere internet |
 | Precio | Gratis, MIT | Gratis, código abierto | Plan gratuito y planes Pro de pago |
 
-Con **SayGoose** puedes dictar en inglés y cambiar entre aplicaciones de Windows mientras hablas. Elige un campo al terminar o haz clic en él en los 30 segundos posteriores al aviso. El modo incógnito desactiva la inserción diferida. Elige High accuracy (Turbo) o Fast (Tiny) al instalar. Las funciones opcionales de OpenAI requieren internet y se facturan aparte mediante la API.
+Con **SayGoose** puedes dictar en inglés y cambiar entre aplicaciones de Windows mientras hablas. Elige el campo antes de soltar las teclas. Si aparece un aviso, haz clic en el campo en un plazo de 30 segundos. Esto requiere una tecla de cancelación y no está disponible en modo incógnito. Elige High accuracy (Turbo) o Fast (Tiny) al instalar. Las funciones opcionales de OpenAI requieren internet y se facturan aparte mediante la API.
 
 **Handy** permite dictar localmente en varios sistemas de escritorio. **Wispr Flow** ofrece un plan gratuito y dictado móvil. Las funciones se comprobaron el 18 de diciembre de 2026. No se comparan velocidad ni precisión.
 

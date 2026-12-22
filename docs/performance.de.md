@@ -1,6 +1,18 @@
 [English](performance.md) · [Русский](performance.ru.md) · [Українська](performance.uk.md) · **Deutsch** · [Português (Brasil)](performance.pt-BR.md) · [Español](performance.es.md)
 
-# 2.6.0 · Lokale Spracherkennung
+# 3.0.3 · Zeit vom Loslassen der Tasten bis zum Einfügen
+
+22. Dezember 2026. Median aus drei Durchläufen je Konfiguration mit geladenem Modell auf einem Windows-PC (Ryzen 7 7700, RTX 3060). Lokale Erkennung und zwei Testfelder, simuliertes Mikrofon, simulierter Fokuswechsel und simulierte Tastendrücke. Beide Versionen erhielten je Modell dieselbe synthetische Aufnahme. Die Ergebnisse hängen vom PC und der Sprache ab.
+
+| Modell | 3.0.2 (ms) | 3.0.3 (ms) |
+|---|---:|---:|
+| Whisper Tiny · CPU | 514 | 403 |
+| Whisper Small · CPU | 2646 | 1622 |
+| Whisper Turbo · CPU | 9012 | 4595 |
+| Whisper Turbo · CUDA | 1023 | 729 |
+| GigaAM v4 · CPU | 218 | 233 |
+
+## Frühere Messung · 2.6.0 · Lokale Spracherkennung
 
 18. Dezember 2026. Windows x64, Ryzen 7 7700, 16 logische Prozessoren. GigaAM v4 auf der CPU, Profil Balanced. Getestet wurden die zehn kürzesten von 92 lokalen FLEURS-ru_ru-Testaufnahmen. Jede lief in einem eigenen Prozess mit Aufwärmphase, erster Dekodierung und drei Wiederholungen derselben Aufnahme. Der Windows-Dateicache wurde nicht geleert.
 

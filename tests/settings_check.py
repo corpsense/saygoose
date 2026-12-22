@@ -46,6 +46,31 @@ def verify(folder, ui):
         assert d.pages.currentIndex() == 4 and d.controls["hold"].isVisible()
         d.select(1)
         assert d.test_button.isVisible() and not d.rows["vad"].isVisible()
+        with patch("audio.Capture", side_effect=AssertionError("unavailable device")) as capture:
+            with patch("audio.refresh_devices", return_value={"Test · API": 2}):
+                d.refresh_inputs()
+            mic = d.controls["mic"]
+            mic.setCurrentIndex(mic.findData("Test · API"))
+            assert d.test_button.isEnabled() and not d.device_note.text()
+            from audio import _Inputs
+            for name in ("Test · API", "Different · API"):
+                only_duplicates = _Inputs()
+                only_duplicates.ambiguous = True
+                only_duplicates.duplicates = frozenset([name])
+                with patch("audio.refresh_devices", return_value=only_duplicates):
+                    d.refresh_inputs()
+                assert not d.test_button.isEnabled(), "Test must not invite a click on a missing device"
+                desc = d.device_note.text()
+                assert d.test_button.toolTip() and d.test_button.accessibleDescription() == desc
+                duplicate = "одинаков" if ui == "ru" else "duplicate"
+                assert (duplicate in desc) == (name == "Test · API"), desc
+                d.test_button.click()
+                assert not d.check and not capture.called
+            with patch("audio.refresh_devices", return_value={"Test · API": 4}):
+                d.refresh_inputs()
+            assert mic.currentData() == "Test · API"
+            assert d.test_button.isEnabled() and not d.test_button.toolTip()
+            mic.setCurrentIndex(mic.findData(""))
         d.folds[1].click()
         assert d.rows["vad"].isVisible()
         d.controls["duck"].click()

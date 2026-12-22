@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGooseSetup.exe"><img src="docs/images/download-en.svg" width="234" alt="Download for Windows"></a>
+  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGooseSetup.exe"><img src="docs/images/download-en.svg" width="234" alt="Download for Windows"></a>
 </p>
 
 <p align="center">
-  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.2">v3.0.2</a> · 2.10&nbsp;MiB<br>
+  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.3">v3.0.3</a> · 2.15&nbsp;MiB<br>
   Unsigned installer · <a href="#verify">SHA-256</a>
 </p>
 
@@ -46,7 +46,7 @@
 <details>
 <summary>Verify the installer with SHA-256</summary>
 
-The installer has no publisher signature. Windows may show a SmartScreen warning. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SHA256SUMS.txt)
+The installer has no publisher signature. Windows may show a SmartScreen warning. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.3/SHA256SUMS.txt)
 
 Open PowerShell in your download folder and run
 
@@ -54,10 +54,10 @@ Open PowerShell in your download folder and run
 Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 3.0.2 is
+The expected SHA-256 digest for version 3.0.3 is
 
 ```text
-8F41F663CC6ACAE6C1320C1E487D733E88503E8CDB0C504A615CFD9EC8D16426
+579839347E99A985D958FE32FC5C395EB583AD9CE1D5316F94328EF62A79C8AB
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -69,7 +69,7 @@ If the digest differs, do not run the file. Download a fresh copy from this repo
 
 If dictation is slow on your CPU, try **Fast**. If there is no sound, select your microphone in **Settings → Audio** and run the test.
 
-Setup downloads one model and components from Python.org, PyPI and Hugging Face. CUDA speeds up recognition on compatible NVIDIA graphics cards and adds about 1.5 GB. Leave it off if unsure. Both modes work offline on your CPU after setup.
+Setup downloads one model and components from Python.org, PyPI and Hugging Face. CUDA speeds up recognition on compatible NVIDIA graphics cards and adds about 1.2 GB. Leave it off if unsure. Both modes work offline on your CPU after setup.
 
 To switch the interface to Russian, choose **Русский** in Setup or go to **Settings → General → Interface language** and save. To lock dictation to English, choose **Settings → Dictation → Spoken language → English**.
 
@@ -96,7 +96,7 @@ To switch the interface to Russian, choose **Русский** in Setup or go to 
 | Cancel | <kbd>Esc</kbd> |
 | Paste again | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F8</kbd> |
 
-**Choose the field when you finish.** Start dictating while reading an email, switch to a chat, click the message field and stop recording. If there’s no field, click the one you want within 30 seconds of the prompt. Press <kbd>Esc</kbd> to cancel. With history enabled, you can still find the text in **History**.
+Choose a text field before releasing the keys. If you see a prompt, click the field within 30 seconds. Press <kbd>Esc</kbd> to cancel. The prompt requires a cancel shortcut and is unavailable in Incognito.
 
 <details>
 <summary>What if my text doesn't appear?</summary>
@@ -137,7 +137,7 @@ Cloud transcription and editing are optional. If you enable cloud processing and
 - **Whisper Turbo** — Multilingual dictation (High accuracy · default · 1.62 GB)
 - **Whisper Large v3** — For more powerful hardware (Optional · 3.09 GB)
 
-Go to **Settings → Dictation**, choose a local model and click **Download**. Each model works offline once downloaded. To accelerate Whisper on a compatible NVIDIA GPU, select CUDA during setup. This adds about 1.5 GB to the download.
+Go to **Settings → Dictation**, choose a local model and click **Download**. Each model works offline once downloaded. To accelerate Whisper on a compatible NVIDIA GPU, select CUDA during setup. This adds about 1.2 GB to the download.
 
 </details>
 
@@ -165,6 +165,7 @@ Upgrading from 2.0.1 or earlier changes the old Russian speech setting to Auto o
 | <img src="docs/images/general-en.png" alt="Start at sign-in, tray behavior, language and theme"> | <img src="docs/images/keys-en.png" alt="Custom shortcut controls"> |
 
 - **Shortcuts.** Click a shortcut field, press the keys you want, release them and save.
+- In **Settings → Text → First letter of dictation**, choose **A · Uppercase** (default) or **a · Lowercase**. Use lowercase to continue a sentence.
 - **Audio.** By default, SayGoose lowers background audio by 50% while recording and restores the volume when you stop.
 - **Dictionary and snippets.** Add names and terms you use often. Assign a short spoken phrase to a longer reply.
 - **Background operation.** Start SayGoose at sign-in and keep it in the tray. Choose the energy-saving mode to reduce idle resource use.
@@ -176,15 +177,15 @@ Upgrading from 2.0.1 or earlier changes the old Russian speech setting to Auto o
 
 ## Updates
 
-**New in 3.0.2**<br>
-In **Settings → Text → First letter of dictation**, choose **A · Uppercase** (default) or **a · Lowercase**. Use lowercase to continue a sentence.
+**New in 3.0.3**<br>
+Faster dictation after the first phrase with Whisper Tiny, Small and Turbo. SayGoose checks the selected field again before pasting. [Release notes](https://github.com/corpsense/saygoose/releases/tag/v3.0.3).
 
 If the update check fails, quit SayGoose from the tray and run the installer above over your current version. Select your existing model and leave **Apply this mode to my existing dictation settings** off.
 
 <details>
 <summary>Automatic updates</summary>
 
-**Using 2.0.3 or earlier?** Quit the app from the tray, then install 3.0.2 once to enable automatic updates.
+**Using 2.0.3 or earlier?** Quit the app from the tray, then install 3.0.3 once to enable automatic updates.
 
 Starting with 2.0.4, installed copies check GitHub at startup and once a day. SayGoose verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
 
@@ -217,4 +218,4 @@ Under **Settings → Updates**, turn off **Install on quit** for notifications o
 
 [Build from source](docs/BUILD.md) · [Third-party components](docs/COMPONENTS.md) · [MIT](LICENSE) · [Earlier releases](https://github.com/corpsense/saygoose/releases)
 
-[Press kit](docs/press/README.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGoose-press.zip)
+[Press kit](docs/press/README.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGoose-press.zip)

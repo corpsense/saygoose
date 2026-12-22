@@ -1,5 +1,5 @@
 from collections import deque
-from math import cos, exp, pi, radians, sin
+from math import ceil, cos, exp, pi, radians, sin
 from time import perf_counter
 
 import win32api
@@ -220,9 +220,13 @@ class Overlay(QWidget):
         self.expiry.stop()
         if cfg.get("game") or reduced_motion():
             cfg = dict(cfg, motion=False)
-        self.setWindowTitle(
-            "SayGoose · запись" if cfg.get("ui") == "ru" else "SayGoose · Dictation"
-        )
+        status = {
+            "listening": ("Запись", "Recording"),
+            "recording": ("Запись", "Recording"),
+            "processing": ("Распознавание", "Transcribing"),
+        }.get(state, ("Диктовка", "Dictation"))
+        self.setWindowTitle("SayGoose · " + status[0 if cfg.get("ui") == "ru" else 1])
+        self.setAccessibleName(message or self.windowTitle())
         self.cfg, self.state, self.message = cfg, state, message
         if state == "listening":
             self.started = perf_counter()
@@ -248,27 +252,33 @@ class Overlay(QWidget):
         if self.monitor not in QApplication.screens():
             self.locate()
         area = self.monitor.availableGeometry()
-        scale = cfg["size"] / 100
+        height = round(38 * cfg["size"] / 100)
+        available = max(1, area.width() - 24)
         self.stop_key = getattr(capture, "stop_key", "").replace("+", " + ")
         metrics = QFontMetricsF(self.font_ui)
         width = 78
         if capture:
             width = 154 + (23 if cfg.get("private") else 0)
             if self.stop_key:
-                width += 32 + metrics.horizontalAdvance(self.stop_key)
+                # Paint uses the rounded height as scale. Reserve room for the
+                # entire stop shortcut even at fractional sizes and high DPI.
+                if (width + 36 + metrics.horizontalAdvance(self.stop_key)) * height / 38 > available:
+                    self.stop_key = self.stop_key.replace(" + ", "+")
+                width += 36 + metrics.horizontalAdvance(self.stop_key)
         elif message:
             width = max(
                 100, metrics.horizontalAdvance(message) + (58 if state == "success" else 38)
             )
-        if message:
-            if (
-                state not in ("success", "error", "unavailable")
-                or (width + 26) * scale > area.width() - 24
-            ):
+        if message and self.show_goose:
+            if (state not in ("success", "error", "unavailable")
+                    or (width + 26) * height / 38 > available):
                 self.show_goose = self.moving = False
             else:
                 width += 26
-        self.resize(min(area.width() - 24, round(width * scale)), round(38 * scale))
+        # Fit narrow work areas before eliding a message or stop key. Never
+        # shrink below the smallest supported widget size (70%).
+        height = min(height, max(27, int(38 * available / width)))
+        self.resize(min(available, ceil(width * height / 38)), height)
         x, y = area.center().x() - self.width() // 2, area.bottom() - self.height() - 16
         if cfg["position"] != "bottom":
             y = area.center().y() - self.height() // 2
@@ -280,7 +290,12 @@ class Overlay(QWidget):
         self.animate(1)
         self.clock.stop()
         if capture or self.moving or (state == "processing" and cfg["motion"]):
-            self.clock.start(67 if cfg.get("game") else 16 if cfg["motion"] else 60)
+            interval = 67 if cfg.get("game") else 60
+            if cfg["motion"]:
+                # Preserve the live meter cadence. The slow processing dots
+                # need fewer wake-ups while the speech engine is busy.
+                interval = 33 if state == "processing" else 16
+            self.clock.start(interval)
         if state not in ("listening", "recording", "processing", "waiting"):
             self.expiry.start(500 if state in ("success", "cancelled") else 2600)
         self.update()
@@ -313,6 +328,10 @@ class Overlay(QWidget):
         self.update()
 
     def hideEvent(self, event):
+        self.fade.stop()
+        self.state = "idle"
+        self.dest = 0
+        self.moving = False
         self.clock.stop()
         self.expiry.stop()
         self.capture = None
@@ -370,13 +389,14 @@ class Overlay(QWidget):
                 QRectF(93, 0, 54, 38), Qt.AlignCenter, f"{seconds // 60:02}:{seconds % 60:02}"
             )
             p.setPen(Qt.NoPen)
-            if self.stop_key:
+            if self.stop_key and width > 186:
                 p.setBrush(QColor("#393939"))
                 p.drawRoundedRect(QRectF(152, 6, width - 159, 26), 13, 13)
                 p.setBrush(QColor("#fafafa"))
                 p.drawRoundedRect(QRectF(161, 15, 8, 8), 2, 2)
                 p.setPen(QColor("#fafafa"))
-                p.drawText(QRectF(173, 0, width - 186, 38), Qt.AlignCenter, self.stop_key)
+                keys = p.fontMetrics().elidedText(self.stop_key, Qt.ElideMiddle, int(width - 186))
+                p.drawText(QRectF(173, 0, width - 186, 38), Qt.AlignCenter, keys)
                 p.setPen(Qt.NoPen)
             if self.show_goose:
                 self.goose.paint(p)

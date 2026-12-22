@@ -8,8 +8,8 @@ from pathlib import Path
 
 import numpy as np
 
-from audio import RATE, prepare, wav
 import models
+from audio import RATE, prepare, wav
 from models import GIGA, ready
 from storage import MODELS
 
@@ -28,9 +28,9 @@ def reviewed_text(first: str, alternative: str) -> str:
     """Only take a second pass that keeps surrounding words and numbers intact."""
     if not HYBRID_WORD.search(first) or HYBRID_WORD.search(alternative):
         return first
-    if not re.search("[A-Za-z]", alternative) or re.findall(r"\d+", first) != re.findall(
-        r"\d+", alternative
-    ):
+    from editing import numeric_literals
+
+    if not re.search("[A-Za-z]", alternative) or numeric_literals(first) != numeric_literals(alternative):
         return first
     if not 0.55 <= len(alternative) / len(first) <= 1.65:
         return first
@@ -62,14 +62,16 @@ class Speech:
         self.loaded = None
         self.lock = threading.RLock()
         self.draft = None
+        self.draft_pending = False
         self.device = ""
 
-    def warm(self, cfg):
+    def warm(self, cfg, *, recording=False):
         with self.lock:
             if cfg["engine"] == "openai":
-                if cfg["local"]:
+                if cfg.get("local") is not False or cfg.get("private"):
                     raise PermissionError("Облако отключено")
                 self.model = self.loaded = self.draft = self.review = None
+                self.draft_pending = False
                 self.device = "OpenAI"
                 return
             name = cfg["model"]
@@ -85,8 +87,9 @@ class Speech:
                 from faster_whisper.vad import get_speech_timestamps
 
                 self.model = self.loaded = self.draft = self.review = None
+                self.draft_pending = False
                 opts = rt.SessionOptions()
-                opts.intra_op_num_threads = 5
+                opts.intra_op_num_threads = models.cpu_threads()
                 opts.inter_op_num_threads = 1
                 opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
                 model = onnx_asr.load_model(
@@ -113,8 +116,14 @@ class Speech:
 
             self.model = self.loaded = self.draft = self.review = None
             # A working NVIDIA driver alone does not provide cuBLAS or cuDNN.
-            use_gpu = (cfg["device"] != "cpu" and models.cuda_installed()
-                       and ctranslate2.get_cuda_device_count() > 0)
+            use_gpu = cfg["device"] != "cpu" and models.cuda_installed()
+            if use_gpu:
+                try:
+                    use_gpu = ctranslate2.get_cuda_device_count() > 0
+                except (RuntimeError, ValueError, OSError):
+                    if cfg["device"] != "auto":
+                        raise
+                    use_gpu = False
             if not use_gpu and cfg["device"] == "cuda":
                 raise RuntimeError("CUDA недоступна")
             for device in ["cuda", "cpu"] if use_gpu else ["cpu"]:
@@ -123,32 +132,41 @@ class Speech:
                         str(MODELS / name),
                         device=device,
                         compute_type="float16" if device == "cuda" else "int8",
-                        cpu_threads=5,
+                        cpu_threads=models.cpu_threads(),
                         local_files_only=True,
                     )
                     blank = np.zeros(RATE, dtype="f")
                     get_speech_timestamps(blank)
-                    list(model.transcribe(blank, language="ru", beam_size=1, temperature=0)[0])
+                    if not (recording and name == "turbo" and device == "cpu"):
+                        list(model.transcribe(blank, language="ru", beam_size=1, temperature=0)[0])
                     self.model, self.loaded, self.device = model, target, device.upper()
-                    if self.use_draft and device == "cuda" and name != "tiny" and ready("tiny"):
-                        try:
-                            self.draft = WhisperModel(
-                                str(MODELS / "tiny"),
-                                device=device,
-                                compute_type="float16",
-                                local_files_only=True,
-                            )
-                            list(
-                                self.draft.transcribe(
-                                    blank, language="ru", beam_size=1, temperature=0
-                                )[0]
-                            )
-                        except (OSError, ValueError, RuntimeError):
-                            self.draft = None
+                    self.draft_pending = self.use_draft and device == "cuda" and name != "tiny"
                     break
-                except (RuntimeError, OSError):
+                except (RuntimeError, ValueError, OSError):
                     if device == "cpu" or cfg["device"] != "auto":
                         raise
+
+    def preview_decoder(self):
+        # Only the practice window uses partial text. Reserve no GPU memory
+        # for it in ordinary sessions. Try at most once per loaded model.
+        if self.draft_pending:
+            self.draft_pending = False
+            if ready("tiny"):
+                from faster_whisper import WhisperModel
+
+                try:
+                    draft = WhisperModel(
+                        str(MODELS / "tiny"),
+                        device="cuda",
+                        compute_type="float16",
+                        local_files_only=True,
+                    )
+                    blank = np.zeros(RATE, dtype="f")
+                    list(draft.transcribe(blank, language="ru", beam_size=1, temperature=0)[0])
+                    self.draft = draft
+                except (OSError, ValueError, RuntimeError):
+                    self.draft = None
+        return self.draft if self.draft is not None else self.model
 
     @staticmethod
     def review_config(cfg):
@@ -164,8 +182,8 @@ class Speech:
             device="auto",
         )
 
-    def recognize(self, x, cfg, partial=False, hints=""):
-        if len(x) < 1600:
+    def recognize(self, x, cfg, partial=False, hints="", *, prepare_cloud=False):
+        if len(x) < 1600 or not np.any(x):
             return ""
         with self.lock:
             self.warm(cfg)
@@ -188,10 +206,13 @@ class Speech:
             if cfg["engine"] == "openai":
                 if partial:
                     return ""
+                start, end = parts[0]
+                prepared = wav(x[start:end])
+                if prepare_cloud:
+                    return prepared
                 import cloud
 
-                start, end = parts[0]
-                return cloud.recognize(cfg, wav(x[start:end]))
+                return cloud.recognize(cfg, prepared)
             if cfg["model"] == GIGA:
                 first = " ".join(
                     self.model.recognize(x[a:b], sample_rate=RATE).strip() for a, b in parts
@@ -207,13 +228,29 @@ class Speech:
                         return first
                 return first
             beam = 1 if partial else {"fast": 1, "balanced": 3, "accuracy": 5}[cfg["profile"]]
-            decoder = self.draft if partial and self.draft is not None else self.model
+            decoder = self.preview_decoder() if partial else self.model
+            import faster_whisper
+
+            # In 1.2.1, multilingual detects the language on the decoder's existing
+            # encoder output before building the prompt. Supplying an initial language
+            # bypasses a second full encode. The analysis windows differ by one
+            # mel frame, which can change detection on clipped words and previews.
+            reuse = (
+                auto
+                and not partial
+                and cfg["model"] in ("tiny", "small", "turbo")
+                and getattr(faster_whisper, "__version__", None) == "1.2.1"
+                and getattr(getattr(decoder, "model", None), "is_multilingual", False) is True
+            )
             output = []
             for start, end in parts:
+                options = {"language": None if auto else cfg["language"]}
+                if reuse and RATE <= end - start <= 22 * RATE:
+                    options.update(language="en", multilingual=True)
                 segments, _ = decoder.transcribe(
                     x[start:end],
                     task="transcribe",
-                    language=None if auto else cfg["language"],
+                    **options,
                     beam_size=beam,
                     temperature=0,
                     condition_on_previous_text=False,
@@ -240,8 +277,14 @@ def phrase_ranges(spans: list[dict], size: int, split: bool) -> list[tuple[int, 
     return ranges + [(start, end)]
 
 
-def split_at_pause(x):
-    """Choose lowest energy 100 ms near the boundary of a long utterance."""
+MIN_TAIL = RATE // 4
+
+
+def split_at_pause(x, *, buffered=0):
+    """Keep the block together until a close-to-release split leaves enough audio."""
     start = 18 * RATE
     energies = (x[start : 22 * RATE].reshape(-1, 1600) ** 2).mean(axis=1)
-    return start + int(np.argmin(energies)) * 1600 + 800
+    midpoint = start + int(np.argmin(energies)) * 1600 + 800
+    # The decoder skips <100 ms and can hallucinate words on isolated fragments.
+    # Retain short endings in the same context instead of cutting the word earlier.
+    return midpoint if len(x) + buffered - midpoint >= MIN_TAIL else len(x)

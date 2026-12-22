@@ -1,6 +1,7 @@
 """Windows adapters. No global keyboard hook and no reading the target's text."""
 
 import ctypes as ct
+from array import array
 import os
 import re
 import sys
@@ -62,6 +63,8 @@ class Target:
     runtime: tuple
     app: str = field(compare=False)  # Optional editing context, never a focus identifier.
     console: bool = False
+    provider: tuple = field(default=(), repr=False)
+    check_parent: bool = False
 
 
 def editable(element):
@@ -87,22 +90,22 @@ def editable(element):
     ):
         return False
     prop = element.GetCurrentPropertyValue
-    if prop(uia.UIA_IsValuePatternAvailablePropertyId):
-        if prop(uia.UIA_ValueIsReadOnlyPropertyId):
+    value = prop(uia.UIA_IsValuePatternAvailablePropertyId)
+    if value:
+        readonly = prop(uia.UIA_ValueIsReadOnlyPropertyId)
+        if not isinstance(readonly, (bool, int)) or readonly:
             return False
-        if not group:
-            return True
-    if not group and prop(uia.UIA_IsTextEditPatternAvailablePropertyId):
-        return True
     if prop(uia.UIA_IsTextPatternAvailablePropertyId):
         obj = element.GetCurrentPattern(uia.UIA_TextPatternId)
-        if obj:
-            text = obj.QueryInterface(uia.IUIAutomationTextPattern)
-            readonly = text.DocumentRange.GetAttributeValue(uia.UIA_IsReadOnlyAttributeId)
-            if isinstance(readonly, (bool, int)):
-                return not bool(readonly)
-    # Plain Edit controls sometimes expose neither Value nor Text.
-    return kind == uia.UIA_EditControlTypeId
+        if not obj:
+            return False
+        text = obj.QueryInterface(uia.IUIAutomationTextPattern)
+        readonly = text.DocumentRange.GetAttributeValue(uia.UIA_IsReadOnlyAttributeId)
+        return isinstance(readonly, (bool, int)) and not readonly
+    # A group needs a positively writable range. Plain edits can lack both patterns.
+    return not group and bool(
+        value or kind == uia.UIA_EditControlTypeId or prop(uia.UIA_IsTextEditPatternAvailablePropertyId)
+    )
 
 
 def console_surface(element, ids: tuple, runtime: tuple) -> bool:
@@ -175,32 +178,117 @@ class FocusUnavailable(Exception):
     """The provider did not return a usable snapshot. Never authorizes input."""
 
 
-def target(context=False, *, probe=False):
+class PasswordField(Exception):
+    """Do not treat a known password as an empty destination."""
+
+
+def provider_identity(node, ids, *, check_parent=False):
+    """Tie the UIA provider to the focused host without decoding its opaque runtime ID."""
+    root, field, _ = ids
+    if not node or not node.CurrentProcessId or win32gui.GetAncestor(field, 2) != root:
+        return ()
+    pid = node.CurrentProcessId
+    key = getattr(node, "CurrentAutomationId", "")
+    # Browser renderers and some WPF fields do not have a window of their own.
+    # Require a host in the focused window chain, not just another Edit in that PID.
+    host = 0
+    bound_parent = False
+    for depth in range(32):
+        if not node:
+            # Some providers end their local tree at the verified renderer.
+            if bound_parent:
+                return pid, host, key if isinstance(key, str) else ""
+            return ()
+        if node.CurrentIsPassword:
+            raise PasswordField
+        handle = node.CurrentNativeWindowHandle
+        if handle:
+            if handle != field and not win32gui.IsChild(handle, field):
+                return ()
+            host = host or handle
+            # A host HWND can appear on an intermediate virtual child of a
+            # password field. Keep the first host but still inspect its parents.
+            if not check_parent or handle == root:
+                return pid, host, key if isinstance(key, str) else ""
+            bound_parent = bound_parent or depth > 0
+        node = automation.RawViewWalker.GetParentElement(node)
+    return ()  # Cycles or excessively deep trees cannot authorize input.
+
+
+def target(context=False, *, probe=False, reject_password=False):
     global automation
     ids = focus()
-    if not ids or ids[2] == os.getpid():
+    if not ids:
+        if probe:
+            raise FocusUnavailable()
+        return None
+    if ids[2] == os.getpid():
         return None
     field = ids[1]
-    if "edit" in win32gui.GetClassName(field).casefold() and win32gui.GetWindowLong(field, -16) & (
-        0x20 | 0x800
-    ):
-        return None
+    field_class = win32gui.GetClassName(field).casefold()
+    if "edit" in field_class:
+        style = win32gui.GetWindowLong(field, wc.GWL_STYLE)
+        if reject_password and style & wc.ES_PASSWORD:
+            raise PasswordField
+        if style & (wc.ES_PASSWORD | wc.ES_READONLY):
+            return None
     if automation is None:
         automation = CreateObject(uia.CUIAutomation, interface=uia.IUIAutomation)
     element = automation.GetFocusedElement()
+    if reject_password and element and element.CurrentIsPassword:
+        raise PasswordField
     runtime = tuple(element.GetRuntimeId() or ()) if element else ()
     if not runtime or not element.CurrentHasKeyboardFocus:
         if probe:
             raise FocusUnavailable()
         return None
     console = console_surface(element, ids, runtime)
+    provider = ()
     if not console:
-        if win32gui.GetClassName(ids[0]) == "ConsoleWindowClass" or not editable(element):
+        if win32gui.GetClassName(ids[0]) == "ConsoleWindowClass":
             return None
-        if element.CurrentProcessId != ids[2] and element.CurrentControlType not in (
-            uia.UIA_EditControlTypeId,
-            uia.UIA_DocumentControlTypeId,
+        # During delivery a non-editor is already conclusive. At release,
+        # identify protected ancestors first so they also suppress retention.
+        if not reject_password and not editable(element):
+            return None
+        classic = field_class in {"edit", "richedit", "richedit20a", "richedit20w", "richedit50w"}
+        try:
+            provider = provider_identity(element, ids, check_parent=not classic)
+            if classic:
+                # Here the OS handle is the exact control. Browser renderers,
+                # by contrast, can share one handle among many independent fields.
+                direct = automation.ElementFromHandle(field)
+                if direct and direct.CurrentIsPassword:
+                    raise PasswordField
+                if (not provider or provider[1] != field
+                        or provider[0] != win32process.GetWindowThreadProcessId(field)[1]
+                        or not direct or tuple(direct.GetRuntimeId() or ()) != runtime
+                        or provider_identity(direct, ids) != provider):
+                    provider = ()
+        except PasswordField:
+            if reject_password:
+                raise
+            return None
+        if not provider:
+            if probe:
+                raise FocusUnavailable()
+            return None
+        if reject_password and not editable(element):
+            if element.CurrentIsPassword:
+                raise PasswordField
+            return None
+        # A browser can host a contenteditable Group in a separate process.
+        # editable() already required Chrome, TextEdit and a writable range.
+        renderer_group = (
+            element.CurrentControlType == uia.UIA_GroupControlTypeId
+            and field_class == "chrome_renderwidgethosthwnd"
+            and provider[1] == field
+        )
+        if provider[0] != ids[2] and not renderer_group and element.CurrentControlType not in (
+            uia.UIA_EditControlTypeId, uia.UIA_DocumentControlTypeId,
         ):
+            if probe:
+                raise FocusUnavailable()
             return None
     app = ""
     if context:
@@ -209,8 +297,10 @@ def target(context=False, *, probe=False):
         except (OSError, win32api.error):
             pass  # Failure to resolve an optional profile must not discard the target.
     if ids != focus():
+        if probe:
+            raise FocusUnavailable()
         return None
-    return Target(ids, runtime, app, console)
+    return Target(ids, runtime, app, console, provider, not console and not classic)
 
 
 def still_safe(expected):
@@ -232,14 +322,26 @@ def clicked_target(point: tuple, hwnd: int) -> Target | None:
     """A click elsewhere in the window must not feed an already focused editor."""
     if not hwnd or point_window(point) != hwnd:
         return None
-    dest = target()
-    if not dest or dest.identity[0] != hwnd:
+    dest = target(probe=True, reject_password=True)
+    if not dest:
+        # A click can land on a password before it becomes the focused
+        # editor. Inspect the click even when the previous focus is a button.
+        ids = focus()
+        if not ids or ids[0] != hwnd or ids[2] == os.getpid() or automation is None:
+            return None
+    elif dest.identity[0] != hwnd:
         return None
     node = automation.ElementFromPoint(uia.tagPOINT(*point))
     for _ in range(12):
-        if not node or node.CurrentIsPassword:
+        if not node:
             return None
-        if tuple(node.GetRuntimeId() or ()) == dest.runtime:
+        if node.CurrentIsPassword:
+            raise PasswordField
+        if dest and tuple(node.GetRuntimeId() or ()) == dest.runtime:
+            if not dest.console and provider_identity(
+                node, dest.identity, check_parent=dest.check_parent
+            ) != dest.provider:
+                raise FocusUnavailable()
             return dest
         # A rich editor may expose individual paragraphs or text at the hit point.
         if node.CurrentControlType not in (
@@ -284,11 +386,9 @@ class FieldClick:
         if now > self.until:
             self.point = None
             return None
-        self.ready = now + 0.055
-        dest = clicked_target(self.point, self.hwnd)
-        if dest:
-            self.point = None
-        return dest
+        # A click authorizes one lookup. A popup may reuse this pixel a moment later.
+        point, self.point = self.point, None
+        return clicked_target(point, self.hwnd)
 
 
 class Input(ct.Structure):
@@ -305,28 +405,66 @@ class Input(ct.Structure):
     ]
 
 
+class InputRejected(OSError):
+    """SendInput reported zero events. A fresh explicit click may still be offered."""
+
+
+class UncertainInput(OSError):
+    """The target may already contain part or all of this dictation."""
+
+
 def send(events):
-    buf = (Input * len(events))(*events)
-    if u.SendInput(len(events), buf, ct.sizeof(Input)) != len(events):
-        raise OSError("Windows отклонила ввод")
+    buf = events if isinstance(events, ct.Array) else (Input * len(events))(*events)
+    sent = u.SendInput(len(events), buf, ct.sizeof(Input))
+    if not sent:
+        raise InputRejected("Windows отклонила ввод")
+    if sent != len(events):
+        raise UncertainInput(sent)
 
 
 def shortcut():
-    send([Input(kind=1, vk=v, flags=f) for v, f in ((17, 0), (86, 0), (86, 2), (17, 2))])
+    events = [Input(kind=1, vk=v, flags=f) for v, f in ((17, 0), (86, 0), (86, 2), (17, 2))]
+    try:
+        send(events)
+    except UncertainInput as error:
+        # SendInput inserts a serial prefix. Only complete key-ups for the
+        # injected Ctrl+V pair. Never send a second paste or release other keys.
+        written = error.args[0]
+        if written in (1, 2, 3):
+            try:
+                send(events[2 if written == 2 else 3:])
+            except OSError:
+                pass
+        raise
 
 
 def unicode_input(text):
     if any(ord(c) < 32 for c in text):
         raise ValueError("Нужна вставка через буфер")
     units = memoryview(text.encode("utf-16-le")).cast("H")
-    send([Input(kind=1, scan=c, flags=f) for c in units for f in (4, 6)])
+    if not units:
+        return
+    # Prepare a single zeroed INPUT array. Interleave key-down and key-up
+    # per UTF-16 code unit without creating Python objects for every event.
+    buf = (Input * (2 * len(units)))()
+    words = memoryview(buf).cast("B").cast("H")
+    stride = ct.sizeof(Input) // words.itemsize
+    words[Input.kind.offset // 2 :: stride] = array("H", [1]) * len(buf)
+    for skip, flag in ((0, 4), (stride, 6)):
+        words[skip + Input.scan.offset // 2 :: 2 * stride] = units
+        words[skip + Input.flags.offset // 2 :: 2 * stride] = array("H", [flag]) * len(units)
+    send(buf)
 
 
 def modifiers():
     return any(u.GetAsyncKeyState(v) & 0x8000 for v in (16, 17, 18, 91, 92))
 
 
-def replace_multiline(expected: Target, text: str) -> bool:
+def _always():
+    return True
+
+
+def replace_multiline(expected: Target, text: str, *, valid=_always) -> bool:
     """Fallback for a standard Windows Edit when the clipboard must stay intact."""
     if expected.console or "\0" in text:
         return False
@@ -353,16 +491,16 @@ def replace_multiline(expected: Target, text: str) -> bool:
         counts.append(result.value)
     if counts[0] + len(lines.encode("utf-16-le")) // 2 > counts[1]:
         return False
-    if modifiers() or not still_safe(expected):
+    if modifiers() or not still_safe(expected) or not valid():
         return False
     # EM_REPLACESEL targets the selected range and supports Undo. No keystroke.
     # Do not retry on timeout, as the receiver may have taken the message.
-    return bool(
-        u.SendMessageTimeoutW(
-            w.HWND(field), wc.EM_REPLACESEL, w.WPARAM(1), ct.c_wchar_p(lines),
-            wc.SMTO_ABORTIFHUNG, 200, ct.byref(result)
-        )
-    )
+    if not u.SendMessageTimeoutW(
+        w.HWND(field), wc.EM_REPLACESEL, w.WPARAM(1), ct.c_wchar_p(lines),
+        wc.SMTO_ABORTIFHUNG, 200, ct.byref(result)
+    ):
+        raise UncertainInput
+    return True
 
 
 class Paste:
@@ -372,38 +510,77 @@ class Paste:
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.restore)
 
-    def restore(self):
-        if self.pending:
-            seq, old = self.pending
-            self.pending = None
-            clip = QGuiApplication.clipboard()
-            if clip.ownsClipboard() and seq == win32clipboard.GetClipboardSequenceNumber():
-                if old.formats():
-                    clip.setMimeData(old)
-                else:
-                    clip.clear()
-
-    def insert(self, expected, text, *, private=False):
-        if not text or not still_safe(expected) or modifiers():
-            return False
-        if self.pending:
+    def finish(self):
+        """Qt timers will not run after quit. Retry only while the same copy is ours."""
+        for delay in (0, 0.02, 0.04, 0.08):
+            if not self.pending:
+                break
+            if delay:
+                time.sleep(delay)
             self.restore()
-            if modifiers() or not still_safe(expected):
-                return False
+
+    def restore(self):
+        if not self.pending:
+            return
+        seq, old, attempts = self.pending
+        self.pending = None
+        self.timer.stop()
+
+        def ours():
+            number = win32clipboard.GetClipboardSequenceNumber()
+            if not number:
+                raise OSError("Clipboard sequence unavailable")
+            return number == seq and clip.ownsClipboard()
+
+        try:
+            clip = QGuiApplication.clipboard()
+            if not ours():
+                return  # A newer copy always wins, including one made by SayGoose.
+            if old.formats():
+                # Qt takes ownership. Keep an independent snapshot for a busy
+                # clipboard even if Qt discards the replacement synchronously.
+                copy = QMimeData()
+                for fmt in old.formats():
+                    copy.setData(fmt, old.data(fmt))
+                if not ours():
+                    return
+                clip.setMimeData(copy)
+            else:
+                clip.clear()
+            if not ours():
+                return
+        except (OSError, RuntimeError, win32api.error):
+            # A transient restore error must not mask a partial SendInput.
+            pass
+        if attempts < 3 and not self.pending:
+            self.pending = (seq, old, attempts + 1)
+            self.timer.start(70 * (2 ** attempts))
+
+    def insert(self, expected, text, *, private=False, valid=_always):
+        if not text or "\0" in text or not still_safe(expected) or modifiers() or not valid():
+            return False
         if expected.console or private:
             # Private sessions also use single-line input to avoid clipboard history.
             # Line breaks can execute a command. Tabs and escape/control
             # characters can also trigger actions in interactive shells.
             line = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", text).strip()
-            if not line or modifiers() or not still_safe(expected):
+            if not line or modifiers() or not still_safe(expected) or not valid():
                 return False
             unicode_input(line)
             return True
         if len(text) < 512 and all(ord(c) >= 32 for c in text):
-            if focus() != expected.identity:
+            # Several Chromium editors can share a single HWND. Recheck the UIA
+            # identity as well as modifiers just before sending.
+            if focus() != expected.identity or not still_safe(expected) or modifiers() or not valid():
                 return False
             unicode_input(text)
             return True
+        # A previous clipboard paste must finish restoring before another
+        # clipboard write. Direct Unicode and private input never need a write.
+        if self.pending:
+            self.restore()
+            if self.pending or modifiers() or not still_safe(expected) or not valid():
+                return False
         clip = QGuiApplication.clipboard()
         seq = win32clipboard.GetClipboardSequenceNumber()
         data = clip.mimeData(QClipboard.Mode.Clipboard)
@@ -414,33 +591,65 @@ class Paste:
             (not formats and u.CountClipboardFormats() != 0)
             or (data and (data.hasImage() or data.hasUrls()))
             or any(
-                fmt.startswith("application/x-qt-windows-mime") and "HTML Format" not in fmt
+                fmt not in ("text/plain", "text/html", "text/rtf",
+                            'application/x-qt-windows-mime;value="HTML Format"')
                 for fmt in formats
             )
         )
         if not unsupported:
             for fmt in formats:
-                old.setData(fmt, data.data(fmt))
-        if unsupported or seq != win32clipboard.GetClipboardSequenceNumber():
+                content = data.data(fmt)
+                if not content:
+                    unsupported = True
+                    break
+                old.setData(fmt, content)
+        if unsupported or not seq or seq != win32clipboard.GetClipboardSequenceNumber():
             if any(ord(c) < 32 for c in text):
-                return replace_multiline(expected, text)
-            if not still_safe(expected) or modifiers():
+                return replace_multiline(expected, text, valid=valid)
+            if not still_safe(expected) or modifiers() or not valid():
                 return False
             unicode_input(text)
             return True
-        if not still_safe(expected) or modifiers() or seq != win32clipboard.GetClipboardSequenceNumber():
+        if (not still_safe(expected) or modifiers()
+                or seq != win32clipboard.GetClipboardSequenceNumber() or not valid()):
             return False
-        clip.setText(text)
-        ours = win32clipboard.GetClipboardSequenceNumber()
-        if not clip.ownsClipboard():
+        def confirmed(number):
+            # setText has no success result. Ownership alone is not proof of
+            # a write if the previous copy was also made by SayGoose.
+            if not number or number == seq or not clip.ownsClipboard():
+                return False
+            current = clip.mimeData(QClipboard.Mode.Clipboard)
+            return (current is not None and current.text() == text
+                    and list(current.formats()) == ["text/plain"]
+                    and number == win32clipboard.GetClipboardSequenceNumber()
+                    and clip.ownsClipboard())
+
+        ours = 0
+        try:
+            clip.setText(text)
+            ours = win32clipboard.GetClipboardSequenceNumber()
+            written = confirmed(ours)
+        except (OSError, RuntimeError, win32api.error):
+            written = False
+        if not written:
+            # Qt may have committed the copy before the verification failed.
+            # Retry reads only to restore a proven write. Never paste on this path.
+            try:
+                retry = win32clipboard.GetClipboardSequenceNumber()
+                if (not ours or ours == retry) and confirmed(retry) and not self.pending:
+                    self.pending = (retry, old, 0)
+                    self.restore()
+            except (OSError, RuntimeError, win32api.error):
+                pass  # Leave a potentially newer user copy intact.
             return False
-        self.pending = (ours, old)
+        self.pending = (ours, old, 0)
         try:
             if (
                 not still_safe(expected)
                 or modifiers()
                 or not clip.ownsClipboard()
                 or ours != win32clipboard.GetClipboardSequenceNumber()
+                or not valid()
             ):
                 self.restore()
                 return False
@@ -560,6 +769,23 @@ def is_modifier_pair(value: str) -> bool:
     return not vk and mask.bit_count() == 2
 
 
+def _cancel_while_held(keys, mask=None, *, action="hold"):
+    """RegisterHotKey matches an exact modifier set. Extra held modifiers hide Esc."""
+    registered = getattr(keys, "registered", None)
+    if not isinstance(registered, dict) or "cancel" not in registered:
+        return False
+    hold, trigger = keys.bindings[action]
+    required, vk = keys.bindings["cancel"]
+    if not vk or vk == trigger or not u.GetAsyncKeyState(vk) & 0x8000:
+        return False
+    if mask is None:
+        mask = keys.modifier_mask()
+    if action == "repeat":
+        # The trigger may already be up, with only some modifiers remaining.
+        return mask & required == required and not mask & ~(hold | required)
+    return mask == hold | required
+
+
 class Hotkeys(QAbstractNativeEventFilter):
     names = ["hold", "toggle", "repeat", "cancel"]
 
@@ -567,7 +793,10 @@ class Hotkeys(QAbstractNativeEventFilter):
         super().__init__()
         self.callback = callback
         self.suspended = False
+        self.asleep = self.locked = self.disconnected = False
+        self.session_hwnd = None
         self.power_changed = None
+        self.hold_committed = None
         self.registered = {}
         self.pair_timer = QTimer()
         self.pair_timer.setTimerType(Qt.PreciseTimer)
@@ -588,7 +817,13 @@ class Hotkeys(QAbstractNativeEventFilter):
 
     def bind(self, cfg, *, check_cancel=False):
         english = cfg.get("ui") == "en"
-        bindings = {k: parse(cfg[k]) for k in self.names}
+        try:
+            bindings = {k: parse(cfg[k]) for k in self.names}
+        except ValueError:
+            raise ValueError(
+                "Invalid shortcut. Choose another in Settings." if english
+                else "Неверное сочетание клавиш. Измените его в настройках."
+            ) from None
         assigned = [v for v in bindings.values() if v != UNBOUND]
         if len(set(assigned)) != len(assigned):
             raise ValueError("Two actions use the same shortcut" if english else "Комбинации совпадают")
@@ -689,6 +924,17 @@ class Hotkeys(QAbstractNativeEventFilter):
             return
         if self.pair_blocked:
             return
+        if (previous and self.pairs.get(previous) == "hold"
+                and _cancel_while_held(self, mask)):
+            self.pair_blocked = True
+            self.pair_down = 0
+            self.callback("cancel")
+            return
+        # After the gesture is committed only modifiers and the assigned cancel
+        # key are checked. Navigation must not interrupt a sustained hold.
+        if (previous and self.pairs.get(previous) == "hold"
+                and getattr(self, "hold_committed", None) and self.hold_committed()):
+            return
         # Never turn AltGr (right Alt with Windows' synthetic Ctrl), a third
         # modifier or a longer shortcut into a new two-key gesture.
         if (mask not in self.pairs
@@ -730,6 +976,10 @@ class Hotkeys(QAbstractNativeEventFilter):
             self.remove(name)
 
     def poll(self):
+        if _cancel_while_held(self):
+            self.watch.stop()
+            self.callback("cancel")
+            return
         mask, vk = self.bindings["hold"]
         win_released = mask & 8 and not any(u.GetAsyncKeyState(k) & 0x8000 for k in (91, 92))
         if (
@@ -743,19 +993,50 @@ class Hotkeys(QAbstractNativeEventFilter):
             self.watch.stop()
             self.callback("release")
 
+    def watch_session(self, widget):
+        if self.session_hwnd or QGuiApplication.platformName() != "windows":
+            return
+        hwnd = int(widget.winId())
+        try:
+            api = ct.WinDLL("wtsapi32")
+            if api.WTSRegisterSessionNotification(w.HWND(hwnd), 0):  # Current session only.
+                self.session_hwnd = hwnd
+                self.session_api = api
+        except (OSError, AttributeError):
+            pass  # Power events remain available without Terminal Services.
+
+    def unwatch_session(self):
+        if self.session_hwnd:
+            self.session_api.WTSUnRegisterSessionNotification(w.HWND(self.session_hwnd))
+            self.session_hwnd = None
+
+    def sync_power(self):
+        # A resume event is not an unlock. Ignore duplicate broadcasts.
+        blocked = self.asleep or self.locked or self.disconnected
+        if blocked == self.suspended:
+            return
+        self.suspended = blocked
+        self.watch.stop()
+        self.pair_down = 0
+        mask = 0 if blocked else self.modifier_mask()
+        self.pair_blocked = blocked or mask.bit_count() >= 2
+        self.solo_state = (None, 0, 0, 0) if blocked or mask else None
+        if self.power_changed:
+            self.power_changed(blocked)
+
     def nativeEventFilter(self, event, message):
         msg = w.MSG.from_address(int(message))
-        # Windows broadcasts to multiple top-level windows. Handle each edge once.
-        if msg.message == 0x218 and msg.wParam in (4, 7, 0x12):
-            asleep = msg.wParam == 4
-            if asleep != self.suspended:
-                self.suspended = asleep
-                self.watch.stop()
-                self.pair_down = 0
-                self.pair_blocked = asleep or self.modifier_mask().bit_count() >= 2
-                self.solo_state = (None, 0, 0, 0) if asleep or self.modifier_mask() else None
-                if self.power_changed:
-                    self.power_changed(asleep)
+        if msg.message == 0x218 and msg.wParam in (4, 7, 0x12):  # WM_POWERBROADCAST
+            self.asleep = msg.wParam == 4
+            self.sync_power()
+            return False, 0
+        if msg.message == 0x2B1 and self.session_hwnd and msg.hWnd == self.session_hwnd:
+            # WM_WTSSESSION_CHANGE: lock/unlock, local and remote connect/disconnect.
+            if msg.wParam in (7, 8):
+                self.locked = msg.wParam == 7
+            elif msg.wParam in (1, 2, 3, 4):
+                self.disconnected = msg.wParam in (2, 4)
+            self.sync_power()
             return False, 0
         if not self.suspended and msg.message == 0x312 and msg.wParam in self.registered.values():
             name = self.names[msg.wParam - 3000]
@@ -775,21 +1056,58 @@ class Hotkeys(QAbstractNativeEventFilter):
 
 
 def autostart(enabled):
-    path = r"Software\Microsoft\Windows\CurrentVersion\Run"
-    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, path) as reg:
-        if enabled:
-            import channel
+    """Update only a recognized entry. Return a compensating action for a failed commit."""
+    import channel
 
-            exe = Path(sys.executable).with_name("pythonw.exe")
-            winreg.SetValueEx(
-                reg,
-                "FlowVoice",
-                0,
-                winreg.REG_SZ,
-                f'"{exe}" "{channel.BASE / "main.py"}" --tray',
-            )
+    path = r"Software\Microsoft\Windows\CurrentVersion\Run"
+    name = "FlowVoice"
+    exe = Path(sys.executable).with_name("pythonw.exe")
+    command = f'"{exe}" "{channel.BASE / "main.py"}" --tray'
+    known = {
+        command.casefold(),
+        f'"{channel.BASE / "Flow.exe"}" --tray'.casefold(),
+        f'"{channel.BASE / ".tools/py/pythonw.exe"}" "{channel.BASE / "main.py"}" --tray'.casefold(),
+    }
+
+    def get(reg):
+        try:
+            return winreg.QueryValueEx(reg, name)
+        except FileNotFoundError:
+            return None
+
+    def put(reg, entry):
+        if entry is None:
+            winreg.DeleteValue(reg, name)
         else:
-            try:
-                winreg.DeleteValue(reg, "FlowVoice")
-            except FileNotFoundError:
-                pass
+            winreg.SetValueEx(reg, name, 0, entry[1], entry[0])
+
+    def open_run():
+        return winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER, path, 0, winreg.KEY_READ | winreg.KEY_SET_VALUE
+        )
+
+    try:
+        handle = open_run()
+    except FileNotFoundError:
+        if not enabled:
+            return None
+        handle = winreg.CreateKey(winreg.HKEY_CURRENT_USER, path)
+    new = (command, winreg.REG_SZ) if enabled else None
+    with handle as reg:
+        old = get(reg)
+        if old is not None and (
+            old[1] != winreg.REG_SZ or not isinstance(old[0], str)
+            or old[0].strip().casefold() not in known
+        ):
+            raise FileExistsError("Unrecognized startup entry")
+        if old == new:
+            return None
+        put(reg, new)
+
+    def restore():
+        with open_run() as reg:
+            if get(reg) != new:
+                raise OSError("Startup preference changed elsewhere")
+            put(reg, old)
+
+    return restore

@@ -1,5 +1,6 @@
 """Signed differential GitHub updates and legacy offline installers."""
 
+import errno
 import hashlib
 import json
 import os
@@ -17,10 +18,24 @@ import channel
 from channel import number
 from storage import ROOT
 
-VERSION = "3.0.2"
+VERSION = "3.0.3"
 APP = Path(__file__).resolve().parent
 PUBLIC = channel.BASE / "release.pub"
 INSTALLED = channel.BASE == (Path(os.environ["LOCALAPPDATA"]) / "Programs" / "FlowVoice").resolve()
+
+
+def failure_kind(exc):
+    """Return a fixed diagnostic code. Never forward a path, URL or traceback to the UI."""
+    if isinstance(exc, OSError):
+        code = getattr(exc, "winerror", None)
+        if exc.errno == errno.ENOSPC or code in (39, 112):
+            return "space"
+        if (exc.errno == errno.ENAMETOOLONG or code == 206
+                or (code == 3 and len(str(exc.filename or "")) >= 248)):
+            return "path"
+        if isinstance(exc, PermissionError) or code in (5, 32, 33):
+            return "access"
+    return "check"
 
 
 def message(data):

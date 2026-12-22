@@ -47,7 +47,8 @@ class Practice(unittest.TestCase):
                        for obj, method in ((native, "focus"), (native, "target"), (native, "FieldClick"),
                                            (native.Paste, "insert"), (Client, "deliver"),
                                            (cloud, "key"), (cloud, "set_key"), (models, "download"),
-                                           (native, "autostart"), (pipeline, "wav"))]
+                                           (native, "autostart"), (audio, "wav"),
+                                           (pipeline, "pcm16"), (pipeline, "wav_blocks"))]
         tmp = self.enterContext(tempfile.TemporaryDirectory(dir=lab.name))
         self.db = storage.Store(Path(tmp))
         self.addCleanup(self.db.db.close)
@@ -299,7 +300,7 @@ class Practice(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    assert __debug__ and updates.VERSION == "3.0.2"
+    assert __debug__ and updates.VERSION == "3.0.3"
     suite = unittest.TestSuite()
     for lang in ("en", "ru"):
         cls = type("Practice_" + lang, (Practice,), dict(lang=lang))

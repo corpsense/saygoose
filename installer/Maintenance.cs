@@ -57,31 +57,81 @@ internal static class Maintenance {
         button.Cursor=Cursors.Hand;
     }
 
-    public static void Register() {
+    static bool RegistrationMatches(RegistryKey key) {
+        // Older or interrupted registrations may have only one of these two fields.
+        // Every field present must point to this installation.
+        object location=key.GetValue("InstallLocation");
+        object command=key.GetValue("UninstallString");
+        if (location==null && command==null) return false;
+        if (location!=null && (!(location is string) ||
+            !Paths.Equals(((string)location).TrimEnd('\\'),Root))) return false;
+        return command==null || (command is string &&
+            Paths.Equals(((string)command).Trim(),"\""+Launcher+"\" --uninstall"));
+    }
+
+    internal static bool CanRegister() {
+        using (var key=Registry.CurrentUser.OpenSubKey(Key))
+            return key==null || RegistrationMatches(key);
+    }
+
+    public static bool Register() {
         using (var key=Registry.CurrentUser.CreateSubKey(Key)) {
+            if ((key.ValueCount!=0 || key.SubKeyCount!=0) && !RegistrationMatches(key)) return false;
+            key.SetValue("InstallLocation",Root);
+            key.SetValue("UninstallString","\""+Launcher+"\" --uninstall");
             key.SetValue("DisplayName","SayGoose");
             var version = typeof(Maintenance).Assembly.GetName().Version;
             key.SetValue("DisplayVersion",version.ToString(3));
             key.SetValue("Publisher","corpsense");
             key.SetValue("DisplayIcon",Launcher);
-            key.SetValue("InstallLocation",Root);
-            key.SetValue("UninstallString","\""+Launcher+"\" --uninstall");
             key.SetValue("NoModify",1);
             key.SetValue("NoRepair",1);
+            return true;
         }
     }
 
     // The setup staging directory contains only extracted distribution files.
     public static void Prepare(string stage) {
         string prefix=Path.GetFullPath(stage).TrimEnd('\\')+"\\";
-        var files=Directory.EnumerateFiles(prefix,"*",SearchOption.AllDirectories)
-            .Select(p=>p.Substring(prefix.Length)).ToArray();
+        var files=StageFiles(prefix).Select(p=>p.Substring(prefix.Length)).ToArray();
         File.WriteAllLines(Path.Combine(prefix,"flow.files"),files);
     }
 
-    static void CheckPath(string path) {
+    internal static void CheckPath(string path) {
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint)!=0)
-            throw new InvalidDataException(T("SayGoose found a link inside its folder and stopped the uninstall.", "Ссылка внутри папки SayGoose. Удаление остановлено."));
+            throw new InvalidDataException(T("SayGoose found a link inside its folder and stopped.",
+                                             "В папке SayGoose обнаружена ссылка. Операция остановлена."));
+    }
+
+    // Check each directory before descending. Never follow links while indexing or cleaning a stage.
+    static IEnumerable<string> StageFiles(string folder) {
+        CheckPath(folder);
+        foreach (var file in Directory.EnumerateFiles(folder)) {
+            CheckPath(file);
+            yield return file;
+        }
+        foreach (var sub in Directory.EnumerateDirectories(folder))
+            foreach (var file in StageFiles(sub)) yield return file;
+    }
+
+    internal static void RemoveStage(string folder) {
+        CheckPath(folder);
+        foreach (var file in Directory.EnumerateFiles(folder)) {
+            CheckPath(file);
+            File.Delete(file);
+        }
+        foreach (var sub in Directory.EnumerateDirectories(folder)) RemoveStage(sub);
+        Directory.Delete(folder);
+    }
+
+    // Only the two commands written by the launcher and the Python client belong to us.
+    internal static bool OwnsRun(string cmd, string root) {
+        if (String.IsNullOrWhiteSpace(cmd)) return false;
+        string launcher=Path.Combine(root,"Flow.exe");
+        string python=Path.Combine(root,@".tools\py\pythonw.exe");
+        string script=Path.Combine(root,"main.py");
+        return Paths.Equals(cmd.Trim(),"\""+launcher+"\" --tray") ||
+               Paths.Equals(cmd.Trim(),"\""+python+"\" \""+script+"\" --tray");
     }
 
     static bool Cache(string relative) {
@@ -120,6 +170,17 @@ internal static class Maintenance {
         dirs.Add(folder);
     }
 
+    internal static HashSet<string> Inventory(string root) {
+        string index=Path.Combine(root,"flow.files");
+        CheckPath(index);
+        var files=new HashSet<string>(File.ReadAllLines(index),Paths);
+        if (!files.Contains("Flow.exe") || !files.Contains("main.py") ||
+            files.Any(r=>String.IsNullOrEmpty(r) || Path.IsPathRooted(r) || r.Contains(':') ||
+                         r.Contains('/') || r.Split('\\').Any(s=>s==".." || s=="." || s=="")))
+            throw new InvalidDataException(T("Invalid SayGoose file list.", "Некорректный список файлов SayGoose."));
+        return files;
+    }
+
     internal static void RemoveFiles(string root, string data, bool purge) {
         root=Path.GetFullPath(root).TrimEnd('\\');
         data=Path.GetFullPath(data).TrimEnd('\\');
@@ -128,12 +189,7 @@ internal static class Maintenance {
         if (File.Exists(Path.Combine(data,"flow.lock")))
             throw new IOException(T("Quit the app from the system tray first.", "Сначала выйдите из SayGoose через системный трей."));
         string index=Path.Combine(root,"flow.files");
-        CheckPath(index);
-        var files=new HashSet<string>(File.ReadAllLines(index),Paths);
-        if (!files.Contains("Flow.exe") || !files.Contains("main.py") ||
-            files.Any(r=>String.IsNullOrEmpty(r) || Path.IsPathRooted(r) || r.Contains(':') ||
-                         r.Contains('/') || r.Split('\\').Any(s=>s==".." || s=="." || s=="")))
-            throw new InvalidDataException(T("Invalid SayGoose file list.", "Некорректный список файлов SayGoose."));
+        var files=Inventory(root);
         files.Remove("Flow.exe");
         files.Remove("flow.files");
         files.Add("flow.active");
@@ -160,7 +216,7 @@ internal static class Maintenance {
         using (var run=Registry.CurrentUser.OpenSubKey(RunKey,true)) {
             if (run!=null) {
                 string cmd=run.GetValue("FlowVoice") as string;
-                if (cmd!=null && cmd.IndexOf(Root+"\\",StringComparison.OrdinalIgnoreCase)>=0)
+                if (OwnsRun(cmd,Root))
                     run.DeleteValue("FlowVoice",false);
             }
         }
@@ -171,6 +227,9 @@ internal static class Maintenance {
                 if (Paths.Equals((string)shell.CreateShortcut(shortcut).TargetPath,Launcher))
                     File.Delete(shortcut);
             }
+        }
+        using (var registration=Registry.CurrentUser.OpenSubKey(Key)) {
+            if (registration==null || registration.SubKeyCount!=0 || !RegistrationMatches(registration)) return;
         }
         Registry.CurrentUser.DeleteSubKey(Key,false);
     }

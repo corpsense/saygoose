@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        scenario: [clean, upgrade, upgrade300]
+        scenario: [clean, upgrade, upgrade300, upgrade302]
     steps:
       - name: Fetch exact commit with original line endings
         shell: bash

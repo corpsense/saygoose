@@ -110,7 +110,11 @@ def parse_cardinal(text: str) -> int | None:
 def date_match(m: re.Match) -> str:
     day = DAYS[m[1].casefold().replace("ё", "е")]
     month = MONTHS.index(m[2].casefold()) + 1
-    if day > monthrange(2000, month)[1]:
+    # Do not silently drop a tens word in an invalid day like "тридцать второе".
+    if re.search(r"\b(?:двадцать|тридцать) +$", m.string[:m.start()], re.I):
+        return m[0]
+    year = re.match(r" +([12][0-9]{3})\b", m.string[m.end():])
+    if day > monthrange(int(year[1]) if year else 2000, month)[1]:
         return m[0]
     return f"{day} {m[2].casefold()}"
 
@@ -124,20 +128,24 @@ def time_match(m: re.Match) -> str:
     before = m.string[: m.start()]
     if re.search(r"\d[:.,]$|\b(?:двадцать|тридцать|сорок|пятьдесят|сто) +$", before, re.I):
         return m[0]
+    # Repetition, duration and birthdays take precedence over a time reading.
+    if re.search(r"\bза +$", before, re.I) and not re.search(r"\bчас(?:а|ов)?\b", m[0], re.I):
+        return m[0]
+    if re.match(r" +(?:назад|подряд|спустя|раньше|позже|рождения)\b", m.string[m.end():], re.I):
+        return m[0]
     if period == "дня":
-        # Duration and repetition markers have priority over a preposition.
         if re.search(
             r"\b(?:раз|раза|пауза|перерыв|срок|сроком|растянуть|уехать|нужно|заявка) +(?:на|в) +$",
             before,
             re.I,
-        ) or re.match(r" +(?:назад|подряд|спустя|раньше|позже)\b", m.string[m.end() :], re.I):
+        ):
             return m[0]
         if re.search(r"\bна +$", before, re.I) and not re.search(
             r"\b(?:назнач\w*|перен\w*|встреч\w*|созвон\w*) +на +$", before, re.I
         ):
             return m[0]
         if not re.search(
-            r"\b(?:в|на|к|ровно|сейчас|завтра|сегодня) +$", before, re.I
+            r"\b(?:в|на|к|ровно|сейчас) +$", before, re.I
         ) and not re.search(r"\bчас(?:а|ов)?\b", m[0], re.I):
             return m[0]
         if 1 <= hour <= 5:
