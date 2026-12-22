@@ -2,10 +2,12 @@
   <strong>English</strong> &nbsp; <a href="README.ru.md">Русский</a> &nbsp; <a href="README.uk.md">Українська</a> &nbsp; <a href="README.de.md">Deutsch</a> &nbsp; <a href="README.pt-BR.md">Português</a> &nbsp; <a href="README.es.md">Español</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/saygoose/dark.png">
-  <img src="docs/images/saygoose/light.png" width="100%" alt="SayGoose. Your voice, in writing.">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/press/saygoose-dark.svg">
+    <img src="docs/press/saygoose-light.svg" width="290" alt="SayGoose">
+  </picture>
+</p>
 
 <h1 align="center">Free voice typing for Windows</h1>
 
@@ -26,10 +28,16 @@
   <a href="#start">Quick&nbsp;start</a> &nbsp; <a href="#keys">Shortcuts</a> &nbsp; <a href="#privacy">Privacy</a> &nbsp; <a href="#migration">Updates</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark-en.png">
-  <img src="docs/images/light-en.png" alt="SayGoose home screen with Whisper Turbo running on the CPU" width="100%">
-</picture>
+<p align="center">
+  <a href="https://saygoose.com/">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/saygoose/SayGoose-README-en.png">
+      <img src="docs/images/saygoose/SayGoose-README-en.gif" alt="Hold Ctrl + Win and say “Let’s meet by the lake tomorrow.” Release the keys to insert the sentence in Notes." width="896">
+    </picture>
+  </a>
+  <br>
+  <sub>9&nbsp;s · Synthetic speech and a simulated text field · <a href="docs/images/saygoose/SayGoose-README-en.png">Still&nbsp;image</a></sub>
+</p>
 
 <a id="start"></a>
 

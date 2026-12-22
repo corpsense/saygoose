@@ -2,10 +2,12 @@
   <a href="README.md">English</a> &nbsp; <strong>Русский</strong> &nbsp; <a href="README.uk.md">Українська</a> &nbsp; <a href="README.de.md">Deutsch</a> &nbsp; <a href="README.pt-BR.md">Português</a> &nbsp; <a href="README.es.md">Español</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/saygoose/dark.png">
-  <img src="docs/images/saygoose/light.png" width="100%" alt="SayGoose. Your voice, in writing.">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/press/saygoose-dark.svg">
+    <img src="docs/press/saygoose-light.svg" width="290" alt="SayGoose">
+  </picture>
+</p>
 
 <h1 align="center">Бесплатная диктовка для Windows</h1>
 
@@ -26,10 +28,16 @@
   <a href="#start">Быстрый&nbsp;старт</a> &nbsp; <a href="#keys">Горячие&nbsp;клавиши</a> &nbsp; <a href="#privacy">Приватность</a> &nbsp; <a href="#migration">Обновления</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark.png">
-  <img src="docs/images/home.png" alt="Главное окно SayGoose с локальной моделью Whisper Turbo на процессоре" width="100%">
-</picture>
+<p align="center">
+  <a href="https://saygoose.com/ru/">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/saygoose/SayGoose-README-ru.png">
+      <img src="docs/images/saygoose/SayGoose-README-ru.gif" alt="Зажмите Ctrl + Win и скажите «Встретимся у озера завтра». Отпустите клавиши, и фраза появится в заметках." width="896">
+    </picture>
+  </a>
+  <br>
+  <sub>9&nbsp;с · Синтезированная речь и макет поля ввода · <a href="docs/images/saygoose/SayGoose-README-ru.png">Кадр&nbsp;без&nbsp;анимации</a></sub>
+</p>
 
 <a id="start"></a>
 

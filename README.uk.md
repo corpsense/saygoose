@@ -2,10 +2,12 @@
   <a href="README.md">English</a> &nbsp; <a href="README.ru.md">Русский</a> &nbsp; <strong>Українська</strong> &nbsp; <a href="README.de.md">Deutsch</a> &nbsp; <a href="README.pt-BR.md">Português</a> &nbsp; <a href="README.es.md">Español</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/saygoose/dark.png">
-  <img src="docs/images/saygoose/light.png" width="100%" alt="SayGoose. Your voice, in writing.">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/press/saygoose-dark.svg">
+    <img src="docs/press/saygoose-light.svg" width="290" alt="SayGoose">
+  </picture>
+</p>
 
 <h1 align="center">Безкоштовне диктування для Windows</h1>
 
@@ -26,10 +28,16 @@
   <a href="#start">Швидкий&nbsp;старт</a> &nbsp; <a href="#keys">Гарячі&nbsp;клавіші</a> &nbsp; <a href="#privacy">Приватність</a> &nbsp; <a href="#migration">Оновлення</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark-en.png">
-  <img src="docs/images/light-en.png" alt="Головне вікно SayGoose з Whisper Turbo на процесорі" width="100%">
-</picture>
+<p align="center">
+  <a href="https://saygoose.com/">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/saygoose/SayGoose-README-en.png">
+      <img src="docs/images/saygoose/SayGoose-README-en.gif" alt="Утримуйте Ctrl + Win і диктуйте. Коли ви відпустите клавіші, текст з’явиться в нотатках." width="896">
+    </picture>
+  </a>
+  <br>
+  <sub>9&nbsp;с · Синтезоване мовлення та макет поля введення · <a href="docs/images/saygoose/SayGoose-README-en.png">Кадр&nbsp;без&nbsp;анімації</a></sub>
+</p>
 
 <a id="start"></a>
 

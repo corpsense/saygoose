@@ -2,10 +2,12 @@
   <a href="README.md">English</a> &nbsp; <a href="README.ru.md">Русский</a> &nbsp; <a href="README.uk.md">Українська</a> &nbsp; <a href="README.de.md">Deutsch</a> &nbsp; <a href="README.pt-BR.md">Português</a> &nbsp; <strong>Español</strong>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/saygoose/dark.png">
-  <img src="docs/images/saygoose/light.png" width="100%" alt="SayGoose. Your voice, in writing.">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/press/saygoose-dark.svg">
+    <img src="docs/press/saygoose-light.svg" width="290" alt="SayGoose">
+  </picture>
+</p>
 
 <h1 align="center">Dictado gratuito para Windows</h1>
 
@@ -26,10 +28,16 @@
   <a href="#start">Inicio&nbsp;rápido</a> &nbsp; <a href="#keys">Atajos&nbsp;de&nbsp;teclado</a> &nbsp; <a href="#privacy">Privacidad</a> &nbsp; <a href="#migration">Actualizaciones</a>
 </p>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark-en.png">
-  <img src="docs/images/light-en.png" alt="Pantalla de inicio de SayGoose con Whisper Turbo en la CPU" width="100%">
-</picture>
+<p align="center">
+  <a href="https://saygoose.com/">
+    <picture>
+      <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/saygoose/SayGoose-README-en.png">
+      <img src="docs/images/saygoose/SayGoose-README-en.gif" alt="Mantén pulsadas las teclas Ctrl + Win y dicta una frase. Al soltarlas, la frase aparece en las notas." width="896">
+    </picture>
+  </a>
+  <br>
+  <sub>9&nbsp;s · Voz sintética y campo de texto simulado · <a href="docs/images/saygoose/SayGoose-README-en.png">Imagen&nbsp;fija</a></sub>
+</p>
 
 <a id="start"></a>
 
