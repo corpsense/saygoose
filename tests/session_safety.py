@@ -777,6 +777,7 @@ class Controller(unittest.TestCase):
                 self.send.assert_not_called()
 
     def test_no_capture_of_a_different_field_after_uia_timeout(self):
+        native.FieldClick.return_value.poll.return_value = None
         for recovered in (FIELD, OTHER, None):
             with self.subTest(recovered=recovered), patch.object(native, "target", side_effect=OSError()) as lookup:
                 self.w.hotkey("toggle")
@@ -788,8 +789,154 @@ class Controller(unittest.TestCase):
                 self.assertTrue(s.destination_ready.is_set())
                 self.assertIsNone(s.target)
                 self.w.done(s, self.result())
-                self.assertIsNone(self.w.click)
+                # A recovered snapshot alone never authorizes input. Only a
+                # new explicit click can choose a destination after the timeout.
+                self.assertIsNotNone(self.w.click)
+                self.assertEqual(self.w.overlay.display.call_args.args[0], "waiting")
                 self.send.assert_not_called()
+                self.w.hotkey("cancel")
+                self.assertIsNone(self.w.click)
+
+    def test_unknown_release_waits_and_only_sends_on_verified_click(self):
+        for history, early in ((True, False), (False, True)):
+            with self.subTest(history=history):
+                self.db.save({"history": history})
+                native.FieldClick.return_value.poll.return_value = None
+                self.w.hotkey("hold")
+                s = self.w.active
+                with patch.object(native, "focus", return_value=None):
+                    self.w.hotkey("release")
+                self.assertIsNone(s.target)
+                self.assertIsNotNone(self.w.click)
+                self.send.reset_mock()
+                self.send.side_effect = lambda count, *rest: count
+                with patch.object(native, "target", return_value=OTHER):
+                    if early:
+                        self.w.click.poll.return_value = OTHER
+                        self.w.poll_click()
+                        self.assertEqual(s.clicked, OTHER)
+                    self.w.done(s, self.result())
+                    if not early:
+                        self.send.assert_not_called()
+                        self.assertEqual(self.w.overlay.display.call_args.args[0], "waiting")
+                        self.w.click.poll.return_value = OTHER
+                        self.w.poll_click()
+                    self.w.poll_click()
+                    self.send.assert_called_once()
+                    self.assertIsNone(self.w.click)
+                    self.assertEqual(self.w.overlay.display.call_args.args[0], "success")
+
+    def test_snapshot_missing_through_all_retries_needs_a_fresh_click(self):
+        native.FieldClick.return_value.poll.return_value = None
+        with patch.object(native, "target", side_effect=native.FocusUnavailable) as lookup:
+            self.w.hotkey("hold")
+            s = self.w.active
+            self.w.hotkey("release")
+            QTest.qWait(260)
+            self.assertTrue(s.destination_ready.is_set())
+            self.w.done(s, self.result())
+            self.assertIsNotNone(self.w.click)
+            lookup.side_effect = None
+            lookup.return_value = OTHER
+            self.w.poll_click()
+            self.send.assert_not_called()
+            self.send.side_effect = lambda count, *rest: count
+            self.w.click.poll.return_value = OTHER
+            self.w.poll_click()
+            self.send.assert_called_once()
+            self.assertIsNone(self.w.click)
+
+    def test_click_lookup_stall_consumes_only_this_click(self):
+        self.w.last = "Sample"
+        self.assertTrue(self.w.await_field())
+        click = self.w.click
+        deadline = self.w.click_until
+        click.poll.side_effect = [native.FocusUnavailable, None, FIELD]
+        with patch.object(native, "target", return_value=FIELD):
+            self.w.poll_click()
+            self.assertIs(self.w.click, click)
+            self.assertEqual(self.w.click_until, deadline)
+            self.w.poll_click()
+            self.send.assert_not_called()
+            self.send.side_effect = lambda count, *rest: count
+            self.w.poll_click()
+            self.send.assert_called_once()
+            self.assertIsNone(self.w.click)
+
+    def test_unknown_release_never_retargets_a_confirmed_window_change(self):
+        with patch.object(native, "target", side_effect=OSError()):
+            self.w.hotkey("hold")
+            s = self.w.active
+            self.w.hotkey("release")
+            with patch.object(native, "focus", return_value=(200, 201, 202)):
+                QTest.qWait(200)
+            self.assertTrue(s.destination_ready.is_set())
+            self.w.done(s, self.result())
+            self.assertIsNone(self.w.click)
+            self.send.assert_not_called()
+
+    def test_password_on_retry_still_cancels(self):
+        with patch.object(native, "target", side_effect=[native.FocusUnavailable, native.PasswordField]):
+            self.w.hotkey("hold")
+            s = self.w.active
+            self.w.hotkey("release")
+            QTest.qWait(200)
+            self.assertTrue(s.capture.cancel.is_set())
+            self.assertIsNone(self.w.click)
+            self.assertFalse(self.w.last)
+            self.assertEqual(self.db.records(), [])
+            self.send.assert_not_called()
+
+    def test_change_during_click_lookup_disarms_before_and_after_transcription(self):
+        for early in (True, False):
+            with self.subTest(early=early), patch.object(native, "target", return_value=None):
+                self.w.hotkey("hold")
+                s = self.w.active
+                self.w.hotkey("release")
+                if not early:
+                    self.w.done(s, self.result())
+                click = self.w.click
+                click.poll.side_effect = [native.FocusChanged, OTHER]
+                self.w.poll_click()
+                if early:
+                    self.assertTrue(s.focus_lost)
+                    self.w.done(s, self.result())
+                self.w.poll_click()
+                self.assertIsNone(self.w.click)
+                self.assertFalse(self.w.click_timer.isActive())
+                self.send.assert_not_called()
+
+    def test_change_during_final_uia_failure_disarms(self):
+        native.FieldClick.return_value.poll.return_value = None
+
+        def probe(*a, **k):
+            if lookup.call_count == 4:
+                native.focus.return_value = (200, 201, 202)
+            raise native.FocusUnavailable
+        with patch.object(native, "target", side_effect=probe) as lookup:
+            self.w.hotkey("hold")
+            s = self.w.active
+            self.w.hotkey("release")
+            QTest.qWait(260)
+            self.assertTrue(s.destination_ready.is_set())
+            self.w.done(s, self.result())
+            self.assertIsNone(self.w.click)
+            self.send.assert_not_called()
+
+    def test_retry_after_temporarily_missing_hwnd_still_detects_password(self):
+        with patch.object(native, "target", side_effect=[native.FocusUnavailable, native.PasswordField]):
+            self.w.hotkey("hold")
+            s = self.w.active
+            self.w.hotkey("release")
+            # Miss one snapshot, then keep the original HWND stable.
+            samples = iter([None])
+            native.focus.side_effect = lambda: next(samples, FIELD.identity)
+            QTest.qWait(260)
+            self.assertTrue(s.capture.cancel.is_set())
+            self.assertIsNone(self.w.click)
+            self.assertFalse(self.w.last)
+            self.assertEqual(self.db.records(), [])
+            self.send.assert_not_called()
 
     def test_no_background_click_without_cancel_binding(self):
         self.db.save({"cancel": ""})

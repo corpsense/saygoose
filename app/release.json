@@ -1,6 +1,6 @@
 {
   "format": "flow-windows-x64-app-v1",
-  "version": "3.0.3",
+  "version": "3.0.4",
   "files": {
     "Inter-OFL.txt": {
       "size": 4377,
@@ -39,16 +39,16 @@
       "sha256": "fdee046c07e066963dbae1d674934d006adb18034966efbbd05bc5e1911ae4e3"
     },
     "main.py": {
-      "size": 54464,
-      "sha256": "127e307c4316b261892ac72b415dfff551917d1a79f613e8ca2b21b91940e6b0"
+      "size": 55247,
+      "sha256": "db0d593b9e0d427495fb07b4a6e087ce0c1502dfa0529aef5cd13359bf0cc4ed"
     },
     "models.py": {
       "size": 18505,
       "sha256": "0686436a1e5122b9efaae7a05faaa4573f7e9a8617211449da89facee709e36e"
     },
     "native.py": {
-      "size": 41591,
-      "sha256": "7e7e5a40e29b643f4163410fbadf880f88811121d3b4843fc8c299e3e66beb69"
+      "size": 44162,
+      "sha256": "e1ecb3c74459c2adaed242cf20664f25ec88559900fd9366db022a6d75c022ce"
     },
     "overlay.py": {
       "size": 16658,
@@ -80,12 +80,12 @@
     },
     "updates.py": {
       "size": 11699,
-      "sha256": "49034560e8a46f6cd85e617297e93bd37ed0338a0fb7dda7a4bf437df1cf2164"
+      "sha256": "d229b6b71c60ff35e62f508d641412852e444ef60ecf1b043623cc995b2c60c1"
     },
     "visual.py": {
       "size": 79618,
       "sha256": "38fcc7817a8ed9df6e5cba3a8d3d36ea4eb1b38a0df5159916710797bd147753"
     }
   },
-  "signature": "8c7bdfc1991f5fa4845bda480d52ad554999c631c2c6af3f7b791b53272c8b35ecd4d333f7bf82d512d75d6b5b5156cb21bac99d70958825b7ee6286f4194c07"
+  "signature": "3b590d5aba75fad6a6f65dfc8c0d9d4e2624bf06ce13e3e53e3837905e918fa62a4768ca25e6b0260120565444f13435390b28e587982a146228629062680a03"
 }

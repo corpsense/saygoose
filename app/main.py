@@ -712,17 +712,22 @@ class Flow(Hub):
         try:
             if not s.practice:
                 ids = native.focus()
-                # Once the release-time UIA snapshot failed, the same HWND can
-                # already contain a different edit field. Retry for password
-                # detection only. Never infer consent from a later snapshot.
-                if attempt or not ids:
+                if attempt and not ids:
+                    raise native.FocusUnavailable
+                if attempt and ids != initial:
                     s.focus_lost = True
-                if ids and (not attempt or ids == initial):
+                elif ids:
+                    # A late snapshot can still reveal a password. It cannot
+                    # identify the original editor, even inside the same HWND.
                     candidate = native.target(s.cfg["context"], probe=True, reject_password=True)
-                    if not attempt and candidate and candidate.identity == ids:
-                        s.target = candidate
-                    elif candidate or ids != native.focus():
+                    if candidate and candidate.identity != ids:
                         s.focus_lost = True
+                    elif not attempt and candidate:
+                        s.target = candidate
+                    else:
+                        current = native.focus()
+                        if current and current != ids:
+                            s.focus_lost = True
         except native.PasswordField:
             if self.active is not s:
                 return
@@ -732,11 +737,22 @@ class Flow(Hub):
                 "Поле пароля · диктовка отменена", "Password field · dictation cancelled"
             ))
             return
-        except Exception:
+        except native.FocusChanged:
             s.focus_lost = True
-            if ids and attempt < 3:
-                QTimer.singleShot(40, lambda: self.resolve_field(s, ids, attempt + 1))
-                return
+        except Exception:
+            # Missing UIA data is not a confirmed change. Once retries end,
+            # only a fresh verified click can select a destination.
+            expected = initial or ids
+            if expected:
+                try:
+                    current = native.focus()
+                except Exception:
+                    current = None
+                if current and current != expected:
+                    s.focus_lost = True
+                elif attempt < 3:
+                    QTimer.singleShot(40, lambda: self.resolve_field(s, expected, attempt + 1))
+                    return
         s.destination_ready.set()
         if self.active is not s:
             return
@@ -798,14 +814,16 @@ class Flow(Hub):
                 "Поле пароля · вставка отменена", "Password field · paste cancelled"
             ))
             return
-        except native.FocusUnavailable:
+        except native.FocusChanged:
             if self.click is click and self.active is session:
                 self.stop_wait()
                 if session:
                     session.focus_lost = True
             return
         except Exception:
-            return  # Closed, inaccessible or still updating.
+            # FieldClick consumed the point. Keep the original deadline and
+            # require a new click if the provider was closed or still updating.
+            return
         if self.click is not click or self.active is not session or not dest or native.modifiers():
             return
         if session:
@@ -842,6 +860,8 @@ class Flow(Hub):
                 field = native.target(probe=True)
                 if field == dest:
                     return True
+        except native.FocusChanged:
+            pass
         except Exception:
             # Unknown is not a switch. Final delivery still requires a positive match.
             return None

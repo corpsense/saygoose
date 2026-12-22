@@ -174,6 +174,93 @@ class TargetBinding(unittest.TestCase):
         self.enterContext(patch.object(native, "point_window", return_value=100))
         self.enterContext(patch.object(native, "focus", lambda: self.ids))
 
+    def browser_root(self, depth=2):
+        """Win32 focus is the outer widget. UIA reports its child renderer."""
+        from types import SimpleNamespace as Node
+        self.ids = (100, 100, 90)
+        self.node.CurrentNativeWindowHandle = 0
+        self.node.CurrentFrameworkId = "Chrome"
+        self.host.parent = Node(CurrentNativeWindowHandle=100, CurrentIsPassword=False, parent=None)
+        for _ in range(depth):
+            self.node.parent = Node(CurrentNativeWindowHandle=0, CurrentIsPassword=False,
+                                    parent=self.node.parent)
+        gui = native.win32gui
+        gui.GetClassName = lambda h: "Chrome_WidgetWin_1" if h == 100 else "Chrome_RenderWidgetHostHWND"
+        gui.IsWindowVisible = lambda h: h == 101
+
+    def test_browser_widget_focus_binds_only_its_renderer(self):
+        for depth in (2, 45):
+            with self.subTest(depth=depth):
+                self.browser_root(depth)
+                selected = native.target(probe=True, reject_password=True)
+                self.assertEqual(selected.provider, (90, 101, "entry"))
+                self.assertEqual(native.clicked_target((1, 1), 100), selected)
+                self.assertTrue(native.still_safe(selected))
+                self.node.GetRuntimeId = lambda: (3, 6)
+                self.assertFalse(native.still_safe(selected))
+                self.node.GetRuntimeId = lambda: (3, 5)
+                self.host.CurrentNativeWindowHandle = 999
+                self.assertFalse(native.still_safe(selected))
+                self.host.CurrentNativeWindowHandle = 101
+
+    def test_descendant_requires_visible_related_host_and_complete_binding(self):
+        self.browser_root()
+        gui = native.win32gui
+        self.assertIsNotNone(native.target())
+        with patch.object(gui, "IsWindowVisible", return_value=False):
+            self.assertIsNone(native.target())
+        with patch.object(native.win32process, "GetWindowThreadProcessId", return_value=(1, 404)):
+            self.assertIsNone(native.target())
+        with patch.object(gui, "GetAncestor", side_effect=lambda h, k: 100 if h == 100 else 404):
+            self.assertIsNone(native.target())
+        self.host.parent.CurrentIsPassword = True
+        with self.assertRaises(native.PasswordField):
+            native.target(probe=True, reject_password=True)
+        self.host.parent = None
+        self.assertIsNone(native.target())
+
+    def test_deep_password_is_checked_before_authorizing_input(self):
+        self.browser_root(40)
+        self.host.CurrentIsPassword = True
+        with self.assertRaises(native.PasswordField):
+            native.target(probe=True, reject_password=True)
+        self.assertIsNone(native.target())
+
+    def test_switch_during_snapshot_is_definite_loss(self):
+        with patch.object(native, "focus", side_effect=[self.ids, (200, 201, 202)]):
+            with self.assertRaises(native.FocusChanged):
+                native.target(probe=True)
+
+    def test_generic_child_window_cannot_impersonate_renderer(self):
+        self.browser_root()
+        gui = native.win32gui
+        for pid in (90, 404):
+            with self.subTest(pid=pid):
+                self.node.CurrentProcessId = pid
+                with (patch.object(gui, "GetClassName", side_effect=lambda h: "Edit" if h == 101 else "Window"),
+                      patch.object(native.win32process, "GetWindowThreadProcessId", return_value=(1, pid))):
+                    self.assertIsNone(native.target())
+                with patch.object(native.win32process, "GetWindowThreadProcessId", return_value=(1, pid)):
+                    self.assertEqual(native.target() is not None, pid == 90)
+        self.node.CurrentProcessId = 90
+        self.node.CurrentFrameworkId = "Win32"
+        self.assertIsNone(native.target())
+
+    def test_embedded_terminal_keeps_verified_editor_and_single_line(self):
+        self.browser_root()
+        self.node.CurrentClassName = "xterm-helper-textarea"
+        selected = native.target(probe=True, reject_password=True)
+        self.assertTrue(selected.console)
+        self.assertTrue(selected.check_parent)
+        self.assertEqual(native.clicked_target((1, 1), 100), selected)
+        with (patch.object(native, "modifiers", return_value=False),
+              patch.object(native, "unicode_input") as send):
+            self.assertTrue(native.Paste().insert(selected, "one\r\ntwo\tthree"))
+            send.assert_called_once_with("one two three")
+        self.node.CurrentClassName = "message"
+        self.assertFalse(native.still_safe(selected))
+        self.assertFalse(native.target().console)
+
     def test_native_must_match_control_and_process(self):
         for self.kind in ("Edit", "RichEdit50W"):
             for handle, pid, ok in ((101, 90, True), (102, 90, False), (101, 91, False)):
@@ -423,6 +510,43 @@ class ConsoleInput(unittest.TestCase):
             self.assertIsNone(
                 self.terminal(host, field, native.uia.UIA_TextControlTypeId, (42, handle, 4, 8))
             )
+
+    def test_classic_console_focused_window_resolves_only_its_focused_document(self):
+        from unittest.mock import Mock
+        ui = native.uia
+        root = Mock(CurrentNativeWindowHandle=101, CurrentClassName="ConsoleWindowClass",
+                    CurrentControlType=ui.UIA_WindowControlTypeId, CurrentHasKeyboardFocus=True,
+                    CurrentIsEnabled=True, CurrentIsPassword=False)
+        root.GetRuntimeId.return_value = (42, 101)
+        doc = root.FindFirst.return_value
+        doc.CurrentControlType = ui.UIA_DocumentControlTypeId
+        doc.CurrentHasKeyboardFocus = doc.CurrentIsEnabled = True
+        doc.CurrentIsPassword = False
+        doc.GetRuntimeId.return_value = (42, 101, 4, -1)
+        auto = Mock()
+        auto.GetFocusedElement.return_value = root
+        auto.ElementFromPoint.return_value = doc
+        with (patch.object(native, "automation", auto),
+              patch.object(native, "focus", return_value=(101, 101, 90)),
+              patch.object(native, "point_window", return_value=101),
+              patch.object(native.win32gui, "GetClassName", return_value="ConsoleWindowClass")):
+            dest = native.target(probe=True, reject_password=True)
+            self.assertTrue(dest.console)
+            self.assertEqual(dest.runtime, (42, 101, 4, -1))
+            self.assertEqual(native.clicked_target((1, 1), 101), dest)
+            auto.GetFocusedElement.return_value = doc
+            self.assertTrue(native.still_safe(dest))
+            auto.GetFocusedElement.return_value = root
+            for obj, attr, value in ((root, "CurrentNativeWindowHandle", 102),
+                                     (root, "CurrentIsEnabled", False),
+                                     (doc, "CurrentHasKeyboardFocus", False),
+                                     (doc, "CurrentIsPassword", True)):
+                with self.subTest(attr=attr), patch.object(obj, attr, value):
+                    self.assertIsNone(native.target())
+            with patch.object(doc, "CurrentIsPassword", True), self.assertRaises(native.PasswordField):
+                native.target(probe=True, reject_password=True)
+            doc.GetRuntimeId.return_value = (42, 102, 4, -1)
+            self.assertIsNone(native.target())
 
     def test_classic_console_focus_without_child_handle(self):
         with (

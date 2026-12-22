@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGooseSetup.exe"><img src="docs/images/download-de.svg" width="274" alt="Für Windows herunterladen"></a>
+  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.4/SayGooseSetup.exe"><img src="docs/images/download-de.svg" width="274" alt="Für Windows herunterladen"></a>
 </p>
 
 <p align="center">
-  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.3">v3.0.3</a> · 2.15&nbsp;MiB<br>
+  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.4">v3.0.4</a> · 2.15&nbsp;MiB<br>
   Nicht signierter Installer · <a href="#verify">SHA-256</a>
 </p>
 
@@ -44,7 +44,7 @@
 <details>
 <summary>Installationsdatei mit SHA-256 prüfen</summary>
 
-Das Installationsprogramm hat keine Herausgebersignatur. Windows kann eine SmartScreen-Warnung anzeigen. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.3/SHA256SUMS.txt)
+Das Installationsprogramm hat keine Herausgebersignatur. Windows kann eine SmartScreen-Warnung anzeigen. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.4/SHA256SUMS.txt)
 
 Öffne PowerShell im Downloadordner und führe diesen Befehl aus.
 
@@ -52,10 +52,10 @@ Das Installationsprogramm hat keine Herausgebersignatur. Windows kann eine Smart
 Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 ```
 
-Erwarteter SHA-256-Wert für Version 3.0.3
+Erwarteter SHA-256-Wert für Version 3.0.4
 
 ```text
-579839347E99A985D958FE32FC5C395EB583AD9CE1D5316F94328EF62A79C8AB
+1DBAD80E1846862CB11D83D31FDBCF1527D9E4E23925EDC0E1D0BBC313487C9D
 ```
 
 Bei einer Abweichung darfst du die Datei nicht ausführen. Lade sie erneut aus diesem Repository herunter.
@@ -173,15 +173,15 @@ Beim Update von 2.0.1 oder älter wechselt die frühere Einstellung für Russisc
 
 ## Updates
 
-**Neu in 3.0.3**<br>
-Mit Whisper Tiny, Small und Turbo erscheint der Text ab dem zweiten Diktat schneller. SayGoose prüft vor dem Einfügen erneut das ausgewählte Feld. [Alle Änderungen](https://github.com/corpsense/saygoose/releases/tag/v3.0.3).
+**Neu in 3.0.4**<br>
+Das Einfügen in Browser-Chats und in die klassische Windows-Konsole funktioniert wieder. Wenn kein Eingabefeld erkannt wird, haben Sie 30 Sekunden Zeit, eines anzuklicken. [Alle Änderungen](https://github.com/corpsense/saygoose/releases/tag/v3.0.4).
 
 Falls die Suche nach Updates fehlschlägt, beende SayGoose im Infobereich und installiere es über die vorhandene Version. Wähle das vorhandene Modell und lass die Option zum Überschreiben der Einstellungen deaktiviert.
 
 <details>
 <summary>Automatische Updates</summary>
 
-**Nutzt du 2.0.3 oder älter?** Beende die App über den Infobereich und installiere einmal 3.0.3, um automatische Updates zu aktivieren.
+**Nutzt du 2.0.3 oder älter?** Beende die App über den Infobereich und installiere einmal 3.0.4, um automatische Updates zu aktivieren.
 
 Ab 2.0.4 sucht die installierte App beim Start und täglich auf GitHub nach Updates. SayGoose prüft eine signierte Dateiliste und lädt nur geänderte Programmdateien im Hintergrund. Dabei werden keine Aufnahmen, Transkripte oder Wörterbucheinträge gesendet. Lokale Diktate funktionieren offline.
 
@@ -214,4 +214,4 @@ Deaktiviere unter **Settings → Updates** die Option **Install on quit**, wenn 
 
 [Aus dem Quellcode bauen](docs/BUILD.de.md) · [Drittanbieterkomponenten](docs/COMPONENTS.de.md) · [MIT](LICENSE) · [Frühere Versionen](https://github.com/corpsense/saygoose/releases)
 
-[Pressemappe](docs/press/README.de.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGoose-press.zip)
+[Pressemappe](docs/press/README.de.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.4/SayGoose-press.zip)

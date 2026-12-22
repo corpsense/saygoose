@@ -14,7 +14,7 @@ O instalador abre em russo quando o Windows está em russo e em inglês nos dema
 - [Tema claro · PNG](../images/light-en.png)
 - [Tema escuro · PNG](../images/dark-en.png)
 - [Vídeo · MP4, 9 s](../media/SayGoose.mp4)
-- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGoose-press.zip)
+- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.4/SayGoose-press.zip)
 - [GIF](../media/SayGoose.gif)
 
 [Voltar ao SayGoose](../../README.pt-BR.md)

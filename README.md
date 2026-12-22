@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGooseSetup.exe"><img src="docs/images/download-en.svg" width="234" alt="Download for Windows"></a>
+  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.4/SayGooseSetup.exe"><img src="docs/images/download-en.svg" width="234" alt="Download for Windows"></a>
 </p>
 
 <p align="center">
-  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.3">v3.0.3</a> · 2.15&nbsp;MiB<br>
+  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.4">v3.0.4</a> · 2.15&nbsp;MiB<br>
   Unsigned installer · <a href="#verify">SHA-256</a>
 </p>
 
@@ -46,7 +46,7 @@
 <details>
 <summary>Verify the installer with SHA-256</summary>
 
-The installer has no publisher signature. Windows may show a SmartScreen warning. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.3/SHA256SUMS.txt)
+The installer has no publisher signature. Windows may show a SmartScreen warning. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.4/SHA256SUMS.txt)
 
 Open PowerShell in your download folder and run
 
@@ -54,10 +54,10 @@ Open PowerShell in your download folder and run
 Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 ```
 
-The expected SHA-256 digest for version 3.0.3 is
+The expected SHA-256 digest for version 3.0.4 is
 
 ```text
-579839347E99A985D958FE32FC5C395EB583AD9CE1D5316F94328EF62A79C8AB
+1DBAD80E1846862CB11D83D31FDBCF1527D9E4E23925EDC0E1D0BBC313487C9D
 ```
 
 If the digest differs, do not run the file. Download a fresh copy from this repository.
@@ -177,15 +177,15 @@ Upgrading from 2.0.1 or earlier changes the old Russian speech setting to Auto o
 
 ## Updates
 
-**New in 3.0.3**<br>
-Faster dictation after the first phrase with Whisper Tiny, Small and Turbo. SayGoose checks the selected field again before pasting. [Release notes](https://github.com/corpsense/saygoose/releases/tag/v3.0.3).
+**New in 3.0.4**<br>
+Fixed text insertion in browser chats and the classic Windows console. If no field is detected, you have 30 seconds to click one. [Release notes](https://github.com/corpsense/saygoose/releases/tag/v3.0.4).
 
 If the update check fails, quit SayGoose from the tray and run the installer above over your current version. Select your existing model and leave **Apply this mode to my existing dictation settings** off.
 
 <details>
 <summary>Automatic updates</summary>
 
-**Using 2.0.3 or earlier?** Quit the app from the tray, then install 3.0.3 once to enable automatic updates.
+**Using 2.0.3 or earlier?** Quit the app from the tray, then install 3.0.4 once to enable automatic updates.
 
 Starting with 2.0.4, installed copies check GitHub at startup and once a day. SayGoose verifies a signed file list and downloads only changed application files in the background. Update checks send no recordings, transcripts or dictionary entries. Local dictation works offline.
 
@@ -218,4 +218,4 @@ Under **Settings → Updates**, turn off **Install on quit** for notifications o
 
 [Build from source](docs/BUILD.md) · [Third-party components](docs/COMPONENTS.md) · [MIT](LICENSE) · [Earlier releases](https://github.com/corpsense/saygoose/releases)
 
-[Press kit](docs/press/README.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGoose-press.zip)
+[Press kit](docs/press/README.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.4/SayGoose-press.zip)

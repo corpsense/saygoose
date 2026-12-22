@@ -1,5 +1,5 @@
 # Only disposable GitHub-hosted Windows VMs may run this suite.
-param([ValidateSet("clean","upgrade","upgrade300","upgrade302")][string]$Scenario)
+param([ValidateSet("clean","upgrade","upgrade300","upgrade302","upgrade303")][string]$Scenario)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
     $env:GITHUB_REPOSITORY -ne 'corpsense/saygoose' -or !$Scenario -or $env:FLOW_HOME) {
@@ -40,8 +40,14 @@ function Test-MenuEntry($name) {
 $setup = "$PWD\download\SayGooseSetup.exe"
 $compat = "$PWD\download\FlowSetup.exe"
 if ((Get-FileHash $setup).Hash -ne (Get-FileHash $compat).Hash) {throw 'Aliases differ'}
-if ($Scenario -in @('upgrade','upgrade300','upgrade302')) {
-    if ($Scenario -eq 'upgrade302') {
+if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303')) {
+    if ($Scenario -eq 'upgrade303') {
+        $old = "$env:RUNNER_TEMP\SayGoose303.exe"
+        curl.exe --retry 3 -fsSL "https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGooseSetup.exe" -o $old
+        if ($LASTEXITCODE -or (Get-FileHash $old).Hash -ne '579839347E99A985D958FE32FC5C395EB583AD9CE1D5316F94328EF62A79C8AB') {throw 'Wrong baseline'}
+        Invoke-VerifiedProcess $old '--silent'
+        Test-MenuEntry SayGoose
+    } elseif ($Scenario -eq 'upgrade302') {
         $old = "$env:RUNNER_TEMP\SayGoose302.exe"
         curl.exe --retry 3 -fsSL "https://github.com/corpsense/saygoose/releases/download/v3.0.2/SayGooseSetup.exe" -o $old
         if ($LASTEXITCODE -or (Get-FileHash $old).Hash -ne '8F41F663CC6ACAE6C1320C1E487D733E88503E8CDB0C504A615CFD9EC8D16426') {throw 'Wrong baseline'}
@@ -77,9 +83,17 @@ Invoke-VerifiedProcess $launcher '--verify'
 if ($LASTEXITCODE) {throw 'Practice privacy tests failed'}
 & $python -B "$PSScriptRoot\first_case.py"
 if ($LASTEXITCODE) {throw 'First letter tests failed'}
-if ($Scenario -in @('upgrade','upgrade300','upgrade302')) { Test-ProfilePhase over } else { Test-ProfilePhase first }
+if ($Scenario -eq 'upgrade303') {
+    # Exercise renderer identity, console input and click recovery on the installed runtime.
+    & $python -B -c "import sys,unittest; sys.path[:0]=['app','tests']; unittest.main(module=None, verbosity=2)" test_flow.TargetBinding test_flow.ConsoleInput test_flow.DeliverySafety
+    if ($LASTEXITCODE) {throw 'Field identity checks failed'}
+    & $python -B "$PSScriptRoot\session_safety.py" Controller.test_unknown_release_waits_and_only_sends_on_verified_click Controller.test_click_lookup_stall_consumes_only_this_click Controller.test_change_during_click_lookup_disarms_before_and_after_transcription Controller.test_password_on_retry_still_cancels
+    if ($LASTEXITCODE) {throw 'Click recovery checks failed'}
+    Write-Output 'PASS browser and console target checks, click recovery, password and cancellation'
+}
+if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303')) { Test-ProfilePhase over } else { Test-ProfilePhase first }
 $command = Get-ItemPropertyValue $run FlowVoice
-if ($Scenario -in @('upgrade','upgrade300','upgrade302')) {
+if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303')) {
     if ($command -ne ('"'+$launcher+'" --tray')) {throw 'Bad upgraded Run command'}
     Start-Process -FilePath $launcher -ArgumentList '--tray' -WindowStyle Hidden
     Start-Sleep 8

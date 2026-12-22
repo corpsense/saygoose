@@ -178,25 +178,32 @@ class FocusUnavailable(Exception):
     """The provider did not return a usable snapshot. Never authorizes input."""
 
 
+class FocusChanged(FocusUnavailable):
+    """A different Win32 destination was observed during one lookup."""
+
+
 class PasswordField(Exception):
     """Do not treat a known password as an empty destination."""
 
 
 def provider_identity(node, ids, *, check_parent=False):
     """Tie the UIA provider to the focused host without decoding its opaque runtime ID."""
-    root, field, _ = ids
+    root, field, owner = ids
     if not node or not node.CurrentProcessId or win32gui.GetAncestor(field, 2) != root:
         return ()
+    leaf = node
     pid = node.CurrentProcessId
     key = getattr(node, "CurrentAutomationId", "")
     # Browser renderers and some WPF fields do not have a window of their own.
-    # Require a host in the focused window chain, not just another Edit in that PID.
+    # Require one HWND branch, not just another Edit in that PID.
     host = 0
     bound_parent = False
-    for depth in range(32):
+    below_focus = False
+    for depth in range(96):
         if not node:
-            # Some providers end their local tree at the verified renderer.
-            if bound_parent:
+            # A local tree can end at the focused renderer. A child renderer
+            # below a focused widget must instead prove its ancestry to root.
+            if bound_parent and not below_focus:
                 return pid, host, key if isinstance(key, str) else ""
             return ()
         if node.CurrentIsPassword:
@@ -204,6 +211,17 @@ def provider_identity(node, ids, *, check_parent=False):
         handle = node.CurrentNativeWindowHandle
         if handle:
             if handle != field and not win32gui.IsChild(handle, field):
+                # Chromium often gives Win32 focus to the outer widget while
+                # UIA places the editable node under its child renderer.
+                if (not check_parent or getattr(leaf, "CurrentFrameworkId", "") != "Chrome"
+                        or not win32gui.IsChild(field, handle)
+                        or win32gui.GetAncestor(handle, 2) != root
+                        or win32gui.GetClassName(handle) != "Chrome_RenderWidgetHostHWND"
+                        or not win32gui.IsWindowVisible(handle)
+                        or win32process.GetWindowThreadProcessId(handle)[1] != owner):
+                    return ()
+                below_focus = True
+            if host and handle != host and not win32gui.IsChild(handle, host):
                 return ()
             host = host or handle
             # A host HWND can appear on an intermediate virtual child of a
@@ -242,6 +260,24 @@ def target(context=False, *, probe=False, reject_password=False):
         if probe:
             raise FocusUnavailable()
         return None
+    # Conhost may report keyboard focus on both its window and its document.
+    # Normalize only the exact Win32 host to its own independently focused
+    # document. console_surface still has to verify that document's identity.
+    if (field_class == "consolewindowclass" and field == ids[0]
+            and element.CurrentControlType == uia.UIA_WindowControlTypeId
+            and element.CurrentNativeWindowHandle == field
+            and element.CurrentClassName == "ConsoleWindowClass"
+            and element.CurrentIsEnabled and not element.CurrentIsPassword
+            and len(runtime) == 2 and runtime[0] == 42 and runtime[1] & 0xFFFFFFFF == field):
+        doc = element.FindFirst(uia.TreeScope_Children, automation.CreatePropertyCondition(
+            uia.UIA_ControlTypePropertyId, uia.UIA_DocumentControlTypeId
+        ))
+        if not doc:
+            return None
+        if reject_password and doc.CurrentIsPassword:
+            raise PasswordField
+        element = doc
+        runtime = tuple(doc.GetRuntimeId() or ())
     console = console_surface(element, ids, runtime)
     provider = ()
     if not console:
@@ -281,8 +317,7 @@ def target(context=False, *, probe=False, reject_password=False):
         # editable() already required Chrome, TextEdit and a writable range.
         renderer_group = (
             element.CurrentControlType == uia.UIA_GroupControlTypeId
-            and field_class == "chrome_renderwidgethosthwnd"
-            and provider[1] == field
+            and win32gui.GetClassName(provider[1]).casefold() == "chrome_renderwidgethosthwnd"
         )
         if provider[0] != ids[2] and not renderer_group and element.CurrentControlType not in (
             uia.UIA_EditControlTypeId, uia.UIA_DocumentControlTypeId,
@@ -290,17 +325,28 @@ def target(context=False, *, probe=False, reject_password=False):
             if probe:
                 raise FocusUnavailable()
             return None
+    # xterm.js is a browser edit, including in Electron. Keep the provider
+    # checks, but apply terminal input rules so newlines cannot run commands.
+    check_parent = not console and not classic
+    embedded_terminal = (
+        check_parent and element.CurrentControlType == uia.UIA_EditControlTypeId
+        and getattr(element, "CurrentFrameworkId", "") == "Chrome"
+        and getattr(element, "CurrentClassName", "") == "xterm-helper-textarea"
+    )
     app = ""
     if context:
         try:
             app = application(ids)
         except (OSError, win32api.error):
             pass  # Failure to resolve an optional profile must not discard the target.
-    if ids != focus():
+    current = focus()
+    if ids != current:
         if probe:
+            if current:
+                raise FocusChanged()
             raise FocusUnavailable()
         return None
-    return Target(ids, runtime, app, console, provider, not console and not classic)
+    return Target(ids, runtime, app, console or embedded_terminal, provider, check_parent)
 
 
 def still_safe(expected):
@@ -338,10 +384,10 @@ def clicked_target(point: tuple, hwnd: int) -> Target | None:
         if node.CurrentIsPassword:
             raise PasswordField
         if dest and tuple(node.GetRuntimeId() or ()) == dest.runtime:
-            if not dest.console and provider_identity(
+            if dest.provider and provider_identity(
                 node, dest.identity, check_parent=dest.check_parent
             ) != dest.provider:
-                raise FocusUnavailable()
+                raise FocusChanged()
             return dest
         # A rich editor may expose individual paragraphs or text at the hit point.
         if node.CurrentControlType not in (

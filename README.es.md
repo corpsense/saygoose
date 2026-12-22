@@ -14,11 +14,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGooseSetup.exe"><img src="docs/images/download-es.svg" width="254" alt="Descargar para Windows"></a>
+  <a href="https://github.com/corpsense/saygoose/releases/download/v3.0.4/SayGooseSetup.exe"><img src="docs/images/download-es.svg" width="254" alt="Descargar para Windows"></a>
 </p>
 
 <p align="center">
-  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.3">v3.0.3</a> · 2.15&nbsp;MiB<br>
+  Windows 10/11 x64 · <a href="https://github.com/corpsense/saygoose/releases/tag/v3.0.4">v3.0.4</a> · 2.15&nbsp;MiB<br>
   Instalador sin firma · <a href="#verify">SHA-256</a>
 </p>
 
@@ -44,7 +44,7 @@
 <details>
 <summary>Verificar el instalador con SHA-256</summary>
 
-El instalador no tiene firma digital del editor. Windows puede mostrar una advertencia de SmartScreen. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.3/SHA256SUMS.txt)
+El instalador no tiene firma digital del editor. Windows puede mostrar una advertencia de SmartScreen. [SHA256SUMS.txt](https://github.com/corpsense/saygoose/releases/download/v3.0.4/SHA256SUMS.txt)
 
 Abre PowerShell en la carpeta de descargas y ejecuta el siguiente comando.
 
@@ -52,10 +52,10 @@ Abre PowerShell en la carpeta de descargas y ejecuta el siguiente comando.
 Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 ```
 
-Valor SHA-256 esperado para la versión 3.0.3
+Valor SHA-256 esperado para la versión 3.0.4
 
 ```text
-579839347E99A985D958FE32FC5C395EB583AD9CE1D5316F94328EF62A79C8AB
+1DBAD80E1846862CB11D83D31FDBCF1527D9E4E23925EDC0E1D0BBC313487C9D
 ```
 
 Si el valor no coincide, no ejecutes el archivo. Descarga otra copia de este repositorio.
@@ -173,15 +173,15 @@ Al actualizar desde la versión 2.0.1 o anterior, el ajuste antiguo de ruso camb
 
 ## Actualizaciones
 
-**Novedades de la versión 3.0.3**<br>
-A partir del segundo dictado, el texto aparece antes con Whisper Tiny, Small y Turbo. SayGoose vuelve a comprobar el campo seleccionado antes de pegar. [Todos los cambios](https://github.com/corpsense/saygoose/releases/tag/v3.0.3).
+**Novedades de la versión 3.0.4**<br>
+Corregimos la inserción de texto en los chats del navegador y en la consola clásica de Windows. Si no se detecta un campo, tienes 30 segundos para hacer clic en uno. [Todos los cambios](https://github.com/corpsense/saygoose/releases/tag/v3.0.4).
 
 Si falla la búsqueda de actualizaciones, cierra SayGoose desde la bandeja del sistema e instala la nueva versión sobre la actual. Selecciona tu modelo y deja desactivada la opción de aplicar el modo a los ajustes actuales.
 
 <details>
 <summary>Actualizaciones automáticas</summary>
 
-**¿Usas la versión 2.0.3 o anterior?** Cierra la aplicación desde la bandeja e instala la versión 3.0.3 una vez para activar las actualizaciones automáticas.
+**¿Usas la versión 2.0.3 o anterior?** Cierra la aplicación desde la bandeja e instala la versión 3.0.4 una vez para activar las actualizaciones automáticas.
 
 Desde la versión 2.0.4, la aplicación instalada consulta GitHub al iniciar y una vez al día. SayGoose verifica una lista firmada y descarga en segundo plano solo los archivos modificados de la aplicación. La comprobación no envía grabaciones, transcripciones ni entradas del diccionario. El dictado local funciona sin conexión.
 
@@ -214,4 +214,4 @@ En **Settings → Updates**, desactiva **Install on quit** para recibir solo avi
 
 [Compilar desde el código fuente](docs/BUILD.es.md) · [Componentes de terceros](docs/COMPONENTS.es.md) · [MIT](LICENSE) · [Versiones anteriores](https://github.com/corpsense/saygoose/releases)
 
-[Kit de prensa](docs/press/README.es.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGoose-press.zip)
+[Kit de prensa](docs/press/README.es.md) · [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.4/SayGoose-press.zip)

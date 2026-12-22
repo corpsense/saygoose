@@ -14,7 +14,7 @@
 - [Светлая тема · PNG](../images/home.png)
 - [Тёмная тема · PNG](../images/dark.png)
 - [Ролик · MP4, 9 s](../media/SayGoose.mp4)
-- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGoose-press.zip)
+- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.4/SayGoose-press.zip)
 - [GIF](../media/SayGoose.gif)
 
 [Вернуться к описанию](../../README.ru.md)
