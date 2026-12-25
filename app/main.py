@@ -905,7 +905,7 @@ class Flow(Hub):
                 return None
             if ids == dest.identity:
                 field = native.target(probe=True)
-                if field == dest:
+                if field == dest and native.uncovered(dest):
                     return True
         except native.FocusChanged:
             pass

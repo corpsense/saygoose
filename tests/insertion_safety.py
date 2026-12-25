@@ -114,6 +114,28 @@ class ClickContract(unittest.TestCase):
         self.start()
         self.assertFalse(self.click.current())
 
+    def test_second_click_during_uia_cannot_retarget(self):
+        self.click.edge(True,(4,6),100,1.)
+        self.click.edge(False,(4,6),100,1.003)
+        def switch(*args, **kwargs):
+            self.click.edge(True,(40,60),100,1.07)
+            self.click.edge(False,(40,60),100,1.08)
+            return self.dest
+        with patch.object(native, "target", side_effect=switch):
+            self.assertIsNone(self.poll(1.06))
+        self.result = self.dest
+        with self.assertRaises(native.FocusChanged):
+            self.poll(1.16)
+
+    def test_no_click_through_after_claim(self):
+        self.result = self.dest
+        self.click.edge(True,(4,6),100,1.)
+        self.click.edge(False,(4,6),100,1.003)
+        t = self.poll(1.06)
+        self.assertTrue(native.still_safe(t))
+        self.root = 500
+        self.assertFalse(native.still_safe(t))
+
     def test_short_drag(self):
         self.result = self.dest
         self.click.edge(True,(4,6),100,1.)
@@ -147,6 +169,34 @@ class ClickContract(unittest.TestCase):
         self.result = native.Target(self.dest.identity,(42,9),app="",provider=self.dest.provider)
         with self.assertRaises(native.FocusChanged):
             self.poll(1.19)
+
+    def test_second_click_is_not_a_change_of_destination(self):
+        for batch in (True, False):
+            with self.subTest(batch=batch):
+                self.click = native.FieldClick()
+                self.click.edge(True,(4,6),100,1.)
+                self.click.edge(False,(4,6),100,1.003)
+                if not batch:
+                    self.assertIsNone(self.poll(1.015))
+                self.click.edge(True,(100,6),100,1.023)
+                self.click.edge(False,(100,6),100,1.027)
+                self.node.GetRuntimeId = lambda:(42,6)
+                self.result = native.Target(self.dest.identity,(42,6),app="",provider=self.dest.provider,check_parent=True)
+                with self.assertRaises(native.FocusChanged):
+                    self.poll(1.088)
+                self.node.GetRuntimeId = lambda:(42,5)
+
+    def test_drop_slow_initial_hit(self):
+        self.click.edge(True,(4,6),100,1.)
+        self.click.edge(False,(4,6),100,1.003)
+        def slow(*args):
+            self.now += .8
+            self.auto.ElementFromPoint = lambda pt:self.node
+            return self.node
+        self.result = self.dest
+        self.auto.ElementFromPoint = slow
+        self.assertIsNone(self.poll(1.06))
+        self.assertFalse(self.click.current())
 
 
 if __name__ == "__main__":

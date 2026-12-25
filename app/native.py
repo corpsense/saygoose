@@ -10,7 +10,7 @@ import threading
 from collections import deque
 import winreg
 from ctypes import wintypes as w
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import win32api
@@ -69,6 +69,7 @@ class Target:
     console: bool = False
     provider: tuple = field(default=(), repr=False)
     check_parent: bool = False
+    click_point: tuple = field(default=(), compare=False, repr=False)
 
 
 def editable(element):
@@ -353,8 +354,12 @@ def target(context=False, *, probe=False, reject_password=False):
     return Target(ids, runtime, app, console or embedded_terminal, provider, check_parent)
 
 
+def uncovered(expected):
+    return not expected.click_point or point_window(expected.click_point) == expected.identity[0]
+
+
 def still_safe(expected):
-    return expected is not None and target() == expected
+    return expected is not None and target() == expected and uncovered(expected)
 
 
 def primary_press():
@@ -534,9 +539,17 @@ class FieldClick:
 
     def _transition(self, down, point, hwnd, now):
         if down:
-            self.initial = self.anchor = None
-            self.hwnd = hwnd
-            self.point = point if hwnd else None
+            if self.point:
+                # A double-click may settle the same selection. A second
+                # field must never inherit an unresolved first click.
+                if (hwnd != self.hwnd or not point or self.down or
+                        any(abs(a - b) > 4 for a, b in zip(self.point, point))):
+                    self.point = None
+                    raise FocusChanged()
+            else:
+                self.initial = self.anchor = None
+                self.hwnd = hwnd
+                self.point = point if hwnd else None
         elif self.down and self.point and hwnd == self.hwnd and point is not None and not any(
             abs(a-b) > 6 for a,b in zip(self.point, point)
         ):
@@ -556,6 +569,7 @@ class FieldClick:
             self.busy = False
 
     def _poll(self, now):
+        before = time.monotonic()
         self.missed = False
         serial = self.serial
         if self.edges or self.listener:
@@ -586,7 +600,6 @@ class FieldClick:
         if now > self.until:
             self.missed = True
             return None
-        before = time.monotonic()
         try:
             dest = clicked_target(point, self.hwnd)
         except _PendingEditor as pending:
@@ -595,7 +608,7 @@ class FieldClick:
                 raise FocusChanged()
             if self.anchor and (key != self.anchor[0] or (previous and previous != self.anchor[1])):
                 raise FocusChanged()
-            if not self.closed and self.serial == serial:
+            if not self.closed:
                 self.anchor = self.anchor or (key, previous)
                 self.point = point
                 self.ready = now + .025
@@ -609,7 +622,11 @@ class FieldClick:
                     raise FocusChanged()
             elif (dest.runtime, dest.provider[0], dest.provider[2]) != key:
                 raise FocusChanged()
-        if self.closed or self.serial != serial:
+        if self.closed:
+            return None
+        if self.serial != serial:
+            # Keep the first hit pinned while processing edges queued by COM.
+            self.point = point
             return None
         if self.initial and point_window(point) != self.hwnd:
             raise FocusChanged()
@@ -617,7 +634,7 @@ class FieldClick:
             self.missed = True
             return None
         self.accepted = serial
-        return dest
+        return replace(dest, click_point=point) if isinstance(dest, Target) else dest
 
     def current(self):
         return not self.closed and self.accepted == self.serial

@@ -63,7 +63,7 @@ Get-FileHash .\SayGooseSetup.exe -Algorithm SHA256
 Erwarteter SHA-256-Wert für Version 3.0.5
 
 ```text
-78386D07C3EB252EB4480008FDDE3A25386D9A8C54A7E052505428F449CA6075
+F0B5004EFF047634557B9FAC7D1C7096548BE4D0F419883B13DF4D501AEE9D0F
 ```
 
 Bei einer Abweichung darfst du die Datei nicht ausführen. Lade sie erneut aus diesem Repository herunter.

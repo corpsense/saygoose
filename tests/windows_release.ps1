@@ -104,7 +104,7 @@ if ($LASTEXITCODE) {throw 'Practice privacy tests failed'}
 if ($LASTEXITCODE) {throw 'First letter tests failed'}
 if ($Scenario -eq 'upgrade303') {
     # Exercise renderer identity, console input and click recovery on the installed runtime.
-    & $python -B -c "import sys,unittest; sys.path[:0]=['app','tests']; unittest.main(module=None, verbosity=2)" test_flow.TargetBinding test_flow.ConsoleInput test_flow.DeliverySafety
+    & $python -B -c "import sys,unittest; sys.path[:0]=['app','tests']; unittest.main(module=None, verbosity=2)" test_flow.TargetBinding test_flow.ConsoleInput test_flow.DeliverySafety insertion_safety
     if ($LASTEXITCODE) {throw 'Field identity checks failed'}
     & $python -B "$PSScriptRoot\session_safety.py" Controller.test_unknown_release_waits_and_only_sends_on_verified_click Controller.test_click_lookup_stall_consumes_only_this_click Controller.test_change_during_click_lookup_disarms_before_and_after_transcription Controller.test_password_on_retry_still_cancels
     if ($LASTEXITCODE) {throw 'Click recovery checks failed'}
