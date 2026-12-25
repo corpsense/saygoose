@@ -103,7 +103,7 @@ if sys.argv[1] == "edit-host":
     sys.exit(0)
 
 phase, surface = sys.argv[1:]
-assert phase in ("baseline", "candidate") and surface in ("win32", "chrome", "edge")
+assert phase in ("baseline", "candidate") and surface in ("win32", "electron")
 sys.modules["sounddevice"] = Mock()
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 import audio
@@ -263,18 +263,10 @@ def launch(tmp):
                                 creationflags=subprocess.CREATE_NO_WINDOW), None
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    path = "Google/Chrome/Application/chrome.exe" if surface == "chrome" else "Microsoft/Edge/Application/msedge.exe"
-    browser = next(p for var in ("ProgramFiles", "ProgramFiles(x86)")
-                   if (p := Path(os.environ[var]) / path).is_file())
+    browser = Path(os.environ["RUNNER_TEMP"]) / "electron" / "electron.exe"
     addr = "http://127.0.0.1:%s/%s/" % (server.server_port, title)
-    flags = ["--user-data-dir=" + str(tmp / "browser"), "--no-first-run", "--no-default-browser-check",
-             "--disable-background-networking", "--disable-sync", "--disable-extensions",
-             "--disable-features=msEdgeFirstRunExperience,msEdgeWelcomePage",
-             "--disable-search-engine-choice-screen", "--start-maximized", "--app=" + addr]
-    if surface == "edge":
-        flags.insert(1, "--inprivate")
-    print("RUN browser", surface, win32api.GetFileVersionInfo(str(browser), "\\")["FileVersionMS"],
-          win32api.GetFileVersionInfo(str(browser), "\\")["FileVersionLS"], flush=True)
+    flags = [str(Path(__file__).with_name("electron-host.js")), addr, str(tmp / "browser")]
+    print("RUN browser electron 45.8.2", flush=True)
     proc = subprocess.Popen([str(browser), *flags], stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     assert ask()["ready"]

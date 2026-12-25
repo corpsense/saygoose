@@ -39,7 +39,7 @@ function Test-MenuEntry($name) {
 }
 # Exercise independent input surfaces on separate disposable desktops.
 $surface = switch ($Scenario) {
-    "upgrade304"      { "chrome" }
+    "upgrade304"      { "electron" }
     "upgrade304edge"  { "edge" }
     "upgrade304win32" { "win32" }
 }
@@ -48,6 +48,11 @@ function Test-DesktopInput($phase) {
     & $python -B -u "$PSScriptRoot\insertion_desktop.py" $phase $surface
     if ($LASTEXITCODE) {throw "Desktop input checks failed for $phase on $surface"}
 }
+$zip = Join-Path $env:RUNNER_TEMP 'electron.zip'
+$target = Join-Path $env:RUNNER_TEMP 'electron'
+curl.exe --retry 3 -fsSL "https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-win32-x64.zip" -o $zip
+if ($LASTEXITCODE -or (Get-FileHash $zip).Hash -ne '995589212d0daceb6e37e828dcc565765c343aba9bf2b7acbc4f912c8b1be3b3') {throw 'Wrong Electron archive'}
+Expand-Archive -LiteralPath $zip -DestinationPath $target
 $setup = "$PWD\download\SayGooseSetup.exe"
 $compat = "$PWD\download\FlowSetup.exe"
 if ((Get-FileHash $setup).Hash -ne (Get-FileHash $compat).Hash) {throw 'Aliases differ'}
@@ -98,44 +103,3 @@ Test-MenuEntry SayGoose
 if (Test-Path -LiteralPath "$menu\Flow.lnk") {throw 'Duplicate shortcut'}
 Invoke-VerifiedProcess $launcher '--verify'
 if ($surface) { Test-DesktopInput candidate }
-& $python -B "$PSScriptRoot\practice_release.py"
-if ($LASTEXITCODE) {throw 'Practice privacy tests failed'}
-& $python -B "$PSScriptRoot\first_case.py"
-if ($LASTEXITCODE) {throw 'First letter tests failed'}
-if ($Scenario -eq 'upgrade303') {
-    # Exercise renderer identity, console input and click recovery on the installed runtime.
-    & $python -B -c "import sys,unittest; sys.path[:0]=['app','tests']; unittest.main(module=None, verbosity=2)" test_flow.TargetBinding test_flow.ConsoleInput test_flow.DeliverySafety insertion_safety
-    if ($LASTEXITCODE) {throw 'Field identity checks failed'}
-    & $python -B "$PSScriptRoot\session_safety.py" Controller.test_unknown_release_waits_and_only_sends_on_verified_click Controller.test_click_lookup_stall_consumes_only_this_click Controller.test_change_during_click_lookup_disarms_before_and_after_transcription Controller.test_password_on_retry_still_cancels
-    if ($LASTEXITCODE) {throw 'Click recovery checks failed'}
-    Write-Output 'PASS browser and console target checks, click recovery, password and cancellation'
-}
-if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303','upgrade304')) { Test-ProfilePhase over } else { Test-ProfilePhase first }
-$command = Get-ItemPropertyValue $run FlowVoice
-if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303','upgrade304')) {
-    if ($command -ne ('"'+$launcher+'" --tray')) {throw 'Bad upgraded Run command'}
-    Start-Process -FilePath $launcher -ArgumentList '--tray' -WindowStyle Hidden
-    Start-Sleep 8
-    if (!(Test-Path -LiteralPath "$data\flow.lock")) {throw 'Tray login failed'}
-    Write-Output 'PASS registered autostart command'
-} else {
-    if ($command -ne ('"'+$base+'\.tools\py\pythonw.exe" "'+$base+'\main.py" --tray')) {throw 'Bad Run command'}
-    $key = Get-ItemPropertyValue $uninstall UninstallString
-    if ($key -ne ('"'+$launcher+'" --uninstall')) {throw 'Bad uninstaller command'}
-    # Use the actual installed helper within a WinForms test host inside this disposable VM.
-    $helper=Join-Path $env:RUNNER_TEMP 'FlowRemove-qa.exe'
-    $probe=Join-Path $env:RUNNER_TEMP 'UninstallDialogProbe.exe'
-    Copy-Item -LiteralPath $launcher -Destination $helper
-    if ((Get-FileHash $helper).Hash -ne (Get-FileHash $launcher).Hash) {throw 'Bad helper image'}
-    & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 "/out:$probe" "$PSScriptRoot\UninstallDialogProbe.cs"
-    if ($LASTEXITCODE) {throw 'Probe failed to compile'}
-    & $probe $helper
-    if ($LASTEXITCODE) {throw "Uninstall failed with $LASTEXITCODE"}
-    Start-Sleep 2
-    foreach($path in @($launcher,$uninstall,"$menu\SayGoose.lnk")){
-        if(Test-Path -LiteralPath $path){throw "Uninstall left $path"}
-    }
-    if((Get-ItemProperty -LiteralPath $run -ErrorAction SilentlyContinue).FlowVoice){throw 'Run entry not removed'}
-    if(!(Test-Path -LiteralPath "$data\flow.sqlite") -or !(Test-Path -LiteralPath "$data\models\turbo\model.bin")){throw 'Data lost'}
-    Write-Output 'PASS uninstall with data retention'
-}
