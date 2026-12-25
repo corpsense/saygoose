@@ -88,7 +88,12 @@ def edit_host(title):
                       wc.WS_VISIBLE | wc.WS_CHILD | wc.WS_TABSTOP | wc.WS_BORDER | style,
                       20, 10 + i * 58, 400, 50, hwnd, 101 + i, cls.hInstance, None))
     gui.SetFocus(fields[-1])
-    gui.PumpMessages()
+    msg = wt.MSG()
+    while u.GetMessageW(ct.byref(msg), None, 0, 0) > 0:
+        if msg.message == wc.WM_LBUTTONDBLCLK:
+            print("RUN Win32 double-click; already focused", gui.GetFocus() == msg.hwnd, flush=True)
+        u.TranslateMessage(ct.byref(msg))
+        u.DispatchMessageW(ct.byref(msg))
 
 
 if sys.argv[1] == "edit-host":
@@ -99,6 +104,8 @@ phase, surface = sys.argv[1:]
 assert phase in ("baseline", "candidate") and surface in ("win32", "chrome", "edge")
 sys.modules["sounddevice"] = Mock()
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
+preview = Path(__file__).resolve().parent / "preview"
+sys.path.insert(0,str(preview))
 import audio
 import main
 import native
@@ -106,7 +113,7 @@ import storage
 import updates
 
 assert updates.INSTALLED and updates.VERSION == ("3.0.4" if phase == "baseline" else "3.0.5")
-assert all(Path(module.__file__).parent == Path(sys.executable).parents[2] for module in (native, main))
+assert all(Path(module.__file__).parent == preview for module in (native, main))
 sys.argv.append("--tray")
 app = QApplication([])
 app.setQuitOnLastWindowClosed(False)
@@ -266,6 +273,8 @@ def launch(tmp):
              "--disable-search-engine-choice-screen", "--start-maximized", "--app=" + addr]
     if surface == "edge":
         flags.insert(1, "--inprivate")
+    print("RUN browser", surface, win32api.GetFileVersionInfo(str(browser), "\\")["FileVersionMS"],
+          win32api.GetFileVersionInfo(str(browser), "\\")["FileVersionLS"], flush=True)
     proc = subprocess.Popen([str(browser), *flags], stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     assert ask()["ready"]
@@ -336,7 +345,8 @@ def prepare(hwnd, index, auto, trial, delay=0):
         assert gui.SendMessage(hwnd, wc.WM_APP, index if auto else 5, 0)
         edit = gui.GetDlgItem(hwnd, 101 + index)
         left, top, right, bottom = gui.GetWindowRect(edit)
-        point = ((left + right) // 2, top + 14)
+        # Independent trials must not turn into WM_LBUTTONDBLCLK after resetting focus.
+        point = (left + (trial % 4 + 1) * (right - left) // 5, top + 14)
     else:
         s = ask("reset", index=index, trial=trial, auto=auto, delay=delay)
         assert s["front"] and s["active"] == auto and not s["verdict"]
@@ -417,6 +427,32 @@ def sample(win, hwnd, index, auto, trial):
 
 
 def negative_cases(win, hwnd):
+    # Repeated physical presses in one session, at one pixel, before completion.
+    point = prepare(hwnd, 0, False, 3)
+    events.clear()
+    session = release(win)
+    click(hwnd, point, True)
+    click(hwnd, point, True)
+    pump(150)
+    complete(win, session, 3, 0)
+    pump(420)
+    assert len(events) == 1 and status(hwnd, 0, 3)["verdict"] == 1 and not win.click
+    win.abort()
+
+    # Real late click against an expired deadline.
+    point = prepare(hwnd, 0, False, 2)
+    events.clear()
+    session = release(win)
+    complete(win, session, 2, 0)
+    assert win.click
+    win.click_until = time.monotonic() - .01
+    pump(90)
+    click(hwnd, point, True)
+    pump(340)
+    assert not events and status(hwnd, 0, 2)["verdict"] == 0 and not win.click
+    win.abort()
+    print("PASS double-click and timeout", flush=True)
+
     # No Enter event is used. A real Escape must disarm even a future valid click.
     point = prepare(hwnd, 0, False, 1)
     session = release(win)
@@ -460,6 +496,16 @@ def negative_cases(win, hwnd):
 def exercise(win, hwnd):
     fields = ("edit", "multiline") if surface == "win32" else (
         "input", "textarea", "nested-contenteditable", "composer-mock")
+    if surface == "win32":
+        # Reproduce two independent trials that would otherwise share a double-click.
+        point = prepare(hwnd, 0, False, 1)
+        click(hwnd, point, False)
+        pump(50)
+        first = status(hwnd, 0, 1)["active"]
+        prepare(hwnd, 0, False, 1)
+        click(hwnd, point, True)
+        pump(70)
+        print("RUN same-pixel reset focus", first, status(hwnd, 0, 1)["active"], flush=True)
     # Prime Windows accessibility without changing the app's provider or focus.
     prepare(hwnd, 0, True, 1)
     for _ in range(30):
@@ -469,7 +515,7 @@ def exercise(win, hwnd):
         except native.FocusUnavailable:
             pass
         pump(80)
-    runs = 100 if phase == "candidate" else 12
+    runs = 100
     success = True
     for index, name in enumerate(fields):
         for auto in (True, False):
