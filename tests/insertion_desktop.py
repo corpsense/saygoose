@@ -51,7 +51,7 @@ def text_for(trial, multiple):
 def edit_host(title):
     """Ordinary Win32 controls in another process. Return verdicts only."""
     fields = []
-    submitted = 0
+    submitted = double_clicks = 0
 
     def receive(hwnd, message, w, l):
         nonlocal submitted
@@ -70,6 +70,8 @@ def edit_host(title):
             if expected in values[w] and values[w] != expected:
                 return 2
             return 1 if values[w] == expected else (5 if values[w] else 0)
+        if message == wc.WM_APP + 2:
+            return double_clicks
         if message == wc.WM_COMMAND and (w & 0xffff) == 1:
             submitted += 1
         if message == wc.WM_CLOSE:
@@ -91,7 +93,7 @@ def edit_host(title):
     msg = wt.MSG()
     while u.GetMessageW(ct.byref(msg), None, 0, 0) > 0:
         if msg.message == wc.WM_LBUTTONDBLCLK:
-            print("RUN Win32 double-click; already focused", gui.GetFocus() == msg.hwnd, flush=True)
+            double_clicks += 1
         u.TranslateMessage(ct.byref(msg))
         u.DispatchMessageW(ct.byref(msg))
 
@@ -505,7 +507,8 @@ def exercise(win, hwnd):
         prepare(hwnd, 0, False, 1)
         click(hwnd, point, True)
         pump(70)
-        print("RUN same-pixel reset focus", first, status(hwnd, 0, 1)["active"], flush=True)
+        print("RUN same-pixel reset focus", first, status(hwnd, 0, 1)["active"],
+              "WM_LBUTTONDBLCLK", gui.SendMessage(hwnd, wc.WM_APP + 2, 0, 0), flush=True)
     # Prime Windows accessibility without changing the app's provider or focus.
     prepare(hwnd, 0, True, 1)
     for _ in range(30):
