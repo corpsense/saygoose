@@ -14,7 +14,7 @@ Setup opens in Russian on Russian-language Windows and in English otherwise. You
 - [Light theme · PNG](../images/light-en.png)
 - [Dark theme · PNG](../images/dark-en.png)
 - [Video · MP4, 9 s](../media/SayGoose.mp4)
-- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.4/SayGoose-press.zip)
+- [SayGoose-press.zip](https://github.com/corpsense/saygoose/releases/download/v3.0.5/SayGoose-press.zip)
 - [GIF](../media/SayGoose.gif)
 
 [Back to SayGoose](../../README.md)

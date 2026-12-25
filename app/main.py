@@ -751,11 +751,16 @@ class Flow(Hub):
                 if current and current != expected:
                     s.focus_lost = True
                 elif attempt < 3:
+                    # Do not lose a click while waiting for a release-time snapshot.
+                    if (self.active is s and not s.cfg.get("private") and s.cfg["cancel"]):
+                        self.watch_click()
                     QTimer.singleShot(40, lambda: self.resolve_field(s, expected, attempt + 1))
                     return
         s.destination_ready.set()
         if self.active is not s:
             return
+        if s.focus_lost and getattr(self, "click", None):
+            self.stop_wait()
         if s.target:
             self.focus_guard.start()
         elif not s.practice and not s.cfg.get("private") and not s.focus_lost and s.cfg["cancel"]:
@@ -764,11 +769,15 @@ class Flow(Hub):
     def watch_click(self):
         if not self.click:
             self.click = native.FieldClick()
+            self.click.listen()
             self.click_timer.start()
 
     def stop_wait(self):
         self.repeat_pending = False
         self.click_timer.stop()
+        self.retry_target = None
+        if self.click:
+            self.click.close()
         self.click = None
         self.click_until = 0.0
         if not self.active:
@@ -793,7 +802,24 @@ class Flow(Hub):
         self.overlay.display("waiting", self.store.cfg, hint)
         return True
 
+    def field_hint(self, ru, en, state="error"):
+        hint = self.t(ru, en)
+        repeat = self.store.cfg.get("repeat")
+        if repeat and self.last and not self.private:
+            hint += self.t(f" · Повтор {repeat}", f" · Retry {repeat}")
+        self.overlay.display(state, self.store.cfg, hint)
+
     def poll_click(self):
+        # UI Automation can pump Qt events during both lookup and delivery.
+        if getattr(self, "_polling", False):
+            return
+        self._polling = True
+        try:
+            self._poll_click()
+        finally:
+            self._polling = False
+
+    def _poll_click(self):
         now = time.monotonic()
         session = self.active
         if not self.click:
@@ -801,7 +827,12 @@ class Flow(Hub):
         if (self.shutting or self.suspended or self.private or self.practice
                 or QApplication.activeModalWidget()
                 or (not session and (not self.last or now >= self.click_until))):
+            expired = not session and self.last and now >= self.click_until
             self.stop_wait()
+            if expired and not (self.shutting or self.suspended or self.private):
+                self.field_hint("Время выбора истекло", "Field selection timed out")
+            return
+        if session and not session.destination_ready.is_set():
             return
         try:
             click = self.click
@@ -819,12 +850,28 @@ class Flow(Hub):
                 self.stop_wait()
                 if session:
                     session.focus_lost = True
+                else:
+                    self.field_hint("Поле изменилось", "Field changed")
             return
         except Exception:
-            # FieldClick consumed the point. Keep the original deadline and
-            # require a new click if the provider was closed or still updating.
+            # Never repeat an unbound hit or extend the original deadline.
+            dest = None
+            click.missed = True
+        if self.click is not click or self.active is not session:
             return
-        if self.click is not click or self.active is not session or not dest or native.modifiers():
+        if not dest:
+            if click.missed is True and not session:
+                cancel = self.store.cfg["cancel"]
+                self.field_hint(f"Поле недоступно · выберите другое · {cancel}",
+                                f"Field unavailable · choose another · {cancel}", "waiting")
+            return
+        bound = getattr(self, "retry_target", None)
+        if native.modifiers() or not click.current() or (bound and bound != dest):
+            self.stop_wait()
+            if session:
+                session.focus_lost = True
+            else:
+                self.field_hint("Ввод прерван", "Input interrupted")
             return
         if session:
             # Keep the release-time editing context unchanged while recognition runs.
@@ -922,6 +969,9 @@ class Flow(Hub):
     def done(self, s, data, modifier_deadline=None):
         if self.active is not s or s.capture.cancel.is_set():
             return
+        if getattr(self, "_polling", False) is True:
+            QTimer.singleShot(15, lambda: self.done(s, data, modifier_deadline))
+            return
         dest = s.target or s.clicked
         if dest and not s.focus_lost:
             if native.modifiers():
@@ -1015,9 +1065,17 @@ class Flow(Hub):
         if token is None:
             token = self.delivery_id
 
-        def valid():
+        selection = self.click if clicked else None
+
+        def owner():
             return (not self.active and not self.suspended and not self.shutting
                     and token == self.delivery_id and not (s and s.capture.cancel.is_set()))
+
+        def valid():
+            return owner() and (not clicked or (
+                selection is not None and selection is self.click and selection.current()
+                and time.monotonic() < self.click_until and self.last == text
+            ))
 
         if not valid():
             return
@@ -1055,13 +1113,16 @@ class Flow(Hub):
             else:
                 sent = target is not None and self.paste.insert(target, text, valid=valid)
         except native.InputRejected:
-            sent = False
-            try:
-                can_wait = native.still_safe(target)
-            except Exception:
-                can_wait = False
+            sent = can_wait = False
+            # A zero-event refusal can permit one new click in that same
+            # field only. Do not retry a clicked or uncertain dispatch.
+            if s and not private and not s.clicked and target is not None:
+                try:
+                    can_wait = native.still_safe(target)
+                except Exception:
+                    pass
         except native.UncertainInput:
-            if not valid():
+            if not owner():
                 return
             # A partial SendInput or timed-out edit may already have reached the field.
             # Do not silently repeat that text on the next unrelated click.
@@ -1072,7 +1133,7 @@ class Flow(Hub):
             return
         except Exception:
             sent = False
-        if not valid():
+        if not owner():
             return
         if self.click and (sent or not can_wait):
             self.stop_wait()
@@ -1086,21 +1147,17 @@ class Flow(Hub):
                 s.cfg,
                 self.t("Не вставлено · без сохранения", "Not inserted · discarded"),
             )
-        elif can_wait and (clicked or (s and not s.focus_lost and self.await_field())):
+        elif can_wait and s and not s.focus_lost and self.await_field():
+            self.retry_target = target
+            if target:
+                self.field_hint("Windows отклонила ввод · нажмите в то же поле",
+                                "Windows blocked input · click the same field", "waiting")
             return
-        elif saved:
-            self.overlay.display(
-                "saved", self.store.cfg, self.t("Сохранено в истории", "Saved to history")
-            )
+        elif s and s.focus_lost:
+            self.field_hint("Поле изменилось или недоступно", "Field changed or unavailable",
+                            "saved" if saved else "error")
         else:
-            self.overlay.display(
-                "error", self.store.cfg, self.t("Текст не вставлен", "Paste blocked")
-            )
-            if self.store.cfg["repeat"]:
-                self.notify(
-                    self.t("Проверьте поле ввода и нажмите ", "Choose an input field and press ")
-                    + self.store.cfg["repeat"]
-                )
+            self.field_hint("Вставка недоступна", "Paste blocked", "saved" if saved else "error")
         if s:
             self.measure(s)
 

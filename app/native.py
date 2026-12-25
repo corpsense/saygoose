@@ -6,6 +6,8 @@ import os
 import re
 import sys
 import time
+import threading
+from collections import deque
 import winreg
 from ctypes import wintypes as w
 from dataclasses import dataclass, field
@@ -46,8 +48,10 @@ def focus():
     tid, pid = win32process.GetWindowThreadProcessId(hwnd)
     info = ThreadInfo()
     info.size = ct.sizeof(info)
-    if not u.GetGUIThreadInfo(tid, ct.byref(info)) or info.menu or info.move:
+    if not u.GetGUIThreadInfo(tid, ct.byref(info)):
         return None
+    if info.menu or info.move or info.flags & 0x1e:
+        raise FocusChanged()  # A modal menu or move loop invalidates the old click.
     if not info.focus:
         # Conhost may expose only the top-level window. The UIA document
         # and its runtime ID still have to match this window in target().
@@ -364,77 +368,259 @@ def point_window(point: tuple) -> int:
     return win32gui.GetAncestor(win32gui.WindowFromPoint(point), 2)  # GA_ROOT
 
 
+class _PendingEditor(FocusUnavailable):
+    """The hit editor can be identified, but does not yet own keyboard focus."""
+
+
+def _hit_path(point):
+    """Only descend from inert text/containers, never through an interactive control."""
+    node = automation.ElementFromPoint(uia.tagPOINT(*point))
+    for _ in range(96):
+        if not node:
+            return
+        if node.CurrentIsPassword:
+            raise PasswordField
+        runtime = tuple(node.GetRuntimeId() or ())
+        kind = node.CurrentControlType
+        editor = (kind in (uia.UIA_EditControlTypeId, uia.UIA_DocumentControlTypeId)
+                  or (kind == uia.UIA_GroupControlTypeId and node.CurrentFrameworkId == "Chrome"
+                      and node.GetCurrentPropertyValue(uia.UIA_IsTextEditPatternAvailablePropertyId)))
+        yield node, runtime, editor
+        if editor or kind not in (
+            uia.UIA_TextControlTypeId, uia.UIA_GroupControlTypeId,
+            uia.UIA_PaneControlTypeId, uia.UIA_CustomControlTypeId,
+        ):
+            return
+        node = automation.RawViewWalker.GetParentElement(node)
+
+
+def _editor_key(node, runtime):
+    if runtime and node.CurrentIsEnabled and node.CurrentProcessId:
+        return runtime, node.CurrentProcessId, getattr(node, "CurrentAutomationId", "")
+
+
+def _early_hit(point, hwnd):
+    global automation
+    if point_window(point) != hwnd:
+        raise FocusChanged()
+    if automation is None:
+        automation = CreateObject(uia.CUIAutomation, interface=uia.IUIAutomation)
+    for node, runtime, editor in _hit_path(point):
+        if editor:
+            return _editor_key(node, runtime)
+        if node.CurrentControlType == uia.UIA_TextControlTypeId and getattr(node, "CurrentClassName", "") == "TermControl":
+            return _editor_key(node, runtime)
+
+
 def clicked_target(point: tuple, hwnd: int) -> Target | None:
-    """A click elsewhere in the window must not feed an already focused editor."""
+    """Require the same editor under the pointer and at the keyboard."""
     if not hwnd or point_window(point) != hwnd:
         return None
-    dest = target(probe=True, reject_password=True)
+    try:
+        dest = target(probe=True, reject_password=True)
+    except FocusChanged:
+        raise
+    except FocusUnavailable:
+        dest = None
     if not dest:
-        # A click can land on a password before it becomes the focused
-        # editor. Inspect the click even when the previous focus is a button.
         ids = focus()
         if not ids or ids[0] != hwnd or ids[2] == os.getpid() or automation is None:
             return None
     elif dest.identity[0] != hwnd:
         return None
-    node = automation.ElementFromPoint(uia.tagPOINT(*point))
-    for _ in range(12):
-        if not node:
-            return None
-        if node.CurrentIsPassword:
-            raise PasswordField
-        if dest and tuple(node.GetRuntimeId() or ()) == dest.runtime:
+    for node, runtime, editor in _hit_path(point):
+        if dest and runtime == dest.runtime:
             if dest.provider and provider_identity(
                 node, dest.identity, check_parent=dest.check_parent
             ) != dest.provider:
                 raise FocusChanged()
             return dest
-        # A rich editor may expose individual paragraphs or text at the hit point.
-        if node.CurrentControlType not in (
-            uia.UIA_TextControlTypeId, uia.UIA_GroupControlTypeId,
-            uia.UIA_PaneControlTypeId, uia.UIA_CustomControlTypeId,
-        ):
-            return None
-        node = automation.RawViewWalker.GetParentElement(node)
+        if editor:
+            key = _editor_key(node, runtime)
+            if key:
+                raise _PendingEditor(key, dest)
     return None
 
 
 class FieldClick:
-    """Short-lived polling only while awaiting a destination. Ignore drags and held buttons."""
+    """One short-lived mouse subscription. Only UIA on the GUI thread can select an editor."""
 
     def __init__(self):
         try:
             self.down = primary_press() is not None
         except win32gui.error:
-            self.down = True  # Do not accept an unobserved press.
-        self.point = None
+            self.down = True
+        self.point = self.anchor = None
         self.hwnd = 0
         self.ready = self.until = 0.0
+        self.edges = deque(maxlen=32)
+        self.serial = 0
+        self.accepted = None
+        self.press_origin = None
+        self.initial = None
+        self.closed = self.busy = False
+        self.listener = 0
+        self.missed = False
+
+    def listen(self):
+        # A tap can begin and end between two Qt ticks. Keep the 12 ms poll
+        # as fallback only when Windows cannot register a mouse listener.
+        started = threading.Event()
+        try:
+            threading.Thread(target=self._listen, args=(started,), daemon=True).start()
+            started.wait(.05)
+        except RuntimeError:
+            pass
+
+    def close(self):
+        self.closed = True
+        if self.listener:
+            u.PostThreadMessageW(self.listener, wc.WM_QUIT, 0, 0)
+        self.edges.clear()
+        self.point = self.anchor = None
+
+    def _listen(self, started):
+        # Dedicated pump. Never swallow events, call UIA, or log coordinates.
+        swapped = u.GetSystemMetrics(23)
+        press, release = ((wc.WM_RBUTTONDOWN, wc.WM_RBUTTONUP) if swapped
+                          else (wc.WM_LBUTTONDOWN, wc.WM_LBUTTONUP))
+        callback = ct.WINFUNCTYPE(ct.c_ssize_t, ct.c_int, w.WPARAM, w.LPARAM)
+        api = ct.WinDLL("user32")
+        api.SetWindowsHookExW.restype = w.HANDLE
+        api.CallNextHookEx.restype = ct.c_ssize_t
+
+        @callback
+        def mouse(code, msg, ptr):
+            try:
+                if code == 0 and not self.closed:
+                    if msg in (press, release):
+                        p = w.POINT.from_address(ptr)
+                        pt = p.x, p.y
+                        self.press_origin = pt if msg == press else None
+                        hwnd = 0 if modifiers() else point_window(pt)
+                        self.edge(msg == press, pt, hwnd, time.monotonic())
+                    elif msg == wc.WM_MOUSEMOVE and self.press_origin:
+                        p = w.POINT.from_address(ptr)
+                        x, y = self.press_origin
+                        if abs(x - p.x) > 6 or abs(y - p.y) > 6:
+                            self.press_origin = None
+                            self.edge(False, None, 0, time.monotonic())
+                    elif msg in (wc.WM_LBUTTONDOWN, wc.WM_RBUTTONDOWN, wc.WM_MBUTTONDOWN):
+                        self.edge(False, None, 0, time.monotonic())
+            except Exception:
+                self.edge(False, None, 0, time.monotonic())
+            return api.CallNextHookEx(None, code, w.WPARAM(msg), w.LPARAM(ptr))
+
+        msg = w.MSG()
+        api.PeekMessageW(ct.byref(msg), None, 0, 0, 0)
+        hook = api.SetWindowsHookExW(14, mouse, None, 0)  # WH_MOUSE_LL
+        if not hook:
+            started.set()
+            return
+        try:
+            self.listener = threading.get_native_id()
+            started.set()
+            while not self.closed and api.GetMessageW(ct.byref(msg), None, 0, 0) > 0:
+                api.TranslateMessage(ct.byref(msg))
+                api.DispatchMessageW(ct.byref(msg))
+        finally:
+            self.listener = 0
+            api.UnhookWindowsHookEx(w.HANDLE(hook))
+
+    def edge(self, down, point, hwnd, timestamp):
+        if not self.closed:
+            self.serial += 1
+            self.edges.append((down, point, hwnd, timestamp))
+
+    def _transition(self, down, point, hwnd, now):
+        if down:
+            self.initial = self.anchor = None
+            self.hwnd = hwnd
+            self.point = point if hwnd else None
+        elif self.down and self.point and hwnd == self.hwnd and point is not None and not any(
+            abs(a-b) > 6 for a,b in zip(self.point, point)
+        ):
+            self.ready = now + .035
+            self.until = now + .550
+        else:
+            self.point = self.anchor = None
+        self.down = down
 
     def poll(self, now: float) -> Target | None:
-        point = primary_press()
-        if point is not None:
-            if not self.down:
-                self.down = True
-                self.point = None
-                if not modifiers():
-                    self.hwnd = point_window(point)
-                    self.point = point
-            elif self.point and any(abs(a - b) > 6 for a, b in zip(self.point, point)):
-                self.point = None
+        if self.closed or self.busy or self.accepted is not None:
             return None
-        if self.down:
-            self.down = False
-            self.ready = now + 0.035
-            self.until = now + 0.35
-        if self.point is None or now < self.ready:
+        self.busy = True
+        try:
+            return self._poll(now)
+        finally:
+            self.busy = False
+
+    def _poll(self, now):
+        self.missed = False
+        serial = self.serial
+        if self.edges or self.listener:
+            while self.edges:
+                self._transition(*self.edges.popleft())
+            # Pin at the first GUI tick (including button-down), not after
+            # focus settles. A replacement at the same pixel is not the click.
+            if self.point and self.initial is None and (self.down or now <= self.until):
+                point, self.point = self.point, None
+                self.initial = _early_hit(point, self.hwnd)
+                if self.initial is None or self.closed:
+                    self.missed = True
+                    return None
+                self.point = point
+        else:
+            point = primary_press()
+            if point is not None:
+                if not self.down:
+                    self._transition(True, point, 0 if modifiers() else point_window(point), now)
+                elif self.point and any(abs(a-b)>6 for a,b in zip(self.point,point)):
+                    self.point = None
+            elif self.down:
+                self._transition(False, self.point, self.hwnd, now)
+
+        if self.down or self.point is None or now < self.ready:
             return None
-        if now > self.until:
-            self.point = None
-            return None
-        # A click authorizes one lookup. A popup may reuse this pixel a moment later.
         point, self.point = self.point, None
-        return clicked_target(point, self.hwnd)
+        if now > self.until:
+            self.missed = True
+            return None
+        before = time.monotonic()
+        try:
+            dest = clicked_target(point, self.hwnd)
+        except _PendingEditor as pending:
+            key, previous = pending.args
+            if self.initial and key != self.initial:
+                raise FocusChanged()
+            if self.anchor and (key != self.anchor[0] or (previous and previous != self.anchor[1])):
+                raise FocusChanged()
+            if not self.closed and self.serial == serial:
+                self.anchor = self.anchor or (key, previous)
+                self.point = point
+                self.ready = now + .025
+            return None
+        if self.initial or self.anchor:
+            key = self.initial or self.anchor[0]
+            if not dest or (not dest.provider and not dest.console):
+                raise FocusChanged()
+            if dest.console and not dest.provider:
+                if dest.runtime != key[0]:
+                    raise FocusChanged()
+            elif (dest.runtime, dest.provider[0], dest.provider[2]) != key:
+                raise FocusChanged()
+        if self.closed or self.serial != serial:
+            return None
+        if self.initial and point_window(point) != self.hwnd:
+            raise FocusChanged()
+        if not dest or now + (time.monotonic() - before) > self.until:
+            self.missed = True
+            return None
+        self.accepted = serial
+        return dest
+
+    def current(self):
+        return not self.closed and self.accepted == self.serial
 
 
 class Input(ct.Structure):

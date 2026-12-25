@@ -300,7 +300,7 @@ class Practice(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    assert __debug__ and updates.VERSION == "3.0.4"
+    assert __debug__ and updates.VERSION == "3.0.5"
     suite = unittest.TestSuite()
     for lang in ("en", "ru"):
         cls = type("Practice_" + lang, (Practice,), dict(lang=lang))

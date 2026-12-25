@@ -1,5 +1,5 @@
 # Only disposable GitHub-hosted Windows VMs may run this suite.
-param([ValidateSet("clean","upgrade","upgrade300","upgrade302","upgrade303")][string]$Scenario)
+param([ValidateSet("clean","upgrade","upgrade300","upgrade302","upgrade303","upgrade304","upgrade304edge","upgrade304win32")][string]$Scenario)
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or
     $env:GITHUB_REPOSITORY -ne 'corpsense/saygoose' -or !$Scenario -or $env:FLOW_HOME) {
@@ -37,11 +37,28 @@ function Test-MenuEntry($name) {
     if ($link.TargetPath -ne $launcher) {throw "Wrong shortcut target $($link.TargetPath)"}
     Write-Output "PASS $name shortcut and installed app"
 }
+# Exercise independent input surfaces on separate disposable desktops.
+$surface = switch ($Scenario) {
+    "upgrade304"      { "chrome" }
+    "upgrade304edge"  { "edge" }
+    "upgrade304win32" { "win32" }
+}
+if ($surface) { $Scenario = "upgrade304" }
+function Test-DesktopInput($phase) {
+    & $python -B -u "$PSScriptRoot\insertion_desktop.py" $phase $surface
+    if ($LASTEXITCODE) {throw "Desktop input checks failed for $phase on $surface"}
+}
 $setup = "$PWD\download\SayGooseSetup.exe"
 $compat = "$PWD\download\FlowSetup.exe"
 if ((Get-FileHash $setup).Hash -ne (Get-FileHash $compat).Hash) {throw 'Aliases differ'}
-if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303')) {
-    if ($Scenario -eq 'upgrade303') {
+if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303','upgrade304')) {
+    if ($Scenario -eq 'upgrade304') {
+        $old = "$env:RUNNER_TEMP\SayGoose304.exe"
+        curl.exe --retry 3 -fsSL "https://github.com/corpsense/saygoose/releases/download/v3.0.4/SayGooseSetup.exe" -o $old
+        if ($LASTEXITCODE -or (Get-FileHash $old).Hash -ne '1DBAD80E1846862CB11D83D31FDBCF1527D9E4E23925EDC0E1D0BBC313487C9D') {throw 'Wrong baseline'}
+        Invoke-VerifiedProcess $old '--silent'
+        Test-MenuEntry SayGoose
+    } elseif ($Scenario -eq 'upgrade303') {
         $old = "$env:RUNNER_TEMP\SayGoose303.exe"
         curl.exe --retry 3 -fsSL "https://github.com/corpsense/saygoose/releases/download/v3.0.3/SayGooseSetup.exe" -o $old
         if ($LASTEXITCODE -or (Get-FileHash $old).Hash -ne '579839347E99A985D958FE32FC5C395EB583AD9CE1D5316F94328EF62A79C8AB') {throw 'Wrong baseline'}
@@ -67,6 +84,7 @@ if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303')) {
     Test-MenuEntry Flow
     }
     Invoke-VerifiedProcess $launcher '--verify'
+    if ($surface) { Test-DesktopInput baseline }
     Test-ProfilePhase old
     Invoke-VerifiedProcess $launcher '--verify'
     Test-ProfilePhase rollback
@@ -79,6 +97,7 @@ if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303')) {
 Test-MenuEntry SayGoose
 if (Test-Path -LiteralPath "$menu\Flow.lnk") {throw 'Duplicate shortcut'}
 Invoke-VerifiedProcess $launcher '--verify'
+if ($surface) { Test-DesktopInput candidate }
 & $python -B "$PSScriptRoot\practice_release.py"
 if ($LASTEXITCODE) {throw 'Practice privacy tests failed'}
 & $python -B "$PSScriptRoot\first_case.py"
@@ -91,9 +110,9 @@ if ($Scenario -eq 'upgrade303') {
     if ($LASTEXITCODE) {throw 'Click recovery checks failed'}
     Write-Output 'PASS browser and console target checks, click recovery, password and cancellation'
 }
-if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303')) { Test-ProfilePhase over } else { Test-ProfilePhase first }
+if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303','upgrade304')) { Test-ProfilePhase over } else { Test-ProfilePhase first }
 $command = Get-ItemPropertyValue $run FlowVoice
-if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303')) {
+if ($Scenario -in @('upgrade','upgrade300','upgrade302','upgrade303','upgrade304')) {
     if ($command -ne ('"'+$launcher+'" --tray')) {throw 'Bad upgraded Run command'}
     Start-Process -FilePath $launcher -ArgumentList '--tray' -WindowStyle Hidden
     Start-Sleep 8
