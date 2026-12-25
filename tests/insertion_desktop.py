@@ -265,11 +265,20 @@ def launch(tmp):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     browser = Path(os.environ["RUNNER_TEMP"]) / "electron" / "electron.exe"
     addr = "http://127.0.0.1:%s/%s/" % (server.server_port, title)
-    flags = [str(Path(__file__).with_name("electron-host.js")), addr, str(tmp / "browser")]
+    fixture = tmp / 'fixture'
+    fixture.mkdir()
+    (fixture/'package.json').write_text('{"name":"sg-qa","version":"1.0.0","main":"index.js"}')
+    (fixture/'index.js').write_bytes(Path(__file__).with_name("electron-host.js").read_bytes())
+    flags = [str(fixture)]
+    env = dict(os.environ, SG_TEST_URL=addr, SG_TEST_TMP=str(tmp))
     print("RUN browser electron 45.8.2", flush=True)
     proc = subprocess.Popen([str(browser), *flags], stdin=subprocess.DEVNULL,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    assert ask()["ready"]
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+    try:
+        assert ask()["ready"]
+    finally:
+        stage = tmp / 'stage'
+        print("RUN host", proc.poll(), stage.read_text() if stage.exists() else 'not-started', flush=True)
     return proc, server
 
 
